@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original launcher icon foreground: a simple train front above rails.
+     Drawn for this app; not copied from any existing app. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Train body -->
+    <path
+        android:fillColor="#FAF6EF"
+        android:pathData="M28,18h52a8,8 0 0 1 8,8v38a10,10 0 0 1 -10,10H30a10,10 0 0 1 -10,-10V26a8,8 0 0 1 8,-8z" />
+    <!-- Windows -->
+    <path
+        android:fillColor="#1B4332"
+        android:pathData="M30,30h20v18H30zM58,30h20v18H58z" />
+    <!-- Gold stripe -->
+    <path
+        android:fillColor="#C9A227"
+        android:pathData="M20,56h68v6H20z" />
+    <!-- Wheels -->
+    <path
+        android:fillColor="#C9A227"
+        android:pathData="M34,78a5,5 0 1 0 10,0a5,5 0 1 0 -10,0zM64,78a5,5 0 1 0 10,0a5,5 0 1 0 -10,0z" />
+    <!-- Rail -->
+    <path
+        android:fillColor="#FAF6EF"
+        android:pathData="M14,90h80v4H14z" />
+</vector>
