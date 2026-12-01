@@ -43,7 +43,7 @@ jobs:
         run: flutter test
 
       - name: Build debug APK
-        run: flutter build apk --debug -v 2>&1 | tail -n 400
+        run: flutter build apk --debug
 
       - name: Diagnose APK outputs
         if: always()
