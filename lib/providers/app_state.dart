@@ -1,0 +1,138 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../l10n/app_strings.dart';
+import '../map/map_type.dart';
+
+/// App-level preferences: language (EN/বাংলা), theme and clock format.
+///
+/// Persisted in SharedPreferences. Constructing without prefs keeps state
+/// in memory only (used by widget tests).
+///
+/// Bangla-first: on first launch (no stored preference) the app starts in
+/// Bangla. The in-memory constructor default stays English so existing
+/// widget tests that assert English strings keep passing.
+class AppState extends ChangeNotifier {
+  AppState({SharedPreferences? prefs}) : _prefs = prefs;
+
+  static Future<AppState> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final state = AppState(prefs: prefs);
+    // Bangla-first on first launch.
+    state._language = prefs.getString(_languageKey) ?? 'bn';
+    if (state._language != 'en' && state._language != 'bn') {
+      state._language = 'bn';
+    }
+    final theme = prefs.getString(_themeKey);
+    state._themeMode = switch (theme) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+    final clock = prefs.getString(_clockKey);
+    state._clockFormat = clock == '24' ? '24' : '12';
+    state._trainColorValue =
+        prefs.getInt(_trainColorKey) ?? 0xFF0B3D2E;
+    state._mapType = MapType.fromStorage(prefs.getString(_mapTypeKey));
+    return state;
+  }
+
+  static const String _languageKey = 'language';
+  static const String _themeKey = 'theme';
+  static const String _clockKey = 'clock_format';
+  static const String _trainColorKey = 'train_color';
+  static const String _mapTypeKey = 'map_type';
+
+  /// Colours the user can pick for their train (live-map markers,
+  /// the 3D ride train and the journey progress bar). The default
+  /// is the WAFA emerald.
+  static const List<Color> trainColorOptions = [
+    Color(0xFF0B3D2E), // emerald (default)
+    Color(0xFF1565C0), // blue
+    Color(0xFFC62828), // red
+    Color(0xFFEF6C00), // orange
+    Color(0xFF6A1B9A), // purple
+    Color(0xFF00897B), // teal
+    Color(0xFFAD1457), // pink
+    Color(0xFF795548), // brown
+  ];
+
+  final SharedPreferences? _prefs;
+  String _language = 'en';
+  ThemeMode _themeMode = ThemeMode.system;
+
+  /// '12' or '24'.
+  String _clockFormat = '12';
+
+  /// Stored as an ARGB int; defaults to the WAFA emerald.
+  int _trainColorValue = 0xFF0B3D2E;
+
+  /// Live-map tile style; defaults to the standard OpenStreetMap style.
+  MapType _mapType = MapType.standard;
+
+  Color get trainColor => Color(_trainColorValue);
+
+  MapType get mapType => _mapType;
+
+  String get language => _language;
+
+  Locale get locale => Locale(_language);
+
+  ThemeMode get themeMode => _themeMode;
+
+  String get clockFormat => _clockFormat;
+
+  AppStrings get strings => AppStrings(_language);
+
+  /// Formats [time] using the user's clock preference (12h with am/pm,
+  /// or 24h). Timetable times are stored as "HH:mm:ss" strings and are
+  /// formatted separately by the screens that show them.
+  String formatTimeOfDay(DateTime time) {
+    if (_clockFormat == '24') return DateFormat.Hm().format(time);
+    return DateFormat('h:mm a').format(time);
+  }
+
+  Future<void> setLanguage(String language) async {
+    if (language != 'en' && language != 'bn') return;
+    _language = language;
+    await _prefs?.setString(_languageKey, language);
+    notifyListeners();
+  }
+
+  Future<void> toggleLanguage() async {
+    await setLanguage(_language == 'en' ? 'bn' : 'en');
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _themeMode = mode;
+    await _prefs?.setString(
+      _themeKey,
+      switch (mode) {
+        ThemeMode.light => 'light',
+        ThemeMode.dark => 'dark',
+        ThemeMode.system => 'system',
+      },
+    );
+    notifyListeners();
+  }
+
+  Future<void> setClockFormat(String format) async {
+    if (format != '12' && format != '24') return;
+    _clockFormat = format;
+    await _prefs?.setString(_clockKey, format);
+    notifyListeners();
+  }
+
+  Future<void> setTrainColor(Color color) async {
+    _trainColorValue = color.value;
+    await _prefs?.setInt(_trainColorKey, _trainColorValue);
+    notifyListeners();
+  }
+
+  Future<void> setMapType(MapType type) async {
+    _mapType = type;
+    await _prefs?.setString(_mapTypeKey, type.storageKey);
+    notifyListeners();
+  }
+}
