@@ -1,0 +1,20 @@
+{
+  "source": "Bangladesh Railway Time Table No. 54 (effective 10 March 2025)",
+  "generated": "2026-12-01",
+  "trains": 309,
+  "stations": 448,
+  "stations_with_coordinates": 0,
+  "stops": 4239,
+  "fares": 80120,
+  "fare_updated_dates_present": [
+    "2016-02-20",
+    "2020-10-15",
+    "2024-12-24"
+  ],
+  "notes": [
+    "Station coordinates are NOT in the source data (all NULL) — distance-based alerts stay disabled until verified coordinates are added.",
+    "Fares are mostly from 2016 fare lists, excluding VAT — shown with their source date, never as current prices.",
+    "International trains (Maitree/Bandhan/Mitali) are suspended since 18 Jul 2024 and are not in this dataset.",
+    "Live positions are user-reported estimates, never official railway data."
+  ]
+}
