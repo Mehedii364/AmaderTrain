@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/crowding.dart';
+import '../models/platform_vote.dart';
 import '../providers/app_state.dart';
 import '../services/crowding_service.dart';
 import '../services/live_report_store.dart';
