@@ -6,6 +6,10 @@ import 'package:train_tracker_bd/models/train.dart';
 import 'package:train_tracker_bd/providers/app_state.dart';
 import 'package:train_tracker_bd/screens/train_detail_screen.dart';
 import 'package:train_tracker_bd/services/api_service.dart';
+import 'package:train_tracker_bd/services/chat_service.dart';
+import 'package:train_tracker_bd/services/favourites_service.dart';
+import 'package:train_tracker_bd/services/local_data_service.dart';
+import 'package:train_tracker_bd/services/vote_service.dart';
 
 /// Fake API that returns a train with no schedule — no network involved.
 class FakeApiService extends ApiService {
@@ -45,6 +49,16 @@ void main() {
           providers: [
             ChangeNotifierProvider<AppState>(create: (_) => AppState()),
             Provider<ApiService>.value(value: FakeApiService()),
+            ChangeNotifierProvider<FavouritesService>(
+              create: (_) => FavouritesService(),
+            ),
+            Provider<LocalDataService>.value(value: LocalDataService()),
+            ChangeNotifierProvider<VoteService>(
+              create: (_) => VoteService(),
+            ),
+            ChangeNotifierProvider<ChatService>(
+              create: (_) => ChatService(),
+            ),
           ],
           child: const MaterialApp(
             home: TrainDetailScreen(slug: 'example-express'),
