@@ -1,0 +1,449 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../config/app_config.dart';
+import '../providers/app_state.dart';
+import '../services/auth_service.dart';
+import '../services/local_data_wipe.dart';
+import '../services/notification_settings_service.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = context.watch<AppState>();
+    final strings = appState.strings;
+    final auth = context.watch<AuthService>();
+
+    return Scaffold(
+      appBar: AppBar(title: Text(strings.get('settings'))),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            strings.get('language'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          RadioListTile<String>(
+            title: const Text('English'),
+            value: 'en',
+            groupValue: appState.language,
+            onChanged: (value) {
+              if (value != null) context.read<AppState>().setLanguage(value);
+            },
+          ),
+          RadioListTile<String>(
+            title: const Text('বাংলা'),
+            value: 'bn',
+            groupValue: appState.language,
+            onChanged: (value) {
+              if (value != null) context.read<AppState>().setLanguage(value);
+            },
+          ),
+          const SizedBox(height: 16),
+          Text(
+            strings.get('theme'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          RadioListTile<ThemeMode>(
+            title: Text(strings.get('theme_light')),
+            value: ThemeMode.light,
+            groupValue: appState.themeMode,
+            onChanged: (value) {
+              if (value != null) context.read<AppState>().setThemeMode(value);
+            },
+          ),
+          RadioListTile<ThemeMode>(
+            title: Text(strings.get('theme_dark')),
+            value: ThemeMode.dark,
+            groupValue: appState.themeMode,
+            onChanged: (value) {
+              if (value != null) context.read<AppState>().setThemeMode(value);
+            },
+          ),
+          RadioListTile<ThemeMode>(
+            title: Text(strings.get('theme_system')),
+            value: ThemeMode.system,
+            groupValue: appState.themeMode,
+            onChanged: (value) {
+              if (value != null) context.read<AppState>().setThemeMode(value);
+            },
+          ),
+          const SizedBox(height: 16),
+          Text(
+            strings.get('clock_format'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          RadioListTile<String>(
+            title: Text(strings.get('clock_12')),
+            value: '12',
+            groupValue: appState.clockFormat,
+            onChanged: (value) {
+              if (value != null) {
+                context.read<AppState>().setClockFormat(value);
+              }
+            },
+          ),
+          RadioListTile<String>(
+            title: Text(strings.get('clock_24')),
+            value: '24',
+            groupValue: appState.clockFormat,
+            onChanged: (value) {
+              if (value != null) {
+                context.read<AppState>().setClockFormat(value);
+              }
+            },
+          ),
+          const SizedBox(height: 16),
+          Text(
+            strings.get('train_color'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            strings.get('train_color_hint'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: AppState.trainColorOptions.map((color) {
+              final selected =
+                  appState.trainColor.value == color.value;
+              return GestureDetector(
+                onTap: () =>
+                    context.read<AppState>().setTrainColor(color),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected
+                          ? Theme.of(context).colorScheme.onSurface
+                          : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                  child: selected
+                      ? const Icon(Icons.check, color: Colors.white)
+                      : null,
+                ),
+              );
+            }).toList(),
+          ),
+          if (auth.isLoggedIn) ...[
+            const SizedBox(height: 16),
+            Text(
+              strings.get('notifications'),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            _notificationToggles(context),
+            const SizedBox(height: 16),
+            ListTile(
+              leading: const Icon(Icons.lock),
+              title: Text(strings.get('change_password')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _showChangePassword(context),
+            ),
+            ListTile(
+              leading: const Icon(Icons.help),
+              title: Text(strings.get('help_faq')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pushNamed(context, '/help'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.feedback),
+              title: Text(strings.get('feedback')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pushNamed(context, '/feedback'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: Text(strings.get('logout')),
+              subtitle: Text(auth.user?.email ?? ''),
+              onTap: () => context.read<AuthService>().logout(),
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.delete_forever,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              title: Text(
+                strings.get('delete_account'),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+              onTap: () => _showDeleteAccount(context),
+            ),
+          ] else ...[
+            const SizedBox(height: 16),
+            ListTile(
+              leading: const Icon(Icons.help),
+              title: Text(strings.get('help_faq')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pushNamed(context, '/help'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.feedback),
+              title: Text(strings.get('feedback')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pushNamed(context, '/feedback'),
+            ),
+          ],
+          const SizedBox(height: 24),
+          Text(
+            strings.get('about'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          Text('${AppConfig.appName} ${AppConfig.appVersion}'),
+          const SizedBox(height: 8),
+          Text(strings.disclaimer),
+          const SizedBox(height: 8),
+          Text(strings.get('map_data_note')),
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const Icon(Icons.info),
+            title: Text(strings.get('about_app')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.pushNamed(context, '/about'),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            strings.get('developed_by'),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _notificationToggles(BuildContext context) {
+    final strings = context.read<AppState>().strings;
+    final service = context.watch<NotificationSettingsService>();
+    final settings = service.settings;
+
+    Widget toggle(
+      String label,
+      bool value,
+      ValueChanged<bool> onChanged,
+    ) {
+      return SwitchListTile(
+        title: Text(label),
+        value: value,
+        onChanged: onChanged,
+      );
+    }
+
+    return Column(
+      children: [
+        toggle(
+          strings.get('notifications_all'),
+          settings.alertsEnabled,
+          (value) => service.update(
+            settings.copyWith(alertsEnabled: value),
+          ),
+        ),
+        toggle(
+          strings.get('alert_on_arrival'),
+          settings.arrivalAlerts,
+          (value) => service.update(
+            settings.copyWith(arrivalAlerts: value),
+          ),
+        ),
+        toggle(
+          strings.get('alert_on_departure'),
+          settings.departureAlerts,
+          (value) => service.update(
+            settings.copyWith(departureAlerts: value),
+          ),
+        ),
+        toggle(
+          strings.get('alert_distance'),
+          settings.distanceAlerts,
+          (value) => service.update(
+            settings.copyWith(distanceAlerts: value),
+          ),
+        ),
+        toggle(
+          strings.get('alert_pre_departure'),
+          settings.preDepartureReminders,
+          (value) => service.update(
+            settings.copyWith(preDepartureReminders: value),
+          ),
+        ),
+        toggle(
+          strings.get('announcements'),
+          settings.announcements,
+          (value) => service.update(
+            settings.copyWith(announcements: value),
+          ),
+        ),
+        toggle(
+          strings.get('alert_sound'),
+          settings.soundEnabled,
+          (value) => service.update(
+            settings.copyWith(soundEnabled: value),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showChangePassword(BuildContext context) async {
+    final strings = context.read<AppState>().strings;
+    final currentController = TextEditingController();
+    final newController = TextEditingController();
+    final confirmController = TextEditingController();
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(strings.get('change_password')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: currentController,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: strings.get('current_password'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: newController,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: strings.get('new_password'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: confirmController,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: strings.get('confirm_password'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(strings.get('cancel')),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (newController.text != confirmController.text ||
+                    newController.text.length < 8) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(
+                      content: Text(strings.get('password_mismatch')),
+                    ),
+                  );
+                  return;
+                }
+                final ok = await context.read<AuthService>().changePassword(
+                      currentPassword: currentController.text,
+                      newPassword: newController.text,
+                    );
+                if (dialogContext.mounted) {
+                  Navigator.pop(dialogContext);
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? strings.get('password_changed')
+                            : context.read<AuthService>().error ??
+                                strings.errorGeneric,
+                      ),
+                    ),
+                  );
+                }
+              },
+              child: Text(strings.get('save')),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _showDeleteAccount(BuildContext context) async {
+    final strings = context.read<AppState>().strings;
+    final passwordController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text(strings.get('delete_account')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(strings.get('delete_account_confirm')),
+              const SizedBox(height: 12),
+              TextField(
+                controller: passwordController,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: strings.get('password'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(strings.get('cancel')),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(strings.get('delete_account')),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    final ok = await context.read<AuthService>().deleteAccount(
+          password: passwordController.text,
+        );
+    if (!context.mounted) return;
+    if (ok) {
+      // Wipe every local trace of the account on this device.
+      final prefs = await SharedPreferences.getInstance();
+      await LocalDataWipe.wipe(prefs);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.get('account_deleted'))),
+        );
+        Navigator.pushNamedAndRemoveUntil(context, '/', (_) => false);
+      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.read<AuthService>().error ?? strings.errorGeneric,
+          ),
+        ),
+      );
+    }
+  }
+}
