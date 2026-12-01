@@ -37,6 +37,9 @@ class AuthZService extends ChangeNotifier {
 
   bool get isStaff => isAdmin || isModerator;
 
+  /// Whether the current role may open the admin panel (staff only).
+  bool get canOpenPanel => isStaff;
+
   /// UI gating only — see the class docs.
   bool hasPermission(AdminPermission permission) =>
       RolePermissions.can(role, permission);
