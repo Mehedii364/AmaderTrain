@@ -1,0 +1,505 @@
+{
+ "source": "OpenStreetMap (Nominatim), ODbL 1.0",
+ "source_url": "https://nominatim.openstreetmap.org",
+ "retrieved": "2026-12-01",
+ "note": "Verified railway-station coordinates for major stations on the busiest corridors (OpenStreetMap/Nominatim, 2026-12-01). Stations not listed here — including Rangpur, Jashore, Pirgachha, Ullapara, Teesta, Brahmanbaria, Kulaura, Shayestaganj, Burimari, Thakurgaon Road, Rajbari, Noakhali, Laksam, Baral Bridge — have NO verified coordinates: the app must never place them on the real map or show an estimated position for them. Jashore Cantonment station was deliberately excluded (different station).",
+ "stations": [
+  {
+   "slug": "abdulpur",
+   "lat": 24.259873,
+   "lng": 88.971789,
+   "osm_id": 1472122431,
+   "name": "আব্দুলপুর জংশন"
+  },
+  {
+   "slug": "aditmari",
+   "lat": 25.924192,
+   "lng": 89.348726,
+   "osm_id": 541868727,
+   "name": "আদিতমারী রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "akhaura",
+   "lat": 23.869232,
+   "lng": 91.206019,
+   "osm_id": 5798480633,
+   "name": "আখাউড়া"
+  },
+  {
+   "slug": "akkelpur",
+   "lat": 24.964594,
+   "lng": 89.015757,
+   "osm_id": 1472108317,
+   "name": "আক্কেলপুর"
+  },
+  {
+   "slug": "arani",
+   "lat": 24.289764,
+   "lng": 88.882573,
+   "osm_id": 7780059234,
+   "name": "আড়ানী রেল ষ্টেশন"
+  },
+  {
+   "slug": "azampur",
+   "lat": 23.893321,
+   "lng": 91.220797,
+   "osm_id": 399602854,
+   "name": "আজমপুর"
+  },
+  {
+   "slug": "bajitpur",
+   "lat": 24.199723,
+   "lng": 90.913024,
+   "osm_id": 6153977598,
+   "name": "বাজিতপুর"
+  },
+  {
+   "slug": "bamandanga",
+   "lat": 25.533746,
+   "lng": 89.445664,
+   "osm_id": 2571223722,
+   "name": "বামনডাঙ্গা"
+  },
+  {
+   "slug": "baramchal",
+   "lat": 24.587583,
+   "lng": 91.978853,
+   "osm_id": 9846256978,
+   "name": "বরমচাল"
+  },
+  {
+   "slug": "benapole",
+   "lat": 23.043099,
+   "lng": 88.902778,
+   "osm_id": 5568566530,
+   "name": "বেনাপোল"
+  },
+  {
+   "slug": "bhairab-bazar",
+   "lat": 24.050259,
+   "lng": 90.978195,
+   "osm_id": 540028581,
+   "name": "ভৈরব জংশন রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "bhanga",
+   "lat": 23.400481,
+   "lng": 89.984496,
+   "osm_id": 11919580953,
+   "name": "Bhanga Railway Station"
+  },
+  {
+   "slug": "bhanugachh",
+   "lat": 24.351743,
+   "lng": 91.841292,
+   "osm_id": 2571271408,
+   "name": "ভানুগাছ রেল স্টেশন"
+  },
+  {
+   "slug": "bheramara",
+   "lat": 24.023205,
+   "lng": 88.991867,
+   "osm_id": 2571238290,
+   "name": "ভেড়ামারা"
+  },
+  {
+   "slug": "birampur",
+   "lat": 25.397926,
+   "lng": 88.994002,
+   "osm_id": 3537382505,
+   "name": "বিরামপুর রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "bogura",
+   "lat": 24.848569,
+   "lng": 89.366668,
+   "osm_id": 1472108318,
+   "name": "বগুড়া রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "bonarpara",
+   "lat": 25.164394,
+   "lng": 89.523337,
+   "osm_id": 2543913699,
+   "name": "বোনারপাড়া"
+  },
+  {
+   "slug": "chatmohar",
+   "lat": 24.188753,
+   "lng": 89.275573,
+   "osm_id": 2571279693,
+   "name": "চাটমোহর"
+  },
+  {
+   "slug": "chattogram",
+   "lat": 22.334021,
+   "lng": 91.829558,
+   "osm_id": 9851701312,
+   "name": "চট্টগ্রাম রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "chilahati",
+   "lat": 26.24314,
+   "lng": 88.796305,
+   "osm_id": 2543961100,
+   "name": "চিলাহাটি"
+  },
+  {
+   "slug": "chuadanga",
+   "lat": 23.638038,
+   "lng": 88.854628,
+   "osm_id": 2545403737,
+   "name": "চুয়াডাঙ্গা"
+  },
+  {
+   "slug": "coxs-bazar",
+   "lat": 21.429361,
+   "lng": 92.015037,
+   "osm_id": 11393830116,
+   "name": "কক্সবাজার রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "cumilla",
+   "lat": 23.463641,
+   "lng": 91.166733,
+   "osm_id": 6153037078,
+   "name": "কুমিল্লা"
+  },
+  {
+   "slug": "darshana-halt",
+   "lat": 23.526468,
+   "lng": 88.797129,
+   "osm_id": 1731369808,
+   "name": "দর্শনা রেলওয়ে জংশন"
+  },
+  {
+   "slug": "dhaka",
+   "lat": 23.73054,
+   "lng": 90.426858,
+   "osm_id": 429426172,
+   "name": "কমলাপুর রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "dhaka-airport",
+   "lat": 23.852071,
+   "lng": 90.408379,
+   "osm_id": 5798601925,
+   "name": "ঢাকা বিমানবন্দর রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "dinajpur",
+   "lat": 25.62507,
+   "lng": 88.632788,
+   "osm_id": 3941919938,
+   "name": "দিনাজপুর"
+  },
+  {
+   "slug": "domar",
+   "lat": 26.104638,
+   "lng": 88.819977,
+   "osm_id": 2571355263,
+   "name": "ডোমার"
+  },
+  {
+   "slug": "faridpur",
+   "lat": 23.610876,
+   "lng": 89.84269,
+   "osm_id": 3615214048,
+   "name": "ফরিদপুর"
+  },
+  {
+   "slug": "feni",
+   "lat": 23.013103,
+   "lng": 91.403182,
+   "osm_id": 540028232,
+   "name": "ফেনী জংশন"
+  },
+  {
+   "slug": "gachihata",
+   "lat": 24.341929,
+   "lng": 90.824569,
+   "osm_id": 2571356558,
+   "name": "গচিহাটা"
+  },
+  {
+   "slug": "gaibandha",
+   "lat": 25.332309,
+   "lng": 89.542466,
+   "osm_id": 2544976621,
+   "name": "গাইবান্ধা"
+  },
+  {
+   "slug": "gopalganj",
+   "lat": 23.03408,
+   "lng": 89.840106,
+   "osm_id": 6026248104,
+   "name": "গোপালগঞ্জ"
+  },
+  {
+   "slug": "hatibandha",
+   "lat": 26.128369,
+   "lng": 89.138444,
+   "osm_id": 542016103,
+   "name": "হাতিবান্ধা"
+  },
+  {
+   "slug": "ibrahimabad",
+   "lat": 24.389511,
+   "lng": 89.820092,
+   "osm_id": 306469787,
+   "name": "ইব্রাহিমাবাদ রেল স্টেশন"
+  },
+  {
+   "slug": "ishwardi",
+   "lat": 24.130246,
+   "lng": 89.062786,
+   "osm_id": 1472122432,
+   "name": "ঈশ্বরদী জংশন"
+  },
+  {
+   "slug": "ishwardi-bypass",
+   "lat": 24.155064,
+   "lng": 89.057497,
+   "osm_id": 2571409241,
+   "name": "ঈশ্বরদী বাইপাস"
+  },
+  {
+   "slug": "islampur-bazar",
+   "lat": 25.077801,
+   "lng": 89.791623,
+   "osm_id": 2571427589,
+   "name": "ইসলামপুর বাজার"
+  },
+  {
+   "slug": "jamalpur",
+   "lat": 24.9153,
+   "lng": 89.953953,
+   "osm_id": 2671771171,
+   "name": "জামালপুর রেলওয়ে স্টেশন (জং)"
+  },
+  {
+   "slug": "joydebpur",
+   "lat": 23.998039,
+   "lng": 90.420312,
+   "osm_id": 1472696992,
+   "name": "জয়দেবপুর জংশন"
+  },
+  {
+   "slug": "joypurhat",
+   "lat": 25.098996,
+   "lng": 89.026036,
+   "osm_id": 1472108338,
+   "name": "জয়পুরহাট"
+  },
+  {
+   "slug": "kakina",
+   "lat": 25.956043,
+   "lng": 89.241679,
+   "osm_id": 7780472522,
+   "name": "কাকিনা রেল ষ্টেশন"
+  },
+  {
+   "slug": "kaunia",
+   "lat": 25.77779,
+   "lng": 89.423625,
+   "osm_id": 1430006596,
+   "name": "কাউনিয়া জংশন"
+  },
+  {
+   "slug": "khulna",
+   "lat": 22.820387,
+   "lng": 89.557929,
+   "osm_id": 1226487760,
+   "name": "খুলনা রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "kishoreganj",
+   "lat": 24.426419,
+   "lng": 90.788627,
+   "osm_id": 591628993,
+   "name": "কিশোরগঞ্জ রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "kuliarchar",
+   "lat": 24.151002,
+   "lng": 90.928675,
+   "osm_id": 2571458092,
+   "name": "কুলিয়ারচর"
+  },
+  {
+   "slug": "kushtia-court",
+   "lat": 23.907067,
+   "lng": 89.128287,
+   "osm_id": 2571478484,
+   "name": "কুষ্টিয়া কোর্ট স্টেশন"
+  },
+  {
+   "slug": "lalmonirhat",
+   "lat": 25.911516,
+   "lng": 89.444672,
+   "osm_id": 509350868,
+   "name": "লালমনিরহাট রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "maijgaon",
+   "lat": 24.686262,
+   "lng": 91.951669,
+   "osm_id": 497889960,
+   "name": "মাইজগাঁও রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "mohanganj",
+   "lat": 24.870822,
+   "lng": 90.973035,
+   "osm_id": 2409424649,
+   "name": "মোহনগঞ্জ"
+  },
+  {
+   "slug": "muladuli",
+   "lat": 24.163822,
+   "lng": 89.14328,
+   "osm_id": 6185338150,
+   "name": "মূলাডুলি"
+  },
+  {
+   "slug": "mymensingh",
+   "lat": 24.753273,
+   "lng": 90.410103,
+   "osm_id": 1167590094,
+   "name": "ময়মনসিংহ রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "narsingdi",
+   "lat": 23.93082,
+   "lng": 90.721036,
+   "osm_id": 610603355,
+   "name": "নরসিংদী রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "natore",
+   "lat": 24.410813,
+   "lng": 88.96659,
+   "osm_id": 527251501,
+   "name": "নাটোর রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "netrokona",
+   "lat": 24.887351,
+   "lng": 90.731244,
+   "osm_id": 5783958141,
+   "name": "নেত্রকোনা কোর্ট"
+  },
+  {
+   "slug": "nilphamari",
+   "lat": 25.949076,
+   "lng": 88.835842,
+   "osm_id": 1412092716,
+   "name": "নীলফামারী রেল স্টেশন"
+  },
+  {
+   "slug": "panchagarh",
+   "lat": 26.326556,
+   "lng": 88.535884,
+   "osm_id": 13447825604,
+   "name": "Panchagarh Railway Station"
+  },
+  {
+   "slug": "parbatipur",
+   "lat": 25.653216,
+   "lng": 88.915503,
+   "osm_id": 2509314541,
+   "name": "পার্বতীপুর জংশন"
+  },
+  {
+   "slug": "patgram",
+   "lat": 26.343758,
+   "lng": 89.021332,
+   "osm_id": 1430007276,
+   "name": "পাটগ্রাম রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "poradaha",
+   "lat": 23.86468,
+   "lng": 89.032612,
+   "osm_id": 1675547046,
+   "name": "পোড়াদহ জংশন"
+  },
+  {
+   "slug": "rajshahi",
+   "lat": 24.375003,
+   "lng": 88.608568,
+   "osm_id": 1671923183,
+   "name": "রাজশাহী"
+  },
+  {
+   "slug": "saidpur",
+   "lat": 25.787029,
+   "lng": 88.893148,
+   "osm_id": 1412090876,
+   "name": "সৈয়দপুর"
+  },
+  {
+   "slug": "santahar",
+   "lat": 24.806194,
+   "lng": 88.986057,
+   "osm_id": 1133342959,
+   "name": "সান্তাহার জংশন"
+  },
+  {
+   "slug": "sararchar",
+   "lat": 24.21848,
+   "lng": 90.900866,
+   "osm_id": 395729040,
+   "name": "সরারচর"
+  },
+  {
+   "slug": "shamshernagar",
+   "lat": 24.382882,
+   "lng": 91.900396,
+   "osm_id": 2572009861,
+   "name": "শমশেরনগর"
+  },
+  {
+   "slug": "sonatala",
+   "lat": 25.04222,
+   "lng": 89.497449,
+   "osm_id": 2572045057,
+   "name": "সোনাতলা"
+  },
+  {
+   "slug": "sreemangal",
+   "lat": 24.306587,
+   "lng": 91.734756,
+   "osm_id": 1545698095,
+   "name": "Sreemangal Railway Station"
+  },
+  {
+   "slug": "sylhet",
+   "lat": 24.881761,
+   "lng": 91.867988,
+   "osm_id": 9846219004,
+   "name": "সিলেট রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "talora",
+   "lat": 24.823787,
+   "lng": 89.178578,
+   "osm_id": 7520976319,
+   "name": "তালোড়া"
+  },
+  {
+   "slug": "tangail",
+   "lat": 24.273851,
+   "lng": 89.937591,
+   "osm_id": 2545364919,
+   "name": "টাঙ্গাইল রেলওয়ে স্টেশন"
+  },
+  {
+   "slug": "tarakandi",
+   "lat": 24.685719,
+   "lng": 89.824331,
+   "osm_id": 2277895704,
+   "name": "তারাকান্দি রেইল স্টেশন"
+  }
+ ]
+}
