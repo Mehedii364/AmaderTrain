@@ -1,0 +1,67 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:train_tracker_bd/models/train.dart';
+import 'package:train_tracker_bd/providers/app_state.dart';
+import 'package:train_tracker_bd/screens/train_detail_screen.dart';
+import 'package:train_tracker_bd/services/api_service.dart';
+
+/// Fake API that returns a train with no schedule — no network involved.
+class FakeApiService extends ApiService {
+  FakeApiService() : super(dio: Dio());
+
+  @override
+  Future<TrainDetail> getTrainDetail(String slug) async {
+    return TrainDetail.fromJson({
+      'train': {
+        'id': 10,
+        'slug': slug,
+        'train_number': '701',
+        'name_en': 'Example Express',
+        'name_bn': 'উদাহরণ এক্সপ্রেস',
+        'train_type': 'intercity',
+        'origin': null,
+        'destination': null,
+        'off_day': null,
+        'schedule_available': false,
+        'schedule_updated_at': null,
+        'source_name': null,
+      },
+      'stops': [],
+      'fares': [],
+      'schedule_available': false,
+    });
+  }
+}
+
+void main() {
+  testWidgets(
+    'train detail shows "Schedule not available yet" and no times or fares '
+    'when schedule_available is false',
+    (tester) async {
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AppState>(create: (_) => AppState()),
+            Provider<ApiService>.value(value: FakeApiService()),
+          ],
+          child: const MaterialApp(
+            home: TrainDetailScreen(slug: 'example-express'),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Schedule not available yet'), findsOneWidget);
+      // The train identity is still shown.
+      expect(find.textContaining('Example Express'), findsOneWidget);
+      // No stops or fares sections appear when there is no schedule.
+      expect(find.text('Stops'), findsNothing);
+      expect(find.text('Fares'), findsNothing);
+      // No "Timetable last checked" line without a schedule.
+      expect(find.textContaining('Timetable last checked'), findsNothing);
+    },
+  );
+}
