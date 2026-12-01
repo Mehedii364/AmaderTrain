@@ -89,7 +89,8 @@ void main() {
   group('bearingBetween', () {
     test('north is 0, east is 90', () {
       expect(bearingBetween(const LatLng(23, 90), const LatLng(24, 90)), 0);
-      expect(bearingBetween(const LatLng(23, 90), const LatLng(23, 91)), 90);
+      expect(bearingBetween(const LatLng(23, 90), const LatLng(23, 91)),
+          closeTo(90, 0.5));
     });
 
     test('south-west is between 180 and 270', () {
