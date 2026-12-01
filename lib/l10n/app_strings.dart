@@ -530,8 +530,6 @@ class AppStrings {
       'meters': 'm',
       'location_permission_denied':
           'Location permission was not given.',
-      'location_unavailable':
-          'Your position could not be determined.',
       'nearest_station_none':
           'No station with verified coordinates was found near you.',
       'live_trains': 'Live trains',
@@ -1118,7 +1116,6 @@ class AppStrings {
       'station_code': 'কোড',
       'meters': 'মি',
       'location_permission_denied': 'অবস্থানের অনুমতি দেওয়া হয়নি।',
-      'location_unavailable': 'আপনার অবস্থান নির্ণয় করা যায়নি।',
       'nearest_station_none':
           'আপনার কাছে যাচাইকৃত স্থানাঙ্কের কোনো স্টেশন পাওয়া যায়নি।',
       'live_trains': 'লাইভ ট্রেন',
