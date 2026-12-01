@@ -18,12 +18,12 @@ if (hasKeystore) {
 
 android {
     namespace = "com.mehedi364.traintracker"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.mehedi364.traintracker"
         minSdk = 21
-        targetSdk = 34
+        targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
