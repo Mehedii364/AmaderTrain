@@ -16,6 +16,13 @@ class PointsService extends ChangeNotifier {
   PointsService({SharedPreferences? prefs}) : _prefs = prefs;
 
   final SharedPreferences? _prefs;
+  SharedPreferences? _prefsInstance;
+
+  /// The injected prefs when provided, otherwise the platform
+  /// instance (fetched once). Without this, a service created
+  /// without injection silently persisted nothing.
+  Future<SharedPreferences> _sp() async =>
+      _prefsInstance ??= _prefs ?? await SharedPreferences.getInstance();
 
   static const String _eventsKey = 'points_events';
   static const String _rulesKey = 'points_rules';
@@ -35,8 +42,9 @@ class PointsService extends ChangeNotifier {
       _events.where((e) => e.type == type).length;
 
   Future<void> load() async {
-    _deviceId = await AnonymousId.get(_prefs);
-    final rulesRaw = _prefs?.getString(_rulesKey);
+    final prefs = await _sp();
+    _deviceId = await AnonymousId.get(prefs);
+    final rulesRaw = prefs.getString(_rulesKey);
     if (rulesRaw != null && rulesRaw.isNotEmpty) {
       try {
         _rules = PointsRules.fromJson(
@@ -46,7 +54,7 @@ class PointsService extends ChangeNotifier {
         _rules = const PointsRules();
       }
     }
-    final raw = _prefs?.getString(_eventsKey);
+    final raw = prefs.getString(_eventsKey);
     if (raw == null || raw.isEmpty) return;
     try {
       final list = jsonDecode(raw) as List<dynamic>;
@@ -63,7 +71,8 @@ class PointsService extends ChangeNotifier {
   }
 
   Future<void> _persist() async {
-    await _prefs?.setString(
+    final prefs = await _sp();
+    await prefs.setString(
       _eventsKey,
       jsonEncode(_events.map((e) => e.toJson()).toList()),
     );
@@ -97,7 +106,8 @@ class PointsService extends ChangeNotifier {
   /// AdminService; this local copy is the v1 store).
   Future<void> setRules(PointsRules rules) async {
     _rules = rules;
-    await _prefs?.setString(_rulesKey, jsonEncode(rules.toJson()));
+    final prefs = await _sp();
+    await prefs.setString(_rulesKey, jsonEncode(rules.toJson()));
     notifyListeners();
   }
 
