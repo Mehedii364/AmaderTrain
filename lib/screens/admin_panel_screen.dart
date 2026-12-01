@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/admin.dart';
+import '../models/crowding.dart';
 import '../models/points.dart';
 import '../providers/app_state.dart';
 import '../services/admin_service.dart';
