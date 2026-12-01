@@ -43,7 +43,17 @@ jobs:
         run: flutter test
 
       - name: Build debug APK
-        run: flutter build apk --debug
+        run: flutter build apk --debug -v 2>&1 | tail -n 400
+
+      - name: Diagnose APK outputs
+        if: always()
+        run: |
+          echo "--- find apks ---"
+          find . -name "*.apk" 2>/dev/null | head -50
+          echo "--- build/app/outputs ---"
+          ls -R build/app/outputs 2>/dev/null | head -80
+          echo "--- android/app/build/outputs ---"
+          ls -R android/app/build/outputs 2>/dev/null | head -80
 
       - name: Build release APK (signed)
         run: flutter build apk --release
