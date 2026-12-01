@@ -1,0 +1,924 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../l10n/app_strings.dart';
+import '../models/journey.dart';
+import '../models/live_report.dart';
+import '../models/station.dart';
+import '../models/station_event.dart';
+import '../models/train.dart';
+import '../providers/app_state.dart';
+import '../services/api_service.dart';
+import '../services/chat_service.dart';
+import '../services/favourites_service.dart';
+import '../services/local_data_service.dart';
+import '../services/vote_service.dart';
+import '../widgets/crowd_card.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/error_view.dart';
+import '../widgets/live_badge.dart';
+import '../widgets/rating_card.dart';
+import '../widgets/vote_card.dart';
+
+/// Train detail page.
+///
+/// When the train has no schedule, shows exactly "Schedule not available
+/// yet" and no times or fares. When a schedule exists, shows the
+/// "Timetable last checked" line with its source.
+///
+/// v2.0.4 live header: delay, speed, km to go, live badge ("লাইভ ·
+/// এইমাত্র" only when a live GPS report exists, otherwise "অনুমান"),
+/// progress bar with origin/destination + times, and the current
+/// location as the nearest verified station to the live GPS point
+/// (approximate, labelled — never invented). Three tabs below:
+/// স্টপ (stops, fares, votes, crowding, ratings), 3D (opens the 3D
+/// ride) and চ্যাট (recent messages, opens the train chat).
+/// "আমি এই ট্রেনে আছি" shares GPS; "স্টেশনে আছি?" reports the train's
+/// arrival/departure at a station (3-report majority rule, same as
+/// votes); "আমাকে জানান" opens the alert setup (4 alert types).
+class TrainDetailScreen extends StatefulWidget {
+  const TrainDetailScreen({super.key, required this.slug});
+
+  final String slug;
+
+  @override
+  State<TrainDetailScreen> createState() => _TrainDetailScreenState();
+}
+
+class _TrainDetailScreenState extends State<TrainDetailScreen> {
+  late Future<TrainDetail> _future;
+  TrainLiveStatus? _liveStatus;
+  Station? _nearestStation;
+  double? _nearestStationKm;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = context.read<ApiService>().getTrainDetail(widget.slug);
+    _loadLive();
+  }
+
+  Future<void> _loadLive() async {
+    try {
+      final liveStatus =
+          await context.read<ApiService>().getTrainLive(widget.slug);
+      Station? nearest;
+      double? nearestKm;
+      final live = liveStatus.live;
+      if (live != null) {
+        final local = context.read<LocalDataService>();
+        final stations = await local.searchStations();
+        for (final station in stations) {
+          if (!station.hasCoordinates) continue;
+          final km = haversineKm(
+            live.lat,
+            live.lng,
+            station.lat!,
+            station.lng!,
+          );
+          if (nearestKm == null || km < nearestKm) {
+            nearestKm = km;
+            nearest = station;
+          }
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _liveStatus = liveStatus;
+        _nearestStation = nearest;
+        _nearestStationKm = nearestKm;
+      });
+    } catch (_) {
+      // Offline: the timetable detail still works.
+    }
+  }
+
+  void _reload() {
+    setState(() {
+      _future = context.read<ApiService>().getTrainDetail(widget.slug);
+    });
+    _loadLive();
+  }
+
+  String _formatDate(String? raw) {
+    if (raw == null || raw.isEmpty) return '';
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return raw;
+    return DateFormat.yMMMMd().format(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = context.watch<AppState>();
+    final strings = appState.strings;
+    final lang = appState.language;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(strings.get('trains'))),
+      body: FutureBuilder<TrainDetail>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return ErrorView(
+              message: _errorMessage(snapshot.error, strings),
+              onRetry: _reload,
+            );
+          }
+          final detail = snapshot.data;
+          if (detail == null) {
+            return EmptyState(
+              icon: Icons.train,
+              title: strings.get('no_results'),
+              message: strings.get('no_results_detail'),
+            );
+          }
+          return _buildDetail(context, detail, strings, lang);
+        },
+      ),
+    );
+  }
+
+  Widget _buildDetail(
+    BuildContext context,
+    TrainDetail detail,
+    AppStrings strings,
+    String lang,
+  ) {
+    final train = detail.train;
+    final origin = train.origin?.nameFor(lang);
+    final destination = train.destination?.nameFor(lang);
+    final favourites = context.watch<FavouritesService>();
+    final isFavourite = favourites.isTrainFavourite(train.slug);
+    final live = _liveStatus?.live;
+    final hasLive = live != null && live.isActiveAt(DateTime.now());
+    final progress = detail.stops.isEmpty
+        ? null
+        : JourneyProgress.compute(
+            stops: detail.stops,
+            journeyDate: DateTime.now(),
+            now: DateTime.now(),
+            live: hasLive ? live : null,
+          );
+
+    return DefaultTabController(
+      length: 3,
+      child: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${train.nameFor(lang)} (${train.trainNumber})',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        isFavourite ? Icons.favorite : Icons.favorite_border,
+                        color: isFavourite ? Colors.red : null,
+                      ),
+                      tooltip: isFavourite
+                          ? strings.get('remove_favourite')
+                          : strings.get('add_favourite'),
+                      onPressed: () => favourites.toggleTrain(train.slug),
+                    ),
+                  ],
+                ),
+                if (train.trainType != null &&
+                    train.trainType!.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(train.trainType!),
+                ],
+                if (origin != null && destination != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(Icons.route, size: 18),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text('$origin → $destination')),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(Icons.event_busy, size: 18),
+                    const SizedBox(width: 6),
+                    Text(
+                      train.offDay != null && train.offDay!.isNotEmpty
+                          ? '${strings.get('off_day')}: ${train.offDay}'
+                          : strings.get('no_off_day'),
+                    ),
+                  ],
+                ),
+                if (detail.scheduleAvailable && progress != null) ...[
+                  const SizedBox(height: 16),
+                  _liveStatusCard(
+                    context,
+                    detail,
+                    progress,
+                    hasLive,
+                    live,
+                    strings,
+                    lang,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _actionChip(
+                      context,
+                      Icons.share_location,
+                      strings.get('im_inside_train'),
+                      () => Navigator.pushNamed(
+                        context,
+                        '/share',
+                        arguments: train.slug,
+                      ),
+                    ),
+                    _actionChip(
+                      context,
+                      Icons.location_on,
+                      strings.get('at_station'),
+                      () => _showStationReportDialog(context, detail, strings),
+                    ),
+                    _actionChip(
+                      context,
+                      Icons.notifications,
+                      strings.get('notify_me'),
+                      () => Navigator.pushNamed(
+                        context,
+                        '/alerts',
+                        arguments: train.slug,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _actionChip(
+                      context,
+                      Icons.route,
+                      strings.get('follow_journey'),
+                      () => Navigator.pushNamed(
+                        context,
+                        '/journey',
+                        arguments: train.slug,
+                      ),
+                    ),
+                    _actionChip(
+                      context,
+                      Icons.view_in_ar,
+                      strings.get('ride_3d'),
+                      () => Navigator.pushNamed(
+                        context,
+                        '/ride-3d',
+                        arguments: train.slug,
+                      ),
+                    ),
+                    _actionChip(
+                      context,
+                      Icons.message,
+                      strings.get('msg'),
+                      () => Navigator.pushNamed(
+                        context,
+                        '/chat',
+                        arguments: <String, String?>{
+                          'channelId': train.slug,
+                          'title':
+                              '${train.nameFor(lang)} (${train.trainNumber})',
+                        },
+                      ),
+                    ),
+                    _actionChip(
+                      context,
+                      Icons.search,
+                      strings.get('lost_found'),
+                      () => Navigator.pushNamed(
+                        context,
+                        '/lost-found',
+                        arguments: train.slug,
+                      ),
+                    ),
+                    _actionChip(
+                      context,
+                      Icons.schedule,
+                      strings.get('delay_history'),
+                      () => Navigator.pushNamed(
+                        context,
+                        '/delay-history',
+                        arguments: train.slug,
+                      ),
+                    ),
+                  ],
+                ),
+                if (!detail.scheduleAvailable) ...[
+                  const SizedBox(height: 16),
+                  Card(
+                    color: Colors.orange.shade50,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.schedule,
+                                  color: Colors.orange.shade800),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  strings.scheduleNotAvailable,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.orange.shade900,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            strings.get('schedule_not_available_detail'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    train.scheduleUpdatedAt != null &&
+                            train.scheduleUpdatedAt!.isNotEmpty
+                        ? strings.get('timetable_last_checked', {
+                            'date': _formatDate(train.scheduleUpdatedAt),
+                            'name': train.sourceName ?? strings.get('unknown'),
+                          })
+                        : strings.get('timetable_last_checked_no_date',
+                            {'name': train.sourceName ?? strings.get('unknown')}),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Colors.grey.shade700,
+                        ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (detail.scheduleAvailable) ...[
+            TabBar(
+              tabs: [
+                Tab(text: strings.get('tab_stops')),
+                Tab(text: strings.get('tab_3d')),
+                Tab(text: strings.get('tab_chat')),
+              ],
+            ),
+            SizedBox(
+              height: 460,
+              child: TabBarView(
+                children: [
+                  _stopsTab(context, detail, strings, lang),
+                  _ride3dTab(context, detail, strings, lang),
+                  _chatTab(context, detail, strings, lang),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Live header: live/estimate badge, delay, speed, km to go,
+  /// progress bar with origin/destination + times, and the current
+  /// location (nearest verified station to the live GPS point,
+  /// approximate — shown only when a live report exists).
+  Widget _liveStatusCard(
+    BuildContext context,
+    TrainDetail detail,
+    JourneyProgress progress,
+    bool hasLive,
+    LivePosition? live,
+    AppStrings strings,
+    String lang,
+  ) {
+    final remaining = remainingDistanceKm(progress);
+    final percent = (progress.progressFraction * 100).toStringAsFixed(0);
+    final delay = progress.delayMinutes;
+    final delayText = delay == null
+        ? strings.get('delay_unknown')
+        : delay == 0
+            ? strings.get('on_time')
+            : strings.get('minutes_late', {'n': '$delay'});
+    final first = detail.stops.first;
+    final last = detail.stops.last;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (hasLive)
+                  const LiveBadge()
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade200,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey.shade400),
+                    ),
+                    child: Text(
+                      strings.get('estimated'),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey.shade800,
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                Text(
+                  '$percent%',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: progress.progressFraction,
+              color: context.watch<AppState>().trainColor,
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    '${first.station.nameFor(lang)}'
+                    '${first.departureTime != null ? ' • ${first.departureTime}' : ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const Icon(Icons.arrow_forward, size: 16),
+                Expanded(
+                  child: Text(
+                    '${last.station.nameFor(lang)}'
+                    '${last.arrivalTime != null ? ' • ${last.arrivalTime}' : ''}',
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _miniStat(
+                    context,
+                    strings.get('delay'),
+                    delayText,
+                  ),
+                ),
+                Expanded(
+                  child: _miniStat(
+                    context,
+                    strings.get('current_speed'),
+                    live?.speedKmh == null
+                        ? '—'
+                        : '${live!.speedKmh!.toStringAsFixed(0)} '
+                            '${strings.get('kmh')}',
+                  ),
+                ),
+                Expanded(
+                  child: _miniStat(
+                    context,
+                    strings.get('remaining_distance'),
+                    remaining == null
+                        ? strings.get('not_verified')
+                        : '${remaining.toStringAsFixed(0)} '
+                            '${strings.get('km')}',
+                  ),
+                ),
+              ],
+            ),
+            if (hasLive && _nearestStation != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(Icons.place, size: 18),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      strings.get('current_location_near', {
+                        'station': _nearestStation!.nameFor(lang),
+                        'distance': _nearestStationKm == null
+                            ? ''
+                            : '${_nearestStationKm!.toStringAsFixed(1)} ${strings.get('km')}',
+                      }),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (!hasLive) ...[
+              const SizedBox(height: 8),
+              Text(
+                strings.get('no_live_data'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _miniStat(BuildContext context, String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
+  }
+
+  /// "স্টেশনে আছি?" — report that the train arrived at / departed
+  /// from a station. Same 3-report majority rule as votes; the
+  /// dialog shows the current counts for the chosen station.
+  Future<void> _showStationReportDialog(
+    BuildContext context,
+    TrainDetail detail,
+    AppStrings strings,
+  ) async {
+    final votes = context.read<VoteService>();
+    String stationSlug = detail.stops.first.station.slug;
+    StationEventKind kind = StationEventKind.arrived;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            final tally =
+                votes.stationEventTally(detail.train.slug, stationSlug);
+            final station = detail.stops
+                .firstWhere((s) => s.station.slug == stationSlug)
+                .station;
+            final confirmed = tally.confirmedKind;
+            return AlertDialog(
+              title: Text(strings.get('at_station')),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DropdownButton<String>(
+                    value: stationSlug,
+                    isExpanded: true,
+                    items: detail.stops
+                        .map(
+                          (stop) => DropdownMenuItem(
+                            value: stop.station.slug,
+                            child: Text(
+                              stop.station.nameFor(
+                                context.read<AppState>().language,
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setDialogState(() => stationSlug = value);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  SegmentedButton<StationEventKind>(
+                    segments: [
+                      ButtonSegment(
+                        value: StationEventKind.arrived,
+                        label: Text(strings.get('station_arrived')),
+                      ),
+                      ButtonSegment(
+                        value: StationEventKind.departed,
+                        label: Text(strings.get('station_departed')),
+                      ),
+                    ],
+                    selected: {kind},
+                    onSelectionChanged: (selected) {
+                      setDialogState(() => kind = selected.first);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    strings.get('station_report_counts', {
+                      'arrived': '${tally.arrivedCount}',
+                      'departed': '${tally.departedCount}',
+                    }),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  if (confirmed != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      strings.get(
+                        confirmed == StationEventKind.arrived
+                            ? 'station_confirmed_arrived'
+                            : 'station_confirmed_departed',
+                        {'station': station.nameFor(
+                          context.read<AppState>().language,
+                        )},
+                      ),
+                      style: TextStyle(
+                        color: Colors.green.shade700,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      strings.get('station_report_rule'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(strings.get('close')),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    await votes.reportStationEvent(
+                      trainSlug: detail.train.slug,
+                      stationSlug: stationSlug,
+                      kind: kind,
+                    );
+                    if (dialogContext.mounted) {
+                      Navigator.pop(dialogContext);
+                    }
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(strings.get('station_report_saved')),
+                        ),
+                      );
+                    }
+                  },
+                  child: Text(strings.get('submit')),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _actionChip(
+    BuildContext context,
+    IconData icon,
+    String label,
+    VoidCallback onTap,
+  ) {
+    return ActionChip(
+      avatar: Icon(icon, size: 18),
+      label: Text(label),
+      onPressed: onTap,
+    );
+  }
+
+  /// Tab 1 — স্টপ: stops, fares, coach/platform votes, crowding,
+  /// ratings (the previous detail content).
+  Widget _stopsTab(
+    BuildContext context,
+    TrainDetail detail,
+    AppStrings strings,
+    String lang,
+  ) {
+    final train = detail.train;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(strings.get('stops'), style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        ...detail.stops.map((stop) => _stopTile(stop, strings, lang)),
+        const SizedBox(height: 16),
+        if (detail.fares.isNotEmpty) ...[
+          Text(strings.get('fares'),
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          ...detail.fares.map((fare) => _fareTile(fare, strings)),
+          const SizedBox(height: 8),
+          Text(
+            strings.get('fare_note'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        const SizedBox(height: 16),
+        VoteCard(trainSlug: train.slug, stops: detail.stops),
+        const SizedBox(height: 16),
+        CrowdCard(trainSlug: train.slug),
+        const SizedBox(height: 16),
+        RatingCard(
+          trainSlug: train.slug,
+          trainNumber: train.trainNumber,
+        ),
+      ],
+    );
+  }
+
+  /// Tab 2 — 3D: opens the full 3D ride (schematic or satellite
+  /// background). The tab itself explains what the 3D view is.
+  Widget _ride3dTab(
+    BuildContext context,
+    TrainDetail detail,
+    AppStrings strings,
+    String lang,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.view_in_ar),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        strings.get('ride_3d'),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(strings.get('ride_3d_tab_note')),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () => Navigator.pushNamed(
+                    context,
+                    '/ride-3d',
+                    arguments: detail.train.slug,
+                  ),
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(strings.get('ride_3d_view')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Tab 3 — চ্যাট: recent messages of this train's channel, and a
+  /// button to open the full chat. Empty when nobody has written yet.
+  Widget _chatTab(
+    BuildContext context,
+    TrainDetail detail,
+    AppStrings strings,
+    String lang,
+  ) {
+    final messages = context
+        .watch<ChatService>()
+        .messagesFor(detail.train.slug)
+        .reversed
+        .take(3)
+        .toList();
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (messages.isEmpty)
+          Text(strings.get('no_chats_detail'))
+        else
+          ...messages.map(
+            (message) => Card(
+              child: ListTile(
+                leading: const CircleAvatar(
+                  child: Icon(Icons.person, size: 18),
+                ),
+                title: Text(message.senderNickname),
+                subtitle: Text(
+                  message.text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: () => Navigator.pushNamed(
+            context,
+            '/chat',
+            arguments: <String, String?>{
+              'channelId': detail.train.slug,
+              'title':
+                  '${detail.train.nameFor(lang)} (${detail.train.trainNumber})',
+            },
+          ),
+          icon: const Icon(Icons.message),
+          label: Text(strings.get('open_chat')),
+        ),
+      ],
+    );
+  }
+
+  Widget _stopTile(TrainStop stop, AppStrings strings, String lang) {
+    return Card(
+      child: ListTile(
+        leading: CircleAvatar(
+          radius: 16,
+          child: Text('${stop.stopSequence}'),
+        ),
+        title: Text(stop.station.nameFor(lang)),
+        subtitle: Text(
+          [
+            if (stop.arrivalTime != null)
+              '${strings.get('arrival')}: ${stop.arrivalTime}',
+            if (stop.departureTime != null)
+              '${strings.get('departure')}: ${stop.departureTime}',
+            if (stop.distanceKm != null)
+              '${stop.distanceKm} ${strings.get('km')}',
+            if (stop.dayOffset > 0) '+${stop.dayOffset}d',
+          ].join('  ·  '),
+        ),
+      ),
+    );
+  }
+
+  Widget _fareTile(Fare fare, AppStrings strings) {
+    final route = (fare.fromStation != null && fare.toStation != null)
+        ? '${fare.fromStation} → ${fare.toStation}'
+        : null;
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.confirmation_number),
+        title: Text(
+          '${fare.travelClass} — ${strings.get('taka')}${fare.fareBdt.toStringAsFixed(0)}',
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (route != null) Text(route),
+            if (fare.fareUpdatedAt != null && fare.fareUpdatedAt!.isNotEmpty)
+              Text(strings.get('fare_updated',
+                  {'date': _formatDate(fare.fareUpdatedAt)})),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _errorMessage(Object? error, AppStrings strings) {
+    if (error is ApiException) {
+      if (error.code == 'NETWORK_ERROR') return strings.errorNetwork;
+      return error.message;
+    }
+    return strings.errorGeneric;
+  }
+}
