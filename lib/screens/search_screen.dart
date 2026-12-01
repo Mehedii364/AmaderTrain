@@ -49,9 +49,9 @@ class _SearchScreenState extends State<SearchScreen> {
     if (query.isNotEmpty || from.isNotEmpty || to.isNotEmpty) {
       unawaited(
         context.read<HistoryService>().recordSearch(
-              query: query.isEmpty ? null : query,
-              fromStation: from.isEmpty ? null : from,
-              toStation: to.isEmpty ? null : to,
+              query: query,
+              from: from.isEmpty ? null : from,
+              to: to.isEmpty ? null : to,
             ),
       );
     }
