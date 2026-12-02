@@ -26,6 +26,15 @@ extension CrowdLevelKey on CrowdLevel {
         CrowdLevel.full => 3,
       };
 
+  /// l10n key for this level's label (shared by the crowding card
+  /// and the photo-report card so both always agree).
+  String get labelKey => switch (this) {
+        CrowdLevel.empty => 'crowd_empty',
+        CrowdLevel.moderate => 'crowd_moderate',
+        CrowdLevel.crowded => 'crowd_crowded',
+        CrowdLevel.full => 'crowd_full',
+      };
+
   static CrowdLevel? fromKey(String? key) => switch (key) {
         'empty' => CrowdLevel.empty,
         'moderate' => CrowdLevel.moderate,
