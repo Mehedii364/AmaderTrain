@@ -18,15 +18,19 @@ import '../services/api_service.dart';
 import '../services/chat_service.dart';
 import '../services/crowding_service.dart';
 import '../services/favourites_service.dart';
+import '../services/live_report_store.dart';
 import '../services/local_data_service.dart';
 import '../services/smart_alert_service.dart';
 import '../services/vote_service.dart';
 import '../widgets/coach_strip.dart';
 import '../widgets/crowd_card.dart';
+import '../widgets/delay_prediction_card.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/food_menu_card.dart';
 import '../widgets/live_badge.dart';
+import '../widgets/photo_report_card.dart';
+import '../widgets/coach_position_guide.dart';
 import '../widgets/platform_diagram.dart';
 import '../widgets/rating_card.dart';
 import '../widgets/scenic_spots_card.dart';
@@ -153,7 +157,9 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
     if (raw == null || raw.isEmpty) return '';
     final parsed = DateTime.tryParse(raw);
     if (parsed == null) return raw;
-    return DateFormat.yMMMMd().format(parsed);
+    final language = context.read<AppState>().language;
+    return DateFormat.yMMMMd(language == 'bn' ? 'bn' : 'en_US')
+        .format(parsed);
   }
 
   @override
@@ -269,7 +275,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                     const SizedBox(width: 6),
                     Text(
                       train.offDay != null && train.offDay!.isNotEmpty
-                          ? '${strings.get('off_day')}: ${train.offDay}'
+                          ? '${strings.get('off_day')}: ${strings.weekdayLabel(train.offDay)}'
                           : strings.get('no_off_day'),
                     ),
                   ],
@@ -369,12 +375,22 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                     ]);
                     return Column(
                       children: [
-                        CoachPositionCard(
-                          formation: formation,
+                        CoachPositionGuide(
+                          trainType: train.trainType,
                           strings: strings,
-                          selectedIndex: _selectedCoach,
-                          onSelect: (index) =>
-                              setState(() => _selectedCoach = index),
+                          trainColor:
+                              context.read<AppState>().trainColor,
+                          selectedLetter: _selectedCoach == null ||
+                                  _selectedCoach! < 0 ||
+                                  _selectedCoach! >= formation.length
+                              ? null
+                              : formation[_selectedCoach!].letter,
+                          onSelected: (letter) => setState(() {
+                            final index = letter == null
+                                ? -1
+                                : coachIndexForLetter(formation, letter);
+                            _selectedCoach = index < 0 ? null : index;
+                          }),
                         ),
                         const SizedBox(height: 8),
                         // Coach crowd hint from real reports only.
@@ -399,13 +415,6 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        PlatformPositionCard(
-                          formation: formation,
-                          strings: strings,
-                          selectedIndex: _selectedCoach,
-                          onSelect: (index) =>
-                              setState(() => _selectedCoach = index),
-                        ),
                         const SizedBox(height: 12),
                         const SeatMapCard(),
                         const SizedBox(height: 12),
@@ -663,7 +672,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                   ),
                 const Spacer(),
                 Text(
-                  '$percent%',
+                  '${context.read<AppState>().formatNumber(percent)}%',
                   style: Theme.of(context)
                       .textTheme
                       .titleLarge
@@ -968,6 +977,22 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
         const SizedBox(height: 16),
         CrowdCard(trainSlug: train.slug),
         const SizedBox(height: 16),
+        // Passenger photo reports (moderated; approved photos only
+        // are public) next to the crowding card.
+        PhotoReportCard(
+          trainSlug: train.slug,
+          trainNumber: train.trainNumber,
+        ),
+        const SizedBox(height: 16),
+        // Historical delay prediction from real passenger delay
+        // reports (median, shown only with 5+ reports) — never a
+        // live status.
+        DelayPredictionCard(
+          trainSlug: train.slug,
+          observations:
+              context.watch<LiveReportStore>().delaysForTrain(train.slug),
+        ),
+        const SizedBox(height: 16),
         RatingCard(
           trainSlug: train.slug,
           trainNumber: train.trainNumber,
@@ -1083,7 +1108,9 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
       child: ListTile(
         leading: CircleAvatar(
           radius: 16,
-          child: Text('${stop.stopSequence}'),
+          child: Text(context
+              .read<AppState>()
+              .formatNumber(stop.stopSequence)),
         ),
         title: Text(stop.station.nameFor(lang)),
         subtitle: Text(
@@ -1110,7 +1137,8 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
 
   Widget _fareTile(Fare fare, AppStrings strings) {
     final route = (fare.fromStation != null && fare.toStation != null)
-        ? '${fare.fromStation} → ${fare.toStation}'
+        ? '${fare.fromStationFor(strings.language)} → '
+            '${fare.toStationFor(strings.language)}'
         : null;
     return Card(
       child: ListTile(
@@ -1138,11 +1166,6 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
     );
   }
 
-  String _errorMessage(Object? error, AppStrings strings) {
-    if (error is ApiException) {
-      if (error.code == 'NETWORK_ERROR') return strings.errorNetwork;
-      return error.message;
-    }
-    return strings.errorGeneric;
-  }
+  String _errorMessage(Object? error, AppStrings strings) =>
+      localizedApiError(strings, error);
 }
