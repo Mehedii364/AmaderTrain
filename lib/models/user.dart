@@ -10,6 +10,7 @@ class User {
     required this.email,
     this.langPref,
     this.role = 'user',
+    this.pointsUnlimited = false,
   });
 
   final int id;
@@ -18,12 +19,21 @@ class User {
   final String? langPref;
   final String role;
 
+  /// Server-issued flag: admins have unlimited points
+  /// (api_public_user → points_unlimited). The app only renders it;
+  /// the server stays the authority on balances.
+  final bool pointsUnlimited;
+
+  /// True when this user's points never run out (admins).
+  bool get hasUnlimitedPoints => pointsUnlimited || role == 'admin';
+
   factory User.fromJson(Map<String, dynamic> json) => User(
         id: (json['id'] as num?)?.toInt() ?? 0,
         name: json['name'] as String? ?? '',
         email: json['email'] as String? ?? '',
         langPref: json['lang_pref'] as String?,
         role: json['role'] as String? ?? 'user',
+        pointsUnlimited: json['points_unlimited'] as bool? ?? false,
       );
 
   Map<String, dynamic> toJson() => {
@@ -32,5 +42,6 @@ class User {
         'email': email,
         'lang_pref': langPref,
         'role': role,
+        'points_unlimited': pointsUnlimited,
       };
 }
