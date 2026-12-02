@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/coach_formation.dart';
+import 'coach_info_card.dart';
 import 'coach_strip.dart';
 
 /// "প্ল্যাটফর্মে কোথায় দাঁড়াবে" — where to stand on the platform.
@@ -88,7 +89,9 @@ class PlatformDiagram extends StatelessWidget {
             child: Text(
               '${unit.letter != null ? '${unit.letter} · ' : ''}'
               '${strings.get(unit.classKey)}'
-              '${ordinal != null ? ' (${strings.get('coach_from_loco', {'n': '$ordinal'})})' : ''}'
+              '${ordinal != null ? ' (${strings.get('coach_from_loco', {
+                  'n': formatCoachNumber(ordinal, strings.language),
+                })})' : ''}'
               ' — ${strings.get(platformGuidanceKey(zone))}',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
@@ -345,5 +348,7 @@ class _PlatformPainter extends CustomPainter {
       oldDelegate.selectedIndex != selectedIndex ||
       oldDelegate.formation != formation ||
       oldDelegate.accent != accent ||
-      oldDelegate.frontLabel != frontLabel;
+      oldDelegate.frontLabel != frontLabel ||
+      oldDelegate.rearLabel != rearLabel ||
+      oldDelegate.standLabel != standLabel;
 }
