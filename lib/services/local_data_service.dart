@@ -192,6 +192,8 @@ class LocalDataService {
       final fare = Fare(
         fromStation: from?.nameEn,
         toStation: to?.nameEn,
+        fromStationBn: from?.nameBn,
+        toStationBn: to?.nameBn,
         travelClass: r[3] as String,
         fareBdt: (r[4] as num).toDouble(),
         fareUpdatedAt: r[5] as String?,
