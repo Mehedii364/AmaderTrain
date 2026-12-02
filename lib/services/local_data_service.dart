@@ -88,11 +88,11 @@ class LocalDataService {
     ) as Map<String, dynamic>;
 
     // Verified station coordinates (assets/data/station_coordinates.json,
-    // OpenStreetMap/Nominatim). The bundled TT-54 dataset has NO
-    // coordinates at all; this overlay supplies them for 71 major
-    // stations. Stations missing from the overlay keep null coordinates
-    // — the app must never place them on the real map. A missing or
-    // broken overlay file is not fatal: coordinates just stay null.
+    // OpenStreetMap). 405 of 527 stations have verified coordinates
+    // (2026-12-01..03). Stations missing from the overlay keep null
+    // coordinates — the app must never place them on the real map. A
+    // missing or broken overlay file is not fatal: coordinates just
+    // stay null.
     final coordLat = <String, double>{};
     final coordLng = <String, double>{};
     try {
@@ -123,6 +123,9 @@ class LocalDataService {
         code: r[3] as String?,
         lat: coordLat[r[4] as String] ?? (r[5] as num?)?.toDouble(),
         lng: coordLng[r[4] as String] ?? (r[6] as num?)?.toDouble(),
+        // Column 7 (2026-12-03 station merge): service status flag,
+        // absent in older datasets.
+        status: r.length > 7 ? r[7] as String? : null,
       );
       _stationsById[station.id] = station;
       _stationsBySlug[station.slug] = station;
@@ -192,6 +195,17 @@ class LocalDataService {
         travelClass: r[3] as String,
         fareBdt: (r[4] as num).toDouble(),
         fareUpdatedAt: r[5] as String?,
+        // r[6]: source code (0 = published_chart, 1 = computed_official_rate);
+        // r[7]: fare distance km. Both optional for legacy datasets.
+        source: r.length > 6
+            ? switch ((r[6] as num?)?.toInt()) {
+                0 => 'published_chart',
+                1 => 'computed_official_rate',
+                _ => null,
+              }
+            : null,
+        fareDistanceKm:
+            r.length > 7 ? (r[7] as num?)?.toDouble() : null,
       );
       (_faresByTrain[trainId] ??= []).add(fare);
     }
