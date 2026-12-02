@@ -947,10 +947,15 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
         const SizedBox(height: 8),
         ...detail.stops.map((stop) => _stopTile(stop, strings, lang)),
         const SizedBox(height: 16),
-        if (detail.fares.isNotEmpty) ...[
-          Text(strings.get('fares'),
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
+        Text(strings.get('fares'),
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        if (detail.fares.isEmpty)
+          Text(
+            strings.get('fare_unverified'),
+            style: Theme.of(context).textTheme.bodyMedium,
+          )
+        else ...[
           ...detail.fares.map((fare) => _fareTile(fare, strings)),
           const SizedBox(height: 8),
           Text(
@@ -1087,6 +1092,8 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
               '${strings.get('arrival')}: ${stop.arrivalTime}',
             if (stop.departureTime != null)
               '${strings.get('departure')}: ${stop.departureTime}',
+            if (stop.arrivalTime == null && stop.departureTime == null)
+              strings.get('stop_time_unverified'),
             if (stop.distanceKm != null)
               '${stop.distanceKm} ${strings.get('km')}',
             if (stop.dayOffset > 0) '+${stop.dayOffset}d',
@@ -1094,6 +1101,11 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
         ),
       ),
     );
+  }
+
+  String _classLabel(String travelClass, AppStrings strings) {
+    final label = strings.get('fare_class_$travelClass');
+    return label.startsWith('fare_class_') ? travelClass : label;
   }
 
   Widget _fareTile(Fare fare, AppStrings strings) {
@@ -1104,12 +1116,19 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
       child: ListTile(
         leading: const Icon(Icons.confirmation_number),
         title: Text(
-          '${fare.travelClass} — ${strings.get('taka')}${fare.fareBdt.toStringAsFixed(0)}',
+          '${_classLabel(fare.travelClass, strings)} — ${strings.get('taka')}${fare.fareBdt.toStringAsFixed(0)}',
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (route != null) Text(route),
+            if (fare.isComputed)
+              Text(strings.get('fare_computed_label'))
+            else if (fare.source == 'published_chart')
+              Text(strings.get('fare_published_label')),
+            if (fare.fareDistanceKm != null)
+              Text(strings.get('fare_distance',
+                  {'km': fare.fareDistanceKm!.toStringAsFixed(0)})),
             if (fare.fareUpdatedAt != null && fare.fareUpdatedAt!.isNotEmpty)
               Text(strings.get('fare_updated',
                   {'date': _formatDate(fare.fareUpdatedAt)})),
