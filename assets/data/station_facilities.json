@@ -1,0 +1,657 @@
+{
+    "accessed": "2026-12-03",
+    "categories": [
+        "waiting_room",
+        "toilet",
+        "ticket_counter",
+        "food",
+        "prayer_room",
+        "atm",
+        "parking"
+    ],
+    "method": "Verified-only. A facility is true only when a cited source explicitly states it (Wikipedia infobox field/icon or body text, reputable news reporting, peer-reviewed study, or official project page). False only when a source explicitly states absence/unavailability. Otherwise null (verification pending). Unofficial guide sites with templated facility lists (e.g. bdrailwayinfo.org, amadertrain.com, redbus.in) and user reviews/blogs were NOT counted as verification. railway.gov.bd publishes no per-station facility pages (searched 2026-12-03).",
+    "notes": [
+        "Barishal city/division: no railway station in Barishal city exists in the app dataset (527 stations, TT-54). The Bhanga\u2013Kuakata line toward Barishal/Payra is a planned/future line (listed on Bhanga Junction). Corridor stations bhanga-junction, faridpur and gopalganj are included above as the rail-served Barishal-area approach.",
+        "Sirajganj: slug sirajganj-bazar is the operating town station (Sirajganj Ghat/Bahirgola closed long ago per Financial Express).",
+        "Condition warnings in source notes (locked waiting rooms, unusable toilets, suspended ticket service) describe reporting-time conditions; the boolean records existence/absence, the note preserves the caveat."
+    ],
+    "stations": {
+        "akhaura": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Akhaura",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes. No other facility statements found in reputable sources.",
+                    "title": "Akhaura Junction railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Akhaura_Junction_railway_station"
+                }
+            ]
+        },
+        "bhairab-bazar": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Bhairab Bazar",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: \u09aa\u09be\u09b0\u09cd\u0995\u09bf\u0982 \u0986\u099b\u09c7 (parking available). English Wikipedia lists no facility fields; user reviews mentioning counters/toilets were not counted.",
+                    "title": "\u09ad\u09c8\u09b0\u09ac \u09ac\u09be\u099c\u09be\u09b0 \u099c\u0982\u09b6\u09a8 \u09b0\u09c7\u09b2\u0993\u09af\u09bc\u09c7 \u09b8\u09cd\u099f\u09c7\u09b6\u09a8 \u2014 Bangla Wikipedia",
+                    "url": "https://bn.wikipedia.org/wiki/%E0%A6%AD%E0%A7%88%E0%A6%B0%E0%A6%AC_%E0%A6%AC%E0%A6%BE%E0%A6%9C%E0%A6%BE%E0%A6%B0_%E0%A6%9C%E0%A6%82%E0%A6%B6%E0%A6%A8_%E0%A6%B0%E0%A7%87%E0%A6%B2%E0%A6%93%E0%A6%AF%E0%A6%BC%E0%A7%87_%E0%A6%B8%E0%A7%8D%E0%A6%9F%E0%A7%87%E0%A6%B6%E0%A6%A8"
+                }
+            ]
+        },
+        "bhanga-junction": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": true,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Bhanga Junction",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes, Computerized Ticketing Counters. Operational station on Padma Bridge Rail Link (opened 2023).",
+                    "title": "Bhanga Junction railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Bhanga_Junction_railway_station"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Design report (2021): Bhanga iconic station planned with waiting area, food court, shopping mall. Planned facilities not counted as verified until operational confirmation is found.",
+                    "title": "Padma Bridge Rail Link Project costs to overrun by billions for iconic stations \u2014 The Financial Express",
+                    "url": "https://thefinancialexpress.com.bd/home/padma-bridge-rail-link-project-costs-to-overrun-by-billions-for-iconic-stations-1613027266"
+                }
+            ]
+        },
+        "bogura": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": true,
+                "toilet": false,
+                "waiting_room": true
+            },
+            "name_en": "Bogura",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Stationmaster: four waiting rooms exist (incl. AC on second floor) but hardly kept open (found locked three consecutive days). Passengers report no toilet for passengers; only staff toilets usable in emergencies \u2014 passenger toilet marked false. Authorities 'hardly any service other than selling tickets' (ticket counter exists). Dated 2018.",
+                    "title": "No waiting room, no water, no toilet \u2014 The Daily Star, 11 Oct 2018",
+                    "url": "https://www.thedailystar.net/country/news/no-waiting-room-no-water-no-toilet-1645759"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes.",
+                    "title": "Bogra railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Bogra_railway_station"
+                }
+            ]
+        },
+        "chattogram": {
+            "facilities": {
+                "atm": null,
+                "food": true,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": true,
+                "toilet": true,
+                "waiting_room": null
+            },
+            "name_en": "Chattogram",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes, Computerized Ticketing Counters, Food Plaza, WC. Body gives no waiting-room/prayer/ATM statement; guide-site claims for those were not counted.",
+                    "title": "Chattogram railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Chattogram_railway_station"
+                }
+            ]
+        },
+        "coxs-bazar": {
+            "facilities": {
+                "atm": true,
+                "food": false,
+                "parking": true,
+                "prayer_room": true,
+                "ticket_counter": true,
+                "toilet": true,
+                "waiting_room": false
+            },
+            "name_en": "Cox's Bazar",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Latest operational reporting: promised facilities including waiting rooms, hotel and restaurants remain unavailable; only ground-floor chairs as seating; toilets exist but damaged by poor maintenance. Ground floor houses ticket counters and a mosque; complex includes ATM booths and prayer facilities by design.",
+                    "title": "Cox's Bazar's iconic station: Built for the future, deteriorating in the present \u2014 The Business Standard",
+                    "url": "https://www.tbsnews.net/bangladesh/transport/coxs-bazars-iconic-station-built-future-deteriorating-present-1581326"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Available services at opening: ticket counters, ATM booths, prayer space, refresh rooms (toilets), cafe/food court levels. Waiting/food marked false per newer TBS operational report above.",
+                    "title": "Cox's Bazar Rail Station: A modern marvel awaits travellers \u2014 The Daily Star",
+                    "url": "https://www.thedailystar.net/news/bangladesh/transport/news/coxs-bazar-rail-station-modern-marvel-awaits-travellers-3482381"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes. Layout: ticket counters, washrooms, waiting lounges and prayer rooms in terminal design (design vs current operation differs; see TBS).",
+                    "title": "Cox's Bazar railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Cox%27s_Bazar_railway_station"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Official project floor plan: ticketing area, waiting lounges, prayer room, ATM/foreign exchange, restaurants, designated parking. Design source; operational status per TBS.",
+                    "title": "About Cox's Bazar Railway Station \u2014 Dohazari\u2013Cox's Bazar Railway Project (Bangladesh Railway)",
+                    "url": "https://dhz-coxb-railway.com/coxs-bazar-railway-station/"
+                }
+            ]
+        },
+        "cumilla": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": false,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": true,
+                "waiting_room": true
+            },
+            "name_en": "Cumilla",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Station has three restrooms including one for VIP passengers (mostly closed then due to manpower crisis) and unclean toilets. Dated 2019.",
+                    "title": "Cumilla railway station faces numerous problems \u2014 The Financial Express (UNB), 23 Jun 2019",
+                    "url": "https://today.thefinancialexpress.com.bd/print/cumilla-railway-station-faces-numerous-problems-1561214783"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking No (explicit absence). No ticket/food/prayer/ATM fields.",
+                    "title": "Comilla railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Comilla_railway_station"
+                }
+            ]
+        },
+        "dhaka": {
+            "facilities": {
+                "atm": null,
+                "food": true,
+                "parking": true,
+                "prayer_room": true,
+                "ticket_counter": true,
+                "toilet": true,
+                "waiting_room": true
+            },
+            "name_en": "Dhaka (Kamalapur)",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes, Computerized Ticketing Counters, Food Plaza, WC. Body: mosque among station facilities; station design includes ticket booth, passenger rest areas and waiting areas.",
+                    "title": "Kamalapur railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Kamalapur_railway_station"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Modern public toilet built adjacent to Kamalapur station by WaterAid Bangladesh and Bangladesh Railway (2021 report).",
+                    "title": "52 railway stations are being renovated with modern amenities \u2014 Prothom Alo (English)",
+                    "url": "https://en.prothomalo.com/amp/story/bangladesh/52-railway-stations-are-being-renovated-with-modern-amenities"
+                }
+            ]
+        },
+        "dhaka-airport": {
+            "facilities": {
+                "atm": null,
+                "food": true,
+                "parking": true,
+                "prayer_room": true,
+                "ticket_counter": true,
+                "toilet": true,
+                "waiting_room": true
+            },
+            "name_en": "Dhaka Airport",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "On-the-ground reporting: ticket counters line the entrance; first-class, Shovon-class and VIP waiting rooms; mosque with ablution taps; gender-separated public toilets; 12-13 shops selling food and essentials.",
+                    "title": "Dhaka Airport Railway Station: A vital hub struggling to keep up \u2014 The Business Standard (Panorama)",
+                    "url": "https://www.tbsnews.net/features/panorama/dhaka-airport-railway-station-vital-hub-struggling-keep-1607806"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes (also Computerized Ticketing Counters, Food Plaza, WC icons).",
+                    "title": "Dhaka Airport railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Dhaka_Airport_railway_station"
+                }
+            ]
+        },
+        "dinajpur": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Dinajpur",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: \u09aa\u09be\u09b0\u09cd\u0995\u09bf\u0982 \u0986\u099b\u09c7 (parking available). English Wikipedia has no facility fields; a Steemit travel blog mentioning counters/waiting rooms/food stalls was not counted as reputable verification.",
+                    "title": "\u09a6\u09bf\u09a8\u09be\u099c\u09aa\u09c1\u09b0 \u09b0\u09c7\u09b2\u0993\u09af\u09bc\u09c7 \u09b8\u09cd\u099f\u09c7\u09b6\u09a8 \u2014 Bangla Wikipedia",
+                    "url": "https://bn.wikipedia.org/wiki/%E0%A6%A6%E0%A6%BF%E0%A6%A8%E0%A6%BE%E0%A6%9C%E0%A6%AA%E0%A7%81%E0%A6%B0_%E0%A6%B0%E0%A7%87%E0%A6%B2%E0%A6%93%E0%A6%AF%E0%A6%BC%E0%A7%87_%E0%A6%B8%E0%A7%8D%E0%A6%9F%E0%A7%87%E0%A6%B6%E0%A6%A8"
+                }
+            ]
+        },
+        "faridpur": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": null,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Faridpur",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Searched 2026-12-03: Wikipedia lists no parking/facility fields; only unofficial guide sites claim counters/waiting rooms/food/restrooms/parking. Nothing verifiable \u2014 all categories pending.",
+                    "title": "Faridpur railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Faridpur_railway_station"
+                }
+            ]
+        },
+        "gopalganj": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": null,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Gopalganj",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Searched 2026-12-03: no Wikipedia station page with facility fields and no reputable facility reporting found for Gopalganj station; only templated guide-site claims. All categories pending.",
+                    "title": "List of railway stations in Bangladesh \u2014 Wikipedia (Gopalganj District)",
+                    "url": "https://en.wikipedia.org/wiki/List_of_railway_stations_in_Bangladesh"
+                }
+            ]
+        },
+        "ishwardi": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": true,
+                "waiting_room": true
+            },
+            "name_en": "Ishwardi",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Ishwardi Junction reporting: unhealthy passenger lounge; deplorable condition of AC/first-class restrooms; passengers leave restroom due to toilet stench (facilities exist, condition poor).",
+                    "title": "Modernization not yet done after 100 years of inception \u2014 Daily New Nation",
+                    "url": "https://dailynewnation.com/news/434914"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes.",
+                    "title": "Ishwardi Junction railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Ishwardi_Junction_railway_station"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "WaterAid/Bangladesh Railway to construct a modern public toilet at Ishwardi station (2021 announcement; completion not independently confirmed).",
+                    "title": "52 railway stations are being renovated with modern amenities \u2014 Prothom Alo (English)",
+                    "url": "https://en.prothomalo.com/amp/story/bangladesh/52-railway-stations-are-being-renovated-with-modern-amenities"
+                }
+            ]
+        },
+        "jamalpur": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Jamalpur",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: \u09aa\u09be\u09b0\u09cd\u0995\u09bf\u0982 \u0986\u099b\u09c7 (parking available) for Jamalpur Town Junction, Bangladesh. Note: English 'Jamalpur Junction' results with escalators refer to Jamalpur, Bihar, India and were excluded.",
+                    "title": "\u099c\u09be\u09ae\u09be\u09b2\u09aa\u09c1\u09b0 \u099f\u09be\u0989\u09a8 \u099c\u0982\u09b6\u09a8 \u09b0\u09c7\u09b2\u0993\u09af\u09bc\u09c7 \u09b8\u09cd\u099f\u09c7\u09b6\u09a8 \u2014 Bangla Wikipedia",
+                    "url": "https://bn.wikipedia.org/wiki/%E0%A6%9C%E0%A6%BE%E0%A6%AE%E0%A6%BE%E0%A6%B2%E0%A6%AA%E0%A7%81%E0%A6%B0_%E0%A6%9F%E0%A6%BE%E0%A6%89%E0%A6%A8_%E0%A6%9C%E0%A6%82%E0%A6%B6%E0%A6%A8_%E0%A6%B0%E0%A7%87%E0%A6%B2%E0%A6%93%E0%A6%AF%E0%A6%BC%E0%A7%87_%E0%A6%B8%E0%A7%8D%E0%A6%9F%E0%A7%87%E0%A6%B6%E0%A6%A8"
+                }
+            ]
+        },
+        "jashore": {
+            "facilities": {
+                "atm": null,
+                "food": true,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": true,
+                "toilet": true,
+                "waiting_room": true
+            },
+            "name_en": "Jashore",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Jashore station reporting: 20 chairs in two waiting rooms; only two toilets for commuters, both unusable then (facilities exist, condition poor; dated reporting).",
+                    "title": "Unfit to be called a railway station \u2014 The Business Standard",
+                    "url": "https://www.tbsnews.net/bangladesh/road-transport/no-fit-be-called-railway-station?amp"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes, Computerized Ticketing Counters, Food Plaza (ticket/food basis).",
+                    "title": "Jessore Junction railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Jessore_Junction_railway_station"
+                }
+            ]
+        },
+        "joydebpur": {
+            "facilities": {
+                "atm": null,
+                "food": true,
+                "parking": null,
+                "prayer_room": null,
+                "ticket_counter": true,
+                "toilet": true,
+                "waiting_room": true
+            },
+            "name_en": "Joydebpur",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Peer-reviewed survey of 1,000 Joydebpur passengers across 24 service attributes, including waiting room facility, sanitation (toilets), food and drinks, and ticket-counter service; waiting room observed as a designated room with furniture.",
+                    "title": "The Aspiration for Happy Train Journey: Commuters' Perception of the Quality of Intercity Rail Services \u2014 CivilEng (MDPI), 2022",
+                    "url": "https://www.mdpi.com/2673-4109/3/4/52"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "1,000-passenger stated-preference survey rating toilet facility, food/soft-water availability and ticket-counter attributes at Joydebpur (facilities exist, rated poor).",
+                    "title": "Factors Attribute to the Railway Services in Bangladesh: A Typical Example of Joydebpur Railway Station \u2014 DUET Journal, 2019",
+                    "url": "https://www.researchgate.net/publication/338864406_Factors_Attribute_to_the_Railway_Services_in_Bangladesh_A_Typical_Example_of_Joydebpur_Railway_Station"
+                }
+            ]
+        },
+        "khulna": {
+            "facilities": {
+                "atm": null,
+                "food": true,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": true,
+                "toilet": true,
+                "waiting_room": true
+            },
+            "name_en": "Khulna",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "New three-storey station: six ticket counters and waiting rooms (first floor); restaurant, bank branches and food court (second floor); 4,000 sq m car parking. Bank branches not counted as ATM.",
+                    "title": "Khulna gets a brand new train station \u2014 The Daily Star",
+                    "url": "https://www.thedailystar.net/historical/city/news/khulna-gets-brand-new-train-station-1665241"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes, Computerized Ticketing Counters, Food Plaza, WC (toilet basis).",
+                    "title": "Khulna railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Khulna_railway_station"
+                }
+            ]
+        },
+        "mymensingh": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": null,
+                "prayer_room": null,
+                "ticket_counter": true,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Mymensingh",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Counter ticket sales at Mymensingh station reported in detail (365 counter tickets, 8am counter sale, booking master). Wikipedia (Mymensingh Junction) has no parking/facility fields; guide-site facility lists were not counted.",
+                    "title": "Huge passenger pressure on Dhaka-Mymensingh rail route \u2014 Bangladesh Post",
+                    "url": "https://bangladeshpost.net/posts/huge-passenger-pressure-on-dhaka-mymensingh-rail-route-85194"
+                }
+            ]
+        },
+        "narayanganj": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": null,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": true,
+                "waiting_room": true
+            },
+            "name_en": "Narayanganj",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Narayanganj central station has a waiting room with two attached toilets (one found locked; condition poor). No parking field on Wikipedia.",
+                    "title": "Poor facilities plague Dhaka\u2013N'ganj train stations \u2014 New Age",
+                    "url": "https://www.newagebd.net/print/article/96911"
+                }
+            ]
+        },
+        "pabna": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Pabna",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes. No other facility statements found.",
+                    "title": "Pabna railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Pabna_railway_station"
+                }
+            ]
+        },
+        "rajshahi": {
+            "facilities": {
+                "atm": null,
+                "food": true,
+                "parking": true,
+                "prayer_room": true,
+                "ticket_counter": true,
+                "toilet": true,
+                "waiting_room": true
+            },
+            "name_en": "Rajshahi",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Body: large parking lot in front of main entrance; restrooms and ticket counters on the right of main platform; lounge for male passengers, food restaurant, bookstore and two fast-food outlets on the left; mosque on second floor. Infobox: Parking Yes.",
+                    "title": "Rajshahi railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Rajshahi_railway_station"
+                }
+            ]
+        },
+        "rangpur": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": true,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Rangpur",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes.",
+                    "title": "Rangpur railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Rangpur_railway_station"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Station authorities cite space constraints at the ticket counters and platforms (ticket counters exist). Guide-site waiting/food/toilet claims were not counted.",
+                    "title": "Dhaka-bound train from Rangpur will not restart operation \u2014 The Business Standard",
+                    "url": "https://www.tbsnews.net/bangladesh/districts/dhaka-bound-train-rangpur-will-not-restart-operation-87067"
+                }
+            ]
+        },
+        "sirajganj-bazar": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": true,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Sirajganj Bazar",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes.",
+                    "title": "Sirajganj Bazar railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Sirajganj_Bazar_railway_station"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Sirajganj Bazar station significantly damaged in Aug 2024 attacks; ticket services remained suspended pending repairs at reporting time. Counter exists; restoration unverified \u2014 check before relying on counter sales.",
+                    "title": "Out of service since August, passengers suffer \u2014 The Daily Star",
+                    "url": "https://www.thedailystar.net/news/bangladesh/news/out-service-august-passengers-suffer-3735861"
+                }
+            ]
+        },
+        "sreemangal": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": null,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": true,
+                "waiting_room": true
+            },
+            "name_en": "Sreemangal",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Ministerial inspection of Sreemangal station's passenger waiting rooms and toilet facilities; station master: only two waiting rooms (one VIP, one general), seating limited.",
+                    "title": "Government Plans to Modernise Sylhet Division's Railway Services \u2014 The Moulvibazar Today",
+                    "url": "https://www.themoulvibazartoday.com/government-plans-to-modernise-sylhet-divisions-railway-services-minister-ariful-haque-chowdhury/"
+                }
+            ]
+        },
+        "sylhet": {
+            "facilities": {
+                "atm": null,
+                "food": true,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": true,
+                "toilet": true,
+                "waiting_room": true
+            },
+            "name_en": "Sylhet",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Terminal facilities at opening: VIP lounge, AC waiting room for first-class passengers, public toilets, restaurants and fast-food shops, computerised ticketing room, bank and post office (bank branch is not counted as ATM).",
+                    "title": "Sylhet Railway terminal bldg opens July 16 \u2014 The Daily Star, 14 Jul 2004",
+                    "url": "https://www.thedailystar.net/2004/07/14/d40714060967.html"
+                },
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes. Body: station contains two ticket counters, two restaurants beside them and fast-food shops near the counters.",
+                    "title": "Sylhet railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Sylhet_railway_station"
+                }
+            ]
+        },
+        "tangail": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": true,
+                "prayer_room": null,
+                "ticket_counter": null,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Tangail",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Infobox: Parking Yes. No other facility statements found in reputable sources.",
+                    "title": "Tangail railway station \u2014 Wikipedia",
+                    "url": "https://en.wikipedia.org/wiki/Tangail_railway_station"
+                }
+            ]
+        },
+        "tongi": {
+            "facilities": {
+                "atm": null,
+                "food": null,
+                "parking": null,
+                "prayer_room": null,
+                "ticket_counter": true,
+                "toilet": null,
+                "waiting_room": null
+            },
+            "name_en": "Tongi",
+            "sources": [
+                {
+                    "accessed": "2026-12-03",
+                    "note": "Bangladesh Railway press release: fixed ticket counters at Kamalapur and Tongi railway stations. Dated 2004; no newer reputable facility source found. Wikipedia (Tongi Junction) lists no parking/facility fields.",
+                    "title": "Special trains arranged for devotees (Biswa Ijtema) \u2014 The Daily Star, 24 Nov 2004",
+                    "url": "https://www.thedailystar.net/2004/11/25/d41125011414.html"
+                }
+            ]
+        }
+    },
+    "version": 1
+}
