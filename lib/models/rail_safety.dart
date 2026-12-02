@@ -1,9 +1,10 @@
 /// Rail safety lessons — pure Dart data (no Flutter imports, unit-tested).
 ///
-/// 11 short lessons for passengers. Each lesson has a title, one
-/// "do" and one "don't" line. The text lives in [AppStrings] (keys
+/// 17 short lessons for passengers. Each lesson has a title, one
+/// "do" and one "don't" line, an illustration and a Bangla voice
+/// clip. The text lives in [AppStrings] (keys
 /// `safety_l{n}_title` / `_do` / `_dont`); this file only holds the
-/// lesson order and the Material icon name for the illustration.
+/// lesson order and the Material icon name kept as a fallback.
 ///
 /// The lessons are general railway safety guidance written for this app
 /// in our own words — they are NOT an official Bangladesh Railway
@@ -14,7 +15,7 @@ class RailSafetyLesson {
     required this.iconName,
   });
 
-  /// 1..11.
+  /// 1..17.
   final int id;
 
   /// Material icon name; the screen maps it to an [IconData] and falls
@@ -24,9 +25,16 @@ class RailSafetyLesson {
   String get titleKey => 'safety_l${id}_title';
   String get doKey => 'safety_l${id}_do';
   String get dontKey => 'safety_l${id}_dont';
+
+  /// Two-panel illustration (green = do, red = don't) for this lesson.
+  String get imageAsset => 'assets/images/safety/l$id.jpg';
+
+  /// Bangla voice narration (title + do + don't) for this lesson.
+  /// Path is relative to the assets folder, as audioplayers expects.
+  String get audioAsset => 'audio/safety/l$id.mp3';
 }
 
-/// The 11 lessons, in the order they are shown.
+/// The 17 lessons, in the order they are shown.
 const List<RailSafetyLesson> railSafetyLessons = [
   RailSafetyLesson(id: 1, iconName: 'directions_walk'),
   RailSafetyLesson(id: 2, iconName: 'warning_amber'),
@@ -39,4 +47,10 @@ const List<RailSafetyLesson> railSafetyLessons = [
   RailSafetyLesson(id: 9, iconName: 'child_care'),
   RailSafetyLesson(id: 10, iconName: 'schedule'),
   RailSafetyLesson(id: 11, iconName: 'phone'),
+  RailSafetyLesson(id: 12, iconName: 'roofing'),
+  RailSafetyLesson(id: 13, iconName: 'swap_horiz'),
+  RailSafetyLesson(id: 14, iconName: 'block'),
+  RailSafetyLesson(id: 15, iconName: 'headphones'),
+  RailSafetyLesson(id: 16, iconName: 'fastfood'),
+  RailSafetyLesson(id: 17, iconName: 'photo_camera'),
 ];
