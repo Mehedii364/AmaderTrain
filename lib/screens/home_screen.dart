@@ -5,8 +5,10 @@ import '../providers/app_state.dart';
 import '../services/announcement_service.dart';
 import '../services/auth_service.dart';
 import '../services/authz_service.dart';
+import '../widgets/eid_special_card.dart';
 import '../widgets/live_stats_card.dart';
 import '../widgets/nearest_station_card.dart';
+import '../widgets/prayer_times_card.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -65,10 +67,23 @@ class HomeScreen extends StatelessWidget {
             decoration: InputDecoration(
               hintText: strings.get('home_search_prompt'),
               prefixIcon: const Icon(Icons.search),
+              suffixIcon: IconButton(
+                icon: const Icon(Icons.mic_none_outlined),
+                tooltip: strings.get('voice_search'),
+                onPressed: () => Navigator.pushNamed(
+                  context,
+                  '/search',
+                  arguments: 'voice',
+                ),
+              ),
               border: const OutlineInputBorder(),
               filled: true,
             ),
           ),
+          const SizedBox(height: 16),
+          const PrayerTimesCard(),
+          const SizedBox(height: 16),
+          const EidSpecialCard(),
           const SizedBox(height: 16),
           const LiveStatsCard(),
           const SizedBox(height: 16),
@@ -103,6 +118,21 @@ class HomeScreen extends StatelessWidget {
             icon: Icons.health_and_safety,
             label: strings.get('rail_safety'),
             onTap: () => Navigator.pushNamed(context, '/safety'),
+          ),
+          _QuickLink(
+            icon: Icons.emergency_outlined,
+            label: strings.get('emergency_title'),
+            onTap: () => Navigator.pushNamed(context, '/emergency'),
+          ),
+          _QuickLink(
+            icon: Icons.auto_stories_outlined,
+            label: strings.get('diary_title'),
+            onTap: () => Navigator.pushNamed(context, '/diary'),
+          ),
+          _QuickLink(
+            icon: Icons.child_care_outlined,
+            label: strings.get('kids_title'),
+            onTap: () => Navigator.pushNamed(context, '/kids'),
           ),
           _QuickLink(
             icon: Icons.map,
