@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/app_strings.dart';
 import '../models/chat_message.dart';
 import 'anonymous_id.dart';
 
@@ -41,8 +42,14 @@ class ChatService extends ChangeNotifier {
 
   String get deviceId => _deviceId;
 
-  String get myNickname =>
-      'যাত্রী #${AnonymousId.nicknameNumber(_deviceId)}';
+  /// Anonymous nickname in the sender's UI language (stored on the
+  /// message, so readers see the sender's language).
+  String get myNickname {
+    final language = _prefs?.getString('language') ?? 'bn';
+    return AppStrings(language).get('chat_passenger_nickname', {
+      'n': '${AnonymousId.nicknameNumber(_deviceId)}',
+    });
+  }
 
   Future<void> load() async {
     _deviceId = await AnonymousId.get(_prefs);
