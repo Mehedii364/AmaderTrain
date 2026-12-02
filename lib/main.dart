@@ -14,10 +14,13 @@ import 'services/audit_service.dart';
 import 'services/auth_service.dart';
 import 'services/authz_service.dart';
 import 'services/chat_service.dart';
+import 'services/connectivity_service.dart';
 import 'services/crowding_service.dart';
+import 'services/diary_service.dart';
 import 'services/favourites_service.dart';
 import 'services/feedback_service.dart';
 import 'services/history_service.dart';
+import 'services/live_cache_service.dart';
 import 'services/live_report_store.dart';
 import 'services/local_data_service.dart';
 import 'services/location_service.dart';
@@ -26,8 +29,11 @@ import 'services/notification_settings_service.dart';
 import 'services/points_service.dart';
 import 'services/profile_service.dart';
 import 'services/rating_service.dart';
+import 'services/smart_alert_service.dart';
 import 'services/train_repository.dart';
+import 'services/trip_budget_service.dart';
 import 'services/vote_service.dart';
+import 'services/weather_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,9 +43,13 @@ Future<void> main() async {
   await local.ensureLoaded();
   final liveStore = LiveReportStore(local: local, prefs: prefs);
   await liveStore.load();
+  final liveCache = LiveCacheService(prefs: prefs);
+  await liveCache.load();
+  final connectivity = ConnectivityService()..start();
   final repository = await TrainRepository.create(
     local: local,
     liveStore: liveStore,
+    liveCache: liveCache,
   );
   final auth = AuthService(repository);
   unawaited(auth.checkSession());
@@ -62,6 +72,13 @@ Future<void> main() async {
   await ratings.load();
   final points = PointsService(prefs: prefs);
   await points.load();
+  // Admin points are unlimited: the server flags admins in the user
+  // payload (points_unlimited); mirror it locally for display and
+  // gating. The server remains the authority.
+  void syncPointsUnlimited() =>
+      points.setUnlimited(auth.user?.hasUnlimitedPoints ?? false);
+  auth.addListener(syncPointsUnlimited);
+  syncPointsUnlimited();
   final feedback = FeedbackService(prefs: prefs);
   await feedback.load();
   final announcements = AnnouncementService(prefs: prefs);
@@ -74,6 +91,13 @@ Future<void> main() async {
   await notificationSettings.load();
   final admin = AdminService(repository, authz, prefs: prefs);
   await admin.load();
+  final budgets = TripBudgetService(prefs: prefs);
+  await budgets.load();
+  final diary = DiaryService(prefs: prefs);
+  await diary.load();
+  final smartAlerts = SmartAlertService(prefs: prefs);
+  await smartAlerts.load();
+  final weather = WeatherService(prefs: prefs);
 
   runApp(
     MultiProvider(
@@ -85,6 +109,10 @@ Future<void> main() async {
         Provider<TrainRepository>.value(value: repository),
         Provider<LocalDataService>.value(value: local),
         ChangeNotifierProvider<LiveReportStore>.value(value: liveStore),
+        Provider<LiveCacheService>.value(value: liveCache),
+        ChangeNotifierProvider<ConnectivityService>.value(
+          value: connectivity,
+        ),
         ChangeNotifierProvider<AuthService>.value(value: auth),
         ChangeNotifierProvider<AuthZService>.value(value: authz),
         ChangeNotifierProvider<AdminService>.value(value: admin),
@@ -107,6 +135,12 @@ Future<void> main() async {
         ChangeNotifierProvider<NotificationSettingsService>.value(
           value: notificationSettings,
         ),
+        ChangeNotifierProvider<TripBudgetService>.value(value: budgets),
+        ChangeNotifierProvider<DiaryService>.value(value: diary),
+        ChangeNotifierProvider<SmartAlertService>.value(
+          value: smartAlerts,
+        ),
+        Provider<WeatherService>.value(value: weather),
       ],
       child: const TrainTrackerApp(),
     ),
