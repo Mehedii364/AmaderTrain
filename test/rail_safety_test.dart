@@ -4,11 +4,11 @@ import 'package:train_tracker_bd/models/rail_safety.dart';
 
 void main() {
   group('Rail safety lessons', () {
-    test('exactly 11 lessons, ids 1..11, unique', () {
-      expect(railSafetyLessons.length, 11);
+    test('exactly 17 lessons, ids 1..17, unique', () {
+      expect(railSafetyLessons.length, 17);
       expect(
         railSafetyLessons.map((l) => l.id).toList(),
-        List.generate(11, (i) => i + 1),
+        List.generate(17, (i) => i + 1),
       );
     });
 
@@ -44,6 +44,8 @@ void main() {
         'rail_safety_next',
         'rail_safety_done',
         'rail_safety_lesson_of',
+        'rail_safety_listen',
+        'rail_safety_stop',
         'route_tab',
         'progress_tab',
         'distance_to_next',
