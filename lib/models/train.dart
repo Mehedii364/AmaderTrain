@@ -90,6 +90,8 @@ class Fare {
     required this.travelClass,
     required this.fareBdt,
     this.fareUpdatedAt,
+    this.source,
+    this.fareDistanceKm,
   });
 
   /// Display label for the origin station (name if the API sent an object,
@@ -101,6 +103,16 @@ class Fare {
   final String travelClass;
   final double fareBdt;
   final String? fareUpdatedAt;
+
+  /// Fare provenance: 'published_chart' (copied from an official BR fare
+  /// table) or 'computed_official_rate' (official per-km formula applied to
+  /// the official fare distance). Null for legacy data without provenance.
+  final String? source;
+
+  /// Official fare distance (km) the fare is based on, when known.
+  final double? fareDistanceKm;
+
+  bool get isComputed => source == 'computed_official_rate';
 
   static String? _stationLabel(dynamic value) {
     if (value == null) return null;
@@ -118,6 +130,13 @@ class Fare {
         travelClass: json['travel_class'] as String? ?? '',
         fareBdt: (json['fare_bdt'] as num?)?.toDouble() ?? 0,
         fareUpdatedAt: json['fare_updated_at'] as String?,
+        source: json['source'] as String? ??
+            switch ((json['source_code'] as num?)?.toInt()) {
+              0 => 'published_chart',
+              1 => 'computed_official_rate',
+              _ => null,
+            },
+        fareDistanceKm: (json['fare_distance_km'] as num?)?.toDouble(),
       );
 }
 
