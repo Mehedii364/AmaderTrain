@@ -37,6 +37,16 @@ class LivePosition {
         label: json['label'] as String?,
       );
 
+  Map<String, dynamic> toJson() => {
+        'lat': lat,
+        'lng': lng,
+        'speed_kmh': speedKmh,
+        'reported_at': reportedAt?.toIso8601String(),
+        'expires_at': expiresAt?.toIso8601String(),
+        'is_user_reported': isUserReported,
+        'label': label,
+      };
+
   /// True when [expiresAt] is set and [now] is past it. Reports without an
   /// expiry are treated as expired: a live dot must never stay frozen.
   static bool expiredAt(DateTime? expiresAt, DateTime now) =>
@@ -72,6 +82,8 @@ class TrainLiveStatus {
     required this.train,
     this.live,
     this.nextStop,
+    this.fromCache = false,
+    this.cachedAt,
   });
 
   final TrainSummary train;
@@ -79,6 +91,14 @@ class TrainLiveStatus {
   /// Null when the train has no recent user-reported position.
   final LivePosition? live;
   final dynamic nextStop;
+
+  /// True when [live] came from the on-device cache of the last
+  /// successful server response (offline mode). The UI labels it
+  /// with the "সর্বশেষ হালনাগাদ" (last updated) time.
+  final bool fromCache;
+
+  /// When the cached response was stored (offline mode only).
+  final DateTime? cachedAt;
 
   factory TrainLiveStatus.fromJson(Map<String, dynamic> json) =>
       TrainLiveStatus(
