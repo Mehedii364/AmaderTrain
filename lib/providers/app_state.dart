@@ -88,9 +88,11 @@ class AppState extends ChangeNotifier {
   /// Formats [time] using the user's clock preference (12h with am/pm,
   /// or 24h). Timetable times are stored as "HH:mm:ss" strings and are
   /// formatted separately by the screens that show them.
+  String get _dateLocale => _language == 'bn' ? 'bn' : 'en_US';
+
   String formatTimeOfDay(DateTime time) {
-    if (_clockFormat == '24') return DateFormat.Hm().format(time);
-    return DateFormat('h:mm a').format(time);
+    if (_clockFormat == '24') return DateFormat.Hm(_dateLocale).format(time);
+    return DateFormat('h:mm a', _dateLocale).format(time);
   }
 
   /// Formats an integer with Bangla digits in Bangla mode.
