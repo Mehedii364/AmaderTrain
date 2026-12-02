@@ -3,11 +3,16 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/coach_formation.dart';
+import '../models/station_guide.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
+import '../widgets/coach_strip.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
+import '../widgets/platform_diagram.dart';
+import '../widgets/station_guide_card.dart';
 
 /// Station board: trains due at a station in the next hour.
 ///
@@ -104,6 +109,19 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
           Text(board.note!),
         ],
         const SizedBox(height: 16),
+        // Station guide: onward travel with estimated fares
+        // (curated for major stations; generic elsewhere).
+        StationGuideCard(
+          guide: guideForStation(
+            slug: board.station.slug,
+            nameEn: board.station.nameEn,
+          ),
+          facilities: facilitiesForStation(
+            slug: board.station.slug,
+            nameEn: board.station.nameEn,
+          ),
+        ),
+        const SizedBox(height: 16),
         Text(
           strings.get('trains_due'),
           style: Theme.of(context).textTheme.titleMedium,
@@ -134,26 +152,90 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
     ].join('  ·  ');
 
     return Card(
-      child: ListTile(
-        leading: const Icon(Icons.train),
-        title: Text('${train.nameFor(lang)} (${train.trainNumber})'),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (times.isNotEmpty) Text(times),
-            Text(
-              '${strings.get('platform')}: '
-              '${entry.platform ?? strings.platformUnknown}',
+      child: Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.train),
+            title: Text('${train.nameFor(lang)} (${train.trainNumber})'),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (times.isNotEmpty) Text(times),
+                Text(
+                  '${strings.get('platform')}: '
+                  '${entry.platform ?? strings.platformUnknown}',
+                ),
+              ],
             ),
-          ],
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.pushNamed(
-          context,
-          '/train',
-          arguments: train.slug,
-        ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.pushNamed(
+              context,
+              '/train',
+              arguments: train.slug,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.view_week_outlined, size: 18),
+                label: Text(strings.get('platform_where_coach')),
+                onPressed: () => _showCoachSheet(entry, strings, lang),
+              ),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  /// "বগি কোথায় দাঁড়াবে" — coach strip + platform diagram sheet
+  /// for one train at this station (typical formation, labelled).
+  void _showCoachSheet(BoardEntry entry, AppStrings strings, String lang) {
+    final formation = formationForTrainType(entry.train.trainType);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        int? selected;
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${entry.train.nameFor(lang)} '
+                      '(${entry.train.trainNumber})',
+                      style: Theme.of(sheetContext).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    CoachPositionCard(
+                      formation: formation,
+                      strings: strings,
+                      selectedIndex: selected,
+                      onSelect: (index) =>
+                          setSheetState(() => selected = index),
+                    ),
+                    const SizedBox(height: 12),
+                    PlatformPositionCard(
+                      formation: formation,
+                      strings: strings,
+                      selectedIndex: selected,
+                      onSelect: (index) =>
+                          setSheetState(() => selected = index),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
