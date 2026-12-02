@@ -31,6 +31,7 @@ class LostFoundPost {
     required this.trainNumber,
     this.stationSlug,
     this.stationNameEn,
+    this.stationNameBn,
     required this.itemName,
     this.description,
     required this.lostDate,
@@ -44,6 +45,12 @@ class LostFoundPost {
   final String trainNumber;
   final String? stationSlug;
   final String? stationNameEn;
+  final String? stationNameBn;
+
+  String? stationNameFor(String language) =>
+      language == 'bn' && (stationNameBn?.isNotEmpty ?? false)
+          ? stationNameBn
+          : stationNameEn;
   final String itemName;
   final String? description;
 
@@ -66,6 +73,7 @@ class LostFoundPost {
         trainNumber: trainNumber,
         stationSlug: stationSlug,
         stationNameEn: stationNameEn,
+        stationNameBn: stationNameBn,
         itemName: itemName,
         description: description,
         lostDate: lostDate,
@@ -80,6 +88,7 @@ class LostFoundPost {
         'train_number': trainNumber,
         'station_slug': stationSlug,
         'station_name_en': stationNameEn,
+        'station_name_bn': stationNameBn,
         'item_name': itemName,
         'description': description,
         'lost_date': lostDate.toIso8601String(),
@@ -94,6 +103,7 @@ class LostFoundPost {
         trainNumber: json['train_number'] as String? ?? '',
         stationSlug: json['station_slug'] as String?,
         stationNameEn: json['station_name_en'] as String?,
+        stationNameBn: json['station_name_bn'] as String?,
         itemName: json['item_name'] as String? ?? '',
         description: json['description'] as String?,
         lostDate: DateTime.tryParse(json['lost_date'] as String? ?? '') ??
