@@ -175,6 +175,7 @@ class AlertService extends ChangeNotifier {
         trainNumber: alert.trainNumber,
         stationSlug: alert.stationSlug,
         stationNameEn: alert.stationNameEn,
+        stationNameBn: alert.stationNameBn,
         trigger: alert.trigger,
         distanceKm: alert.distanceKm,
         minutesBefore: alert.minutesBefore,
