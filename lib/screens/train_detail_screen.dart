@@ -1,25 +1,41 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/coach_formation.dart';
 import '../models/journey.dart';
 import '../models/live_report.dart';
+import '../models/scenic_spots.dart';
 import '../models/station.dart';
 import '../models/station_event.dart';
 import '../models/train.dart';
+import '../models/train_history.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/chat_service.dart';
+import '../services/crowding_service.dart';
 import '../services/favourites_service.dart';
 import '../services/local_data_service.dart';
+import '../services/smart_alert_service.dart';
 import '../services/vote_service.dart';
+import '../widgets/coach_strip.dart';
 import '../widgets/crowd_card.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
+import '../widgets/food_menu_card.dart';
 import '../widgets/live_badge.dart';
+import '../widgets/platform_diagram.dart';
 import '../widgets/rating_card.dart';
+import '../widgets/scenic_spots_card.dart';
+import '../widgets/seat_map_card.dart';
+import '../widgets/train_history_card.dart';
+import '../widgets/trip_budget_card.dart';
 import '../widgets/vote_card.dart';
+import '../widgets/weather_card.dart';
+import 'diary_screen.dart';
 
 /// Train detail page.
 ///
@@ -51,6 +67,38 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
   TrainLiveStatus? _liveStatus;
   Station? _nearestStation;
   double? _nearestStationKm;
+  int? _selectedCoach;
+
+  /// Shareable website link for this train (trip share).
+  String _shareLink(TrainDetail detail) =>
+      'https://amadertrain.site.je/train.php?train=${detail.train.trainNumber}';
+
+  Future<void> _shareTrip(
+    BuildContext context,
+    TrainDetail detail,
+    AppStrings strings,
+    String lang,
+  ) async {
+    final text = strings.get('share_trip_text', {
+      'name': detail.train.nameFor(lang),
+      'number': detail.train.trainNumber,
+      'link': _shareLink(detail),
+    });
+    try {
+      await SharePlus.instance.share(
+        ShareParams(text: text, subject: strings.get('share_trip')),
+      );
+    } catch (_) {
+      // Share sheet unavailable: fall back to the clipboard so the
+      // button is never dead.
+      await Clipboard.setData(ClipboardData(text: text));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.get('share_copied'))),
+        );
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -182,6 +230,12 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                       ),
                     ),
                     IconButton(
+                      icon: const Icon(Icons.share),
+                      tooltip: strings.get('share_trip'),
+                      onPressed: () =>
+                          _shareTrip(context, detail, strings, lang),
+                    ),
+                    IconButton(
                       icon: Icon(
                         isFavourite ? Icons.favorite : Icons.favorite_border,
                         color: isFavourite ? Colors.red : null,
@@ -231,6 +285,24 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                     strings,
                     lang,
                   ),
+                  if (_liveStatus?.fromCache == true &&
+                      _liveStatus?.cachedAt != null) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(Icons.history, size: 16),
+                        const SizedBox(width: 6),
+                        Text(
+                          strings.get('last_updated', {
+                            'date': context
+                                .read<AppState>()
+                                .formatTimeOfDay(_liveStatus!.cachedAt!),
+                          }),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
                 const SizedBox(height: 16),
                 Wrap(
@@ -263,7 +335,140 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                         arguments: train.slug,
                       ),
                     ),
+                    _actionChip(
+                      context,
+                      Icons.share,
+                      strings.get('share_trip'),
+                      () => _shareTrip(context, detail, strings, lang),
+                    ),
                   ],
+                ),
+                // Coach position + platform guidance (typical
+                // formation, labelled — never presented as verified
+                // per-train data).
+                const SizedBox(height: 16),
+                Builder(
+                  builder: (context) {
+                    final formation =
+                        formationForTrainType(train.trainType);
+                    final crowdHint = context
+                        .watch<CrowdingService>()
+                        .zoneHint(train.slug, formation);
+                    final smartAlerts =
+                        context.watch<SmartAlertService>();
+                    final history = historyForTrain(
+                      nameEn: train.nameEn,
+                      nameBn: train.nameBn,
+                      slug: train.slug,
+                    );
+                    final scenic = scenicSpotsForRoute([
+                      for (final stop in detail.stops) ...[
+                        stop.station.slug,
+                        stop.station.nameEn,
+                      ],
+                    ]);
+                    return Column(
+                      children: [
+                        CoachPositionCard(
+                          formation: formation,
+                          strings: strings,
+                          selectedIndex: _selectedCoach,
+                          onSelect: (index) =>
+                              setState(() => _selectedCoach = index),
+                        ),
+                        const SizedBox(height: 8),
+                        // Coach crowd hint from real reports only.
+                        Row(
+                          children: [
+                            const Icon(Icons.groups_outlined, size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                crowdHint.sufficient
+                                    ? strings.get(crowdHint.hintKey, {
+                                        'count': context
+                                            .read<AppState>()
+                                            .formatNumber(
+                                                crowdHint.reportCount),
+                                      })
+                                    : strings.get(crowdHint.hintKey),
+                                style:
+                                    Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        PlatformPositionCard(
+                          formation: formation,
+                          strings: strings,
+                          selectedIndex: _selectedCoach,
+                          onSelect: (index) =>
+                              setState(() => _selectedCoach = index),
+                        ),
+                        const SizedBox(height: 12),
+                        const SeatMapCard(),
+                        const SizedBox(height: 12),
+                        TripBudgetCard(detail: detail),
+                        const SizedBox(height: 12),
+                        FoodMenuCard(trainType: train.trainType),
+                        if (train.destination != null) ...[
+                          const SizedBox(height: 12),
+                          WeatherCard(station: train.destination!),
+                        ],
+                        if (scenic.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          ScenicSpotsCard(spots: scenic),
+                        ],
+                        if (history != null) ...[
+                          const SizedBox(height: 12),
+                          TrainHistoryCard(history: history),
+                        ],
+                        const SizedBox(height: 12),
+                        Card(
+                          child: SwitchListTile(
+                            secondary:
+                                const Icon(Icons.notifications_active_outlined),
+                            title: Text(strings.get('smart_alert_title')),
+                            subtitle:
+                                Text(strings.get('smart_alert_note')),
+                            value: smartAlerts.isEnabled(train.slug),
+                            onChanged: (enabled) async {
+                              if (enabled &&
+                                  !favourites.isTrainFavourite(train.slug)) {
+                                await favourites.toggleTrain(train.slug);
+                              }
+                              await smartAlerts.setEnabled(
+                                train.slug,
+                                enabled,
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            icon: const Icon(Icons.auto_stories_outlined),
+                            label: Text(strings.get('diary_add')),
+                            onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => DiaryEditScreen(
+                                  prefillTrainSlug: train.slug,
+                                  prefillTrainLabel:
+                                      '${train.nameFor(lang)} '
+                                      '(${train.trainNumber})',
+                                  prefillFrom: origin,
+                                  prefillTo: destination,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 16),
                 Wrap(
