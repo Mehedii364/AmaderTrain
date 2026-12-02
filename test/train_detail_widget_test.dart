@@ -7,9 +7,13 @@ import 'package:train_tracker_bd/providers/app_state.dart';
 import 'package:train_tracker_bd/screens/train_detail_screen.dart';
 import 'package:train_tracker_bd/services/api_service.dart';
 import 'package:train_tracker_bd/services/chat_service.dart';
+import 'package:train_tracker_bd/services/crowding_service.dart';
 import 'package:train_tracker_bd/services/favourites_service.dart';
 import 'package:train_tracker_bd/services/local_data_service.dart';
+import 'package:train_tracker_bd/services/smart_alert_service.dart';
+import 'package:train_tracker_bd/services/trip_budget_service.dart';
 import 'package:train_tracker_bd/services/vote_service.dart';
+import 'package:train_tracker_bd/services/weather_service.dart';
 
 /// Fake API that returns a train with no schedule — no network involved.
 class FakeApiService extends ApiService {
@@ -59,6 +63,18 @@ void main() {
             ChangeNotifierProvider<ChatService>(
               create: (_) => ChatService(),
             ),
+            // v2.0.7 train-detail cards (coach/crowd hint, budget,
+            // weather, smart alerts).
+            ChangeNotifierProvider<CrowdingService>(
+              create: (_) => CrowdingService(),
+            ),
+            ChangeNotifierProvider<SmartAlertService>(
+              create: (_) => SmartAlertService(),
+            ),
+            ChangeNotifierProvider<TripBudgetService>(
+              create: (_) => TripBudgetService(),
+            ),
+            Provider<WeatherService>.value(value: WeatherService()),
           ],
           child: const MaterialApp(
             home: TrainDetailScreen(slug: 'example-express'),
@@ -66,6 +82,14 @@ void main() {
         ),
       );
 
+      await tester.pumpAndSettle();
+
+      // v2.0.7 added coach/budget/food cards above the
+      // no-schedule notice; scroll it into view before asserting.
+      await tester.scrollUntilVisible(
+        find.text('Schedule not available yet'),
+        300,
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Schedule not available yet'), findsOneWidget);
