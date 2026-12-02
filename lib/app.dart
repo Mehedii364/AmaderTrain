@@ -12,6 +12,7 @@ import 'screens/chat_screen.dart';
 import 'screens/chats_list_screen.dart';
 import 'screens/delay_history_screen.dart';
 import 'screens/diary_screen.dart';
+import 'screens/eid_special_screen.dart';
 import 'screens/emergency_screen.dart';
 import 'screens/favourites_screen.dart';
 import 'screens/feedback_screen.dart';
@@ -196,6 +197,11 @@ class TrainTrackerApp extends StatelessWidget {
           case '/diary':
             return MaterialPageRoute(
               builder: (_) => const DiaryScreen(),
+              settings: settings,
+            );
+          case '/eid-special':
+            return MaterialPageRoute(
+              builder: (_) => const EidSpecialScreen(),
               settings: settings,
             );
           case '/stations':
