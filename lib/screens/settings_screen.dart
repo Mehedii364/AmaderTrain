@@ -5,8 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 import '../providers/app_state.dart';
 import '../services/auth_service.dart';
+import '../services/favourites_service.dart';
+import '../services/local_data_service.dart';
 import '../services/local_data_wipe.dart';
 import '../services/notification_settings_service.dart';
+import '../widgets/home_widget_settings_card.dart';
+import '../widgets/push_settings_card.dart';
+import '../widgets/station_alarm_card.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -197,6 +202,31 @@ class SettingsScreen extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 24),
+          const HomeWidgetSettingsCard(),
+          const SizedBox(height: 16),
+          // v2.0.9: push topics follow favourite trains; station
+          // alarm destination from the full station list.
+          PushSettingsCard(
+            trains: [
+              for (final slug
+                  in context.watch<FavouritesService>().trainSlugs)
+                if (context.read<LocalDataService>().trainBySlug(slug)
+                    case final train?)
+                  train,
+            ],
+          ),
+          const SizedBox(height: 16),
+          FutureBuilder(
+            future: context.read<LocalDataService>().searchStations(),
+            builder: (context, snapshot) {
+              final stations = snapshot.data;
+              if (stations == null) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              return StationAlarmCard(stations: stations);
+            },
+          ),
+          const SizedBox(height: 24),
           Text(
             strings.get('about'),
             style: Theme.of(context).textTheme.titleMedium,
@@ -265,7 +295,7 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         toggle(
-          strings.get('alert_distance'),
+          strings.get('alert_distance_toggle'),
           settings.distanceAlerts,
           (value) => service.update(
             settings.copyWith(distanceAlerts: value),
