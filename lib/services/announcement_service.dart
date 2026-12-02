@@ -54,17 +54,36 @@ class AnnouncementService extends ChangeNotifier {
     await _prefs?.setStringList(_dismissedKey, _dismissed.toList());
   }
 
+  /// Creates an announcement. The Eid parameters are optional and
+  /// backward-compatible: existing callers passing only
+  /// title/body/createdBy keep working, and admins may instead embed
+  /// `EID_DATE:` / `TRAIN:` lines in [body] (see
+  /// models/announcement.dart). When [eventDate] is given it is
+  /// normalised to local midnight; [kind] is stored lower-cased.
   Future<Announcement> add({
     required String title,
     required String body,
     required String createdBy,
+    String? kind,
+    DateTime? eventDate,
+    List<EidTrainInfo> eidTrains = const [],
+    DateTime? until,
   }) async {
+    final normalizedKind = kind?.trim().toLowerCase();
     final announcement = Announcement(
       id: '${DateTime.now().microsecondsSinceEpoch}',
       title: title.trim(),
       body: body.trim(),
       createdBy: createdBy,
       createdAt: DateTime.now(),
+      kind: (normalizedKind == null || normalizedKind.isEmpty)
+          ? null
+          : normalizedKind,
+      eventDate: eventDate == null
+          ? null
+          : DateTime(eventDate.year, eventDate.month, eventDate.day),
+      eidTrains: eidTrains,
+      until: until,
     );
     _announcements.insert(0, announcement);
     await _persist();
