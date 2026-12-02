@@ -7,6 +7,8 @@
 ///
 /// Coaches use Bangladesh Railway coach letters: ক খ গ ঘ ঙ চ ছ জ.
 /// A report may also target the whole train ("পুরো ট্রেন").
+
+import 'coach_formation.dart';
 enum CrowdLevel { empty, moderate, crowded, full }
 
 extension CrowdLevelKey on CrowdLevel {
@@ -145,4 +147,88 @@ class CrowdTally {
     }
     return tie ? null : best;
   }
+}
+
+/// Coach crowd hint — "বগির ভিড়ের ধারণা".
+///
+/// Aggregates fresh per-coach reports into formation zones
+/// (front/middle/rear) and hints which zone is usually less crowded.
+/// Computed ONLY from real reports: with fewer than [minReports]
+/// fresh per-coach reports (or data in fewer than two zones) the
+/// result is "insufficient" and the UI says "পর্যাপ্ত রিপোর্ট নেই" —
+/// crowd levels are never fabricated. Pure and unit-tested.
+class CrowdZoneHint {
+  const CrowdZoneHint({
+    required this.sufficient,
+    required this.reportCount,
+    this.leastCrowdedZone,
+    this.zoneAverages = const {},
+  });
+
+  final bool sufficient;
+  final int reportCount;
+
+  /// Zone with the lowest average crowding rank, when sufficient.
+  final CoachZone? leastCrowdedZone;
+
+  /// Average rank (0 empty … 3 full) per zone with data.
+  final Map<CoachZone, double> zoneAverages;
+
+  /// l10n key for the hint line.
+  String get hintKey {
+    if (!sufficient || leastCrowdedZone == null) {
+      return 'crowd_hint_insufficient';
+    }
+    return switch (leastCrowdedZone!) {
+      CoachZone.front => 'crowd_hint_front',
+      CoachZone.middle => 'crowd_hint_middle',
+      CoachZone.rear => 'crowd_hint_rear',
+    };
+  }
+}
+
+CrowdZoneHint aggregateCrowdByZone({
+  required List<CrowdReport> reports,
+  required List<CoachUnit> formation,
+  DateTime? now,
+  int minReports = 3,
+}) {
+  final at = now ?? DateTime.now();
+  final sums = <CoachZone, double>{};
+  final counts = <CoachZone, int>{};
+  var total = 0;
+  for (final report in reports) {
+    if (!report.isFreshAt(at)) continue;
+    if (report.coach == 'all') continue; // whole-train: no zone
+    final index = coachIndexForLetter(formation, report.coach);
+    if (index < 0) continue;
+    final zone = coachZone(index, formation.length);
+    sums[zone] = (sums[zone] ?? 0) + report.level.rank;
+    counts[zone] = (counts[zone] ?? 0) + 1;
+    total++;
+  }
+  final averages = <CoachZone, double>{
+    for (final zone in sums.keys) zone: sums[zone]! / counts[zone]!,
+  };
+  if (total < minReports || averages.length < 2) {
+    return CrowdZoneHint(
+      sufficient: false,
+      reportCount: total,
+      zoneAverages: averages,
+    );
+  }
+  CoachZone? best;
+  var bestAvg = double.infinity;
+  for (final entry in averages.entries) {
+    if (entry.value < bestAvg) {
+      bestAvg = entry.value;
+      best = entry.key;
+    }
+  }
+  return CrowdZoneHint(
+    sufficient: true,
+    reportCount: total,
+    leastCrowdedZone: best,
+    zoneAverages: averages,
+  );
 }
