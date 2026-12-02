@@ -93,6 +93,16 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
           board.station.nameFor(lang),
           style: Theme.of(context).textTheme.headlineSmall,
         ),
+        if (board.station.statusStringKey != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            strings.get(board.station.statusStringKey!),
+            style: Theme.of(context)
+                .textTheme
+                .bodyMedium
+                ?.copyWith(color: Colors.orange.shade800),
+          ),
+        ],
         if (generated != null) ...[
           const SizedBox(height: 4),
           Text(
@@ -160,7 +170,10 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (times.isNotEmpty) Text(times),
+                if (times.isNotEmpty)
+                  Text(times)
+                else
+                  Text(strings.get('stop_time_unverified')),
                 Text(
                   '${strings.get('platform')}: '
                   '${entry.platform ?? strings.platformUnknown}',
