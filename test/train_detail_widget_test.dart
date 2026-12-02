@@ -84,6 +84,11 @@ void main() {
 
       await tester.pumpAndSettle();
 
+      // The train identity is shown at the top — assert it before
+      // scrolling (the lazy ListView disposes the header once the
+      // notice is scrolled into view).
+      expect(find.textContaining('Example Express'), findsOneWidget);
+
       // v2.0.7 added coach/budget/food cards above the
       // no-schedule notice; scroll it into view before asserting.
       // The coach strip adds a horizontal Scrollable, so name the
@@ -99,8 +104,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Schedule not available yet'), findsOneWidget);
-      // The train identity is still shown.
-      expect(find.textContaining('Example Express'), findsOneWidget);
       // No stops or fares sections appear when there is no schedule.
       expect(find.text('Stops'), findsNothing);
       expect(find.text('Fares'), findsNothing);
