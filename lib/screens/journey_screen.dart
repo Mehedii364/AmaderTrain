@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../models/journey.dart';
 import '../models/points.dart';
+import '../models/scenic_spots.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../services/alert_service.dart';
@@ -17,6 +18,7 @@ import '../services/points_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/live_badge.dart';
+import '../widgets/scenic_spots_card.dart';
 
 /// Journey progress screen (2-in-1 feature) — live tracking detail.
 ///
@@ -446,6 +448,15 @@ class _JourneyScreenState extends State<JourneyScreen> {
       controller: _routeScrollController,
       padding: const EdgeInsets.all(16),
       children: [
+        // Scenic spots on this route (curated, honest wording).
+        ScenicSpotsCard(
+          spots: scenicSpotsForRoute([
+            for (final stop in detail.stops) ...[
+              stop.station.slug,
+              stop.station.nameEn,
+            ],
+          ]),
+        ),
         Row(
           children: [
             Expanded(
