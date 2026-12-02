@@ -2,11 +2,15 @@ import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
+import 'anonymous_id.dart';
 import '../models/admin.dart';
 import '../models/announcement.dart';
+import '../models/journey.dart';
 import '../models/live_report.dart';
+import '../models/passenger_photo_report.dart';
 import '../models/points.dart';
 import '../models/station.dart';
 import '../models/train.dart';
@@ -75,6 +79,19 @@ ApiEnvelope<T> parseEnvelope<T>(
       meta: json['meta'] as Map<String, dynamic>?,
     );
   }
+  // The live PHP backend (api/index.php) answers success with a bare
+  // payload (`{user: …}`, `{reports: …}`) and errors with
+  // `{error: {code, message}}` — no `ok` flag. A bare payload with
+  // neither `error` nor `data` is therefore a success whose data is
+  // the payload itself. Envelope responses (and the `data`-without-
+  // `ok` shape) keep the strict behaviour above/below.
+  if (!json.containsKey('error') && !json.containsKey('data')) {
+    return ApiEnvelope<T>(
+      ok: true,
+      data: parseData(json),
+      meta: json['meta'] as Map<String, dynamic>?,
+    );
+  }
   final error = json['error'];
   if (error is Map<String, dynamic>) {
     return ApiEnvelope<T>(
@@ -101,6 +118,47 @@ Map<String, dynamic> csrfHeaders(String? token) {
   return <String, dynamic>{'X-CSRF-Token': token};
 }
 
+/// Pure helper: the multipart form fields (without the photo file)
+/// for a passenger photo report upload. Crowding reports send
+/// `level` and never a cleanliness score; cleanliness reports send
+/// `cleanliness_score` and never a level. Unit-tested.
+Map<String, dynamic> buildPassengerPhotoFormFields(
+  PassengerPhotoReport report,
+) {
+  return <String, dynamic>{
+    'train_slug': report.trainSlug,
+    'train_number': report.trainNumber,
+    'kind': report.kind.key,
+    'coach': report.coach ?? 'all',
+    if (report.kind == PassengerPhotoKind.crowding && report.level != null)
+      'level': report.level!.key,
+    if (report.kind == PassengerPhotoKind.cleanliness &&
+        report.cleanlinessScore != null)
+      'cleanliness_score': '${report.cleanlinessScore}',
+    'device_id': report.deviceId,
+    'reported_at': report.reportedAt.toUtc().toIso8601String(),
+  };
+}
+
+/// Pure helper: MIME type for a photo path by extension. The server
+/// re-validates with getimagesize, so this only labels the part.
+/// Unit-tested.
+String photoContentTypeForPath(String path) {
+  final lower = path.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
+/// Pure helper: filename for the uploaded photo part, keeping a
+/// safe extension. Unit-tested.
+String photoFilenameForPath(String path) {
+  final lower = path.toLowerCase();
+  if (lower.endsWith('.png')) return 'photo.png';
+  if (lower.endsWith('.webp')) return 'photo.webp';
+  return 'photo.jpg';
+}
+
 /// HTTP client for the Amader Train PHP backend.
 ///
 /// Auth is a cookie session (persisted with PersistCookieJar) plus a CSRF
@@ -121,7 +179,12 @@ class ApiService {
                 },
               ),
             ) {
-    _dio.interceptors.add(
+    _attachInterceptors(_dio);
+  }
+
+  /// CSRF header injection + 401 session handling for one Dio.
+  void _attachInterceptors(Dio dio) {
+    dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
           if (_csrfToken != null &&
@@ -142,6 +205,59 @@ class ApiService {
         },
       ),
     );
+  }
+
+  Dio? _fallbackDio;
+
+  /// The Dio requests actually go through.
+  ///
+  /// TrainRepository extends ApiService with a placeholder `Dio()`
+  /// (no base URL) and overrides the train/station/live reads to
+  /// delegate to its own wired client. Inherited methods (auth,
+  /// admin, passenger photo reports, delays) would otherwise hit
+  /// that placeholder and fail with a network error. When the
+  /// configured Dio has no base URL, this lazily builds a real one
+  /// — same base URL, same persistent cookie storage as
+  /// [ApiService.create] — so inherited methods work through the
+  /// repository too. A properly configured Dio is used as-is.
+  Future<Dio> _resolveDio() async {
+    if (_dio.options.baseUrl.isNotEmpty) return _dio;
+    final existing = _fallbackDio;
+    if (existing != null) return existing;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final jar = PersistCookieJar(
+        ignoreExpires: true,
+        storage: FileStorage('${dir.path}/.cookies'),
+      );
+      final dio = Dio(
+        BaseOptions(
+          baseUrl: AppConfig.apiBaseUrl,
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 30),
+          headers: <String, dynamic>{
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+          },
+        ),
+      );
+      dio.interceptors.add(CookieManager(jar));
+      _attachInterceptors(dio);
+      _fallbackDio = dio;
+      return dio;
+    } catch (_) {
+      throw const ApiException(
+        code: 'NETWORK_ERROR',
+        message:
+            'Could not reach the server. Check your connection and try again.',
+      );
+    }
+  }
+
+  /// Base URL for building absolute photo URLs.
+  String get _baseUrl {
+    final configured = _dio.options.baseUrl;
+    return configured.isNotEmpty ? configured : AppConfig.apiBaseUrl;
   }
 
   /// Creates a fully wired client with a persistent cookie jar. Call once
@@ -228,8 +344,9 @@ class ApiService {
   Future<T> _get<T>(String path, T Function(dynamic data) parse,
       {Map<String, dynamic>? queryParameters}) async {
     try {
+      final dio = await _resolveDio();
       final response =
-          await _dio.get<dynamic>(path, queryParameters: queryParameters);
+          await dio.get<dynamic>(path, queryParameters: queryParameters);
       final envelope = parseEnvelope<T>(response.data, parse);
       if (envelope.ok) {
         return envelope.data as T;
@@ -248,10 +365,24 @@ class ApiService {
     Map<String, dynamic>? queryParameters,
   }) async {
     try {
+      final dio = await _resolveDio();
       final response =
-          await _dio.get<dynamic>(path, queryParameters: queryParameters);
+          await dio.get<dynamic>(path, queryParameters: queryParameters);
       final envelope = parseEnvelope<PagedResult<T>>(response.data, (data) {
-        final items = (data as List<dynamic>? ?? [])
+        // Envelope data is the list itself; the bare PHP payload
+        // wraps it under a key ({users: [...]}, {trains: [...]}).
+        List<dynamic> rawItems = const [];
+        if (data is List<dynamic>) {
+          rawItems = data;
+        } else if (data is Map<String, dynamic>) {
+          for (final value in data.values) {
+            if (value is List<dynamic>) {
+              rawItems = value;
+              break;
+            }
+          }
+        }
+        final items = rawItems
             .whereType<Map<String, dynamic>>()
             .map(parseItem)
             .toList();
@@ -295,7 +426,60 @@ class ApiService {
   Future<T> _postOnce<T>(String path, T Function(dynamic data) parse,
       {Map<String, dynamic>? body}) async {
     try {
-      final response = await _dio.post<dynamic>(path, data: body ?? {});
+      final dio = await _resolveDio();
+      final response = await dio.post<dynamic>(path, data: body ?? {});
+      final envelope = parseEnvelope<T>(response.data, parse);
+      if (envelope.ok) {
+        return envelope.data as T;
+      }
+      throw envelope.error ??
+          const ApiException(
+              code: 'UNKNOWN_ERROR', message: 'Something went wrong.');
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  /// Multipart POST (photo upload), with the same CSRF handling as
+  /// [_post]: fetch a token first, refresh once on CSRF_FAILED.
+  /// The FormData is rebuilt for the retry — a consumed multipart
+  /// body cannot be resent.
+  Future<T> _postMultipart<T>(
+    String path,
+    T Function(dynamic data) parse, {
+    required Future<FormData> Function() buildFormData,
+  }) async {
+    await ensureCsrfToken();
+    try {
+      return await _postMultipartOnce<T>(path, parse,
+          buildFormData: buildFormData);
+    } on ApiException catch (e) {
+      if (e.code == 'CSRF_FAILED') {
+        await refreshCsrfToken();
+        return _postMultipartOnce<T>(path, parse,
+            buildFormData: buildFormData);
+      }
+      rethrow;
+    }
+  }
+
+  Future<T> _postMultipartOnce<T>(
+    String path,
+    T Function(dynamic data) parse, {
+    required Future<FormData> Function() buildFormData,
+  }) async {
+    try {
+      final dio = await _resolveDio();
+      final formData = await buildFormData();
+      final response = await dio.post<dynamic>(
+        path,
+        data: formData,
+        options: Options(
+          contentType: Headers.multipartFormDataContentType,
+          sendTimeout: const Duration(seconds: 60),
+          receiveTimeout: const Duration(seconds: 60),
+        ),
+      );
       final envelope = parseEnvelope<T>(response.data, parse);
       if (envelope.ok) {
         return envelope.data as T;
@@ -313,7 +497,9 @@ class ApiService {
     if (_csrfToken != null) return;
     final token = await _get<String>('/api/v1/csrf', (data) {
       final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
-      return map['csrf_token'] as String? ?? '';
+      // The PHP backend names the field `csrf`; the envelope
+      // contract names it `csrf_token`. Accept both.
+      return map['csrf_token'] as String? ?? map['csrf'] as String? ?? '';
     });
     if (token.isEmpty) {
       throw const ApiException(
@@ -377,10 +563,22 @@ class ApiService {
 
   Future<User> me() => _get<User>(
         '/api/v1/auth/me',
-        (data) => User.fromJson(
-            ((data as Map<String, dynamic>?)?['user']
-                    as Map<String, dynamic>?) ??
-                <String, dynamic>{}),
+        (data) {
+          final row = (data as Map<String, dynamic>?)?['user']
+              as Map<String, dynamic>?;
+          final user = User.fromJson(row ?? <String, dynamic>{});
+          // The PHP backend answers guests with `user: null`
+          // instead of a 401. An id-less user is not a session —
+          // surface it as UNAUTHENTICATED so auth state stays
+          // honestly logged-out.
+          if (row == null || user.id <= 0) {
+            throw const ApiException(
+              code: 'UNAUTHENTICATED',
+              message: 'Please sign in.',
+            );
+          }
+          return user;
+        },
       );
 
   /// Changes the logged-in user's password. The server checks the
@@ -438,10 +636,14 @@ class ApiService {
   }) =>
       _post<AdminUser>(
         '/api/v1/admin/users/$userId/block',
-        (data) => AdminUser.fromJson(
-            ((data as Map<String, dynamic>?)?['user']
-                    as Map<String, dynamic>?) ??
-                <String, dynamic>{}),
+        (data) {
+          final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+          // Envelope wraps the user; the PHP backend returns the
+          // changed fields directly ({id, blocked}).
+          return AdminUser.fromJson(
+            map['user'] as Map<String, dynamic>? ?? map,
+          );
+        },
         body: {'blocked': blocked},
       );
 
@@ -453,10 +655,12 @@ class ApiService {
   }) =>
       _post<AdminUser>(
         '/api/v1/admin/users/$userId/role',
-        (data) => AdminUser.fromJson(
-            ((data as Map<String, dynamic>?)?['user']
-                    as Map<String, dynamic>?) ??
-                <String, dynamic>{}),
+        (data) {
+          final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+          return AdminUser.fromJson(
+            map['user'] as Map<String, dynamic>? ?? map,
+          );
+        },
         body: {'role': role},
       );
 
@@ -515,25 +719,44 @@ class ApiService {
   Future<PointsRules> adminGetPointsRules() =>
       _get<PointsRules>(
         '/api/v1/admin/points-rules',
-        (data) => PointsRules.fromJson(
-            data as Map<String, dynamic>? ?? <String, dynamic>{}),
+        (data) {
+          final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+          // The PHP backend wraps the rules ({points_rules: {...}}).
+          return PointsRules.fromJson(
+            map['points_rules'] as Map<String, dynamic>? ?? map,
+          );
+        },
       );
 
   Future<PointsRules> adminSetPointsRules(PointsRules rules) =>
       _post<PointsRules>(
         '/api/v1/admin/points-rules',
-        (data) => PointsRules.fromJson(
-            data as Map<String, dynamic>? ?? <String, dynamic>{}),
+        (data) {
+          final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+          return PointsRules.fromJson(
+            map['points_rules'] as Map<String, dynamic>? ?? map,
+          );
+        },
         body: rules.toJson(),
       );
 
   /// Public announcements feed (any signed-in user).
   Future<List<Announcement>> getAnnouncements() => _get<List<Announcement>>(
         '/api/v1/announcements',
-        (data) => (data as List<dynamic>? ?? [])
-            .whereType<Map<String, dynamic>>()
-            .map(Announcement.fromJson)
-            .toList(),
+        (data) {
+          final List<dynamic> rows;
+          if (data is List<dynamic>) {
+            rows = data;
+          } else if (data is Map<String, dynamic>) {
+            rows = data['announcements'] as List<dynamic>? ?? const [];
+          } else {
+            rows = const [];
+          }
+          return rows
+              .whereType<Map<String, dynamic>>()
+              .map(Announcement.fromJson)
+              .toList();
+        },
       );
 
   // ---- Trains -------------------------------------------------------------
@@ -589,7 +812,9 @@ class ApiService {
   // ---- Live ---------------------------------------------------------------
 
   Future<TrainLiveStatus> getTrainLive(String slug) => _get<TrainLiveStatus>(
-        '/api/v1/trains/$slug/live',
+        // Documented contract (docs/live-api.md §1): GET
+        // /api/v1/live/{train} → {train, live}.
+        '/api/v1/live/$slug',
         (data) => TrainLiveStatus.fromJson(
             data as Map<String, dynamic>? ?? <String, dynamic>{}),
       );
@@ -599,31 +824,210 @@ class ApiService {
   Future<List<LiveReport>> getAllLive() async {
     final reports = await _get<List<LiveReport>>(
       '/api/v1/live',
-      (data) => (data as List<dynamic>? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .map(LiveReport.fromJson)
-          .toList(),
+      (data) {
+        // Envelope data is the list; the PHP backend wraps it as
+        // {trains: [{train, live}, ...]}.
+        final List<dynamic> rows;
+        if (data is List<dynamic>) {
+          rows = data;
+        } else if (data is Map<String, dynamic>) {
+          rows = data['trains'] as List<dynamic>? ?? const [];
+        } else {
+          rows = const [];
+        }
+        final parsed = <LiveReport>[];
+        for (final row in rows.whereType<Map<String, dynamic>>()) {
+          final live = row['live'];
+          if (live is Map<String, dynamic>) {
+            final trainMap = Map<String, dynamic>.from(
+              row['train'] as Map<String, dynamic>? ?? <String, dynamic>{},
+            );
+            trainMap['train_number'] ??=
+                trainMap['number']?.toString() ?? '';
+            parsed.add(LiveReport(
+              train: TrainSummary.fromJson(trainMap),
+              position: LivePosition.fromJson(live),
+            ));
+          } else if (live == null && row.containsKey('train')) {
+            continue; // No fresh report for this train.
+          } else {
+            parsed.add(LiveReport.fromJson(row));
+          }
+        }
+        return parsed;
+      },
     );
     final now = DateTime.now();
     return reports.where((r) => r.isActiveAt(now)).toList();
   }
 
+  /// Shares a passenger GPS position with the server
+  /// (POST /api/v1/live/report — the endpoint the PHP backend
+  /// implements; the train is resolved by slug or number).
   Future<SharedReport> shareLocation({
     required String slug,
     required double lat,
     required double lng,
     double? speedKmh,
-  }) =>
-      _post<SharedReport>(
-        '/api/v1/trains/$slug/share-location',
-        (data) => SharedReport.fromJson(
-            ((data as Map<String, dynamic>?)?['report']
-                    as Map<String, dynamic>?) ??
-                <String, dynamic>{}),
-        body: {
-          'lat': lat,
-          'lng': lng,
-          if (speedKmh != null) 'speed_kmh': speedKmh,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final deviceId = await AnonymousId.get(prefs);
+    return _post<SharedReport>(
+      '/api/v1/live/report',
+      (data) {
+        final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+        final row = map['report'] as Map<String, dynamic>? ?? map;
+        return SharedReport(
+          id: (row['id'] as num?)?.toInt() ?? 0,
+          trainSlug: slug,
+          reportedAt: tryParseDateTime(row['reported_at']),
+          expiresAt: tryParseDateTime(row['expires_at']),
+          status: row['status'] as String? ?? 'active',
+        );
+      },
+      body: {
+        'device_id': deviceId,
+        'train': slug,
+        'lat': lat,
+        'lng': lng,
+        if (speedKmh != null) 'speed_kmh': speedKmh,
+        'reported_at': DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+  }
+
+  // ---- Passenger photo reports -------------------------------------------
+  //
+  // POST /api/v1/passenger-reports/photo (auth + CSRF, multipart):
+  // the server stores the photo as PENDING; it becomes public only
+  // after moderator approval. GET /api/v1/passenger-reports/{train}
+  // returns approved reports only. Photos are passenger-submitted
+  // estimates with a report time — never live status.
+
+  /// Absolute URL serving one report's photo (approved: public;
+  /// pending/rejected: owner/admin session only).
+  String passengerPhotoUrl(int serverId) =>
+      '$_baseUrl/api/v1/passenger-reports/photo/$serverId';
+
+  /// Uploads one photo report. Requires a signed-in session: a
+  /// guest gets ApiException UNAUTHENTICATED and the caller keeps
+  /// the report queued on-device. Returns the server's record
+  /// (status pending, awaiting moderation).
+  Future<PassengerPhotoReport> uploadPassengerPhotoReport(
+    PassengerPhotoReport report,
+  ) async {
+    final photoPath = report.localPhotoPath;
+    if (photoPath == null || photoPath.isEmpty) {
+      throw const ApiException(
+        code: 'VALIDATION',
+        message: 'A photo is required.',
+      );
+    }
+    return _postMultipart<PassengerPhotoReport>(
+      '/api/v1/passenger-reports/photo',
+      (data) {
+        final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+        final row =
+            map['report'] as Map<String, dynamic>? ?? map;
+        return PassengerPhotoReport.fromServerJson(
+          row,
+          baseUrl: _baseUrl,
+          deviceId: report.deviceId,
+          localId: report.id,
+          localPhotoPath: photoPath,
+        );
+      },
+      buildFormData: () async {
+        final fields = buildPassengerPhotoFormFields(report);
+        fields['photo'] = await MultipartFile.fromFile(
+          photoPath,
+          filename: photoFilenameForPath(photoPath),
+          contentType: DioMediaType.parse(photoContentTypeForPath(photoPath)),
+        );
+        return FormData.fromMap(fields);
+      },
+    );
+  }
+
+  /// Approved photo reports for one train (public). The server
+  /// returns approved rows only; the client filters again so a
+  /// pending photo can never reach the public strip.
+  Future<List<PassengerPhotoReport>> getPassengerPhotoReports(
+    String trainSlug,
+  ) async {
+    final reports = await _get<List<PassengerPhotoReport>>(
+      '/api/v1/passenger-reports/$trainSlug',
+      (data) {
+        final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+        final rows = map['reports'] as List<dynamic>? ?? const [];
+        return rows
+            .whereType<Map<String, dynamic>>()
+            .map((row) => PassengerPhotoReport.fromServerJson(
+                  row,
+                  baseUrl: _baseUrl,
+                ))
+            .toList();
+      },
+    );
+    final approved = reports.where((r) => r.isPubliclyVisible).toList()
+      ..sort((a, b) => b.reportedAt.compareTo(a.reportedAt));
+    return approved;
+  }
+
+  /// The signed-in user's own photo reports (all moderation
+  /// states), newest first — used to reconcile local pending
+  /// reports with moderator decisions.
+  Future<List<PassengerPhotoReport>> getMyPassengerPhotoReports() =>
+      _get<List<PassengerPhotoReport>>(
+        '/api/v1/passenger-reports/mine',
+        (data) {
+          final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+          final rows = map['reports'] as List<dynamic>? ?? const [];
+          return rows
+              .whereType<Map<String, dynamic>>()
+              .map((row) => PassengerPhotoReport.fromServerJson(
+                    row,
+                    baseUrl: _baseUrl,
+                  ))
+              .toList();
+        },
+      );
+
+  // ---- Delay observations (server) ---------------------------------------
+  //
+  // GET /api/v1/delays/{train}: user-reported delay observations
+  // derived server-side from live reports. Historical estimates
+  // only — the delay prediction built on them is labelled as such
+  // and is never presented as live status.
+
+  /// Server delay observations for one train, newest first.
+  /// [stationNameEn] falls back to the station slug (the endpoint
+  /// does not send display names); the prediction UI shows only
+  /// the median and the sample count.
+  Future<List<DelayObservation>> getDelayObservations(
+    String trainSlug,
+  ) =>
+      _get<List<DelayObservation>>(
+        '/api/v1/delays/$trainSlug',
+        (data) {
+          final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+          final train = map['train'] as Map<String, dynamic>? ??
+              <String, dynamic>{};
+          final trainNumber = train['number']?.toString() ?? '';
+          final rows = map['observations'] as List<dynamic>? ?? const [];
+          return rows.whereType<Map<String, dynamic>>().map((row) {
+            final stationSlug = row['station_slug'] as String? ?? '';
+            return DelayObservation(
+              trainSlug: trainSlug,
+              trainNumber: trainNumber,
+              stationSlug: stationSlug,
+              stationNameEn: stationSlug,
+              delayMinutes: (row['delay_minutes'] as num?)?.toInt() ?? 0,
+              observedAt:
+                  DateTime.tryParse(row['observed_at'] as String? ?? '') ??
+                      DateTime.fromMillisecondsSinceEpoch(0),
+            );
+          }).toList();
         },
       );
 }
