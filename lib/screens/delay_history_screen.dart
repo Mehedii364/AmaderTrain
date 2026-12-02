@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/live_report_store.dart';
 import '../widgets/delay_chart.dart';
+import '../widgets/delay_prediction_card.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 
@@ -37,9 +39,7 @@ class DelayHistoryScreen extends StatelessWidget {
           }
           if (snapshot.hasError) {
             return ErrorView(
-              message: snapshot.error is ApiException
-                  ? (snapshot.error as ApiException).message
-                  : strings.errorGeneric,
+              message: localizedApiError(strings, snapshot.error),
               onRetry: () => (context as Element).markNeedsBuild(),
             );
           }
@@ -63,6 +63,13 @@ class DelayHistoryScreen extends StatelessWidget {
               Text(
                 strings.get('user_reported_estimate'),
                 style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 16),
+              // Historical delay prediction (median of real reports,
+              // shown only with 5+ observations) — never live status.
+              DelayPredictionCard(
+                trainSlug: slug,
+                observations: observations,
               ),
               const SizedBox(height: 16),
               if (observations.isEmpty)
@@ -92,17 +99,17 @@ class DelayHistoryScreen extends StatelessWidget {
                 ...observations.take(10).map(
                       (obs) => ListTile(
                         leading: const Icon(Icons.schedule),
-                        title: Text(obs.stationNameEn),
+                        title: Text(obs.stationNameFor(
+                            context.read<AppState>().language)),
                         subtitle: Text(
-                          '${obs.observedAt.year}-'
-                          '${obs.observedAt.month.toString().padLeft(2, '0')}-'
-                          '${obs.observedAt.day.toString().padLeft(2, '0')}',
+                          DateFormat.yMd(context.read<AppState>().language == 'bn' ? 'bn' : 'en_US')
+                              .format(obs.observedAt),
                         ),
                         trailing: Text(
                           obs.delayMinutes == 0
                               ? strings.get('on_time')
                               : '${obs.delayMinutes > 0 ? '+' : ''}'
-                                  '${obs.delayMinutes} min',
+                                  '${strings.get('minutes_short', {'n': context.read<AppState>().formatNumber(obs.delayMinutes)})}',
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                           ),
