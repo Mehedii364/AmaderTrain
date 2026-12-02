@@ -96,6 +96,7 @@ class HistoryService extends ChangeNotifier {
     required String trainSlug,
     required String trainNumber,
     required String trainNameEn,
+    String? trainNameBn,
     bool sharedLive = false,
   }) async {
     final now = DateTime.now();
@@ -113,6 +114,7 @@ class HistoryService extends ChangeNotifier {
         trainSlug: trainSlug,
         trainNumber: trainNumber,
         trainNameEn: trainNameEn,
+        trainNameBn: trainNameBn,
         at: now,
         sharedLive: sharedLive,
       ),
