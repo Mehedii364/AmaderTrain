@@ -7,11 +7,11 @@ import '../models/live_report.dart';
 /// mirrored by the server contract. They are deliberately conservative:
 /// a report that fails any rule is dropped, never shown.
 ///
-/// What v1 CANNOT do honestly: geometric "snap to route". That needs
-/// verified station coordinates and route geometry — the bundled dataset
-/// has null coordinates for all 448 stations. Until verified coordinates
-/// are added, v1 validates plausibility + freshness + cross-checks
-/// between independent reports, and says so in the API spec.
+/// What v1 CANNOT do honestly: geometric "snap to route" for stations
+/// without verified coordinates (122 of 527 in the 2026-12-03
+/// dataset). Until verified coordinates exist for a station, v1
+/// validates plausibility + freshness + cross-checks between
+/// independent reports, and says so in the API spec.
 class LiveValidation {
   LiveValidation._();
 
