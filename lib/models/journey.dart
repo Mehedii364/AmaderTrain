@@ -115,6 +115,10 @@ class JourneyProgress {
     for (var i = 0; i < stops.length; i++) {
       final dep = stopDateTime(stops[i], journeyDate, useArrival: false);
       final arr = stopDateTime(stops[i], journeyDate, useArrival: true);
+      // A stop with no verified times (সময় যাচাই বাকি, added in the
+      // 2026-12-03 station merge) cannot anchor progress: skip it so
+      // it never blocks the journey as a permanent "next stop".
+      if (dep == null && arr == null) continue;
       // A stop is "passed" once the train has departed it (or arrived
       // at the final stop).
       final passedAt = i == stops.length - 1 ? (arr ?? dep) : dep;
@@ -125,7 +129,7 @@ class JourneyProgress {
         break;
       }
     }
-    // If every stop is passed, there is no next stop.
+    // If every timed stop is passed, there is no next stop.
     if (lastPassed == stops.length - 1) next = null;
 
     // Progress: prefer distance, fall back to stop count.
@@ -144,7 +148,7 @@ class JourneyProgress {
       final done = lastPassed == null ? 0 : lastPassed + 1;
       fraction = stops.isEmpty ? 0 : (done / stops.length).clamp(0.0, 1.0);
     }
-    if (lastPassed == stops.length - 1) fraction = 1.0;
+    if (next == null && lastPassed != null) fraction = 1.0;
 
     // Live-enhanced estimates — only when a fresh live report exists.
     int? delayMinutes;
