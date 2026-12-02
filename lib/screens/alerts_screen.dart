@@ -109,7 +109,7 @@ class _AlertsScreenState extends State<AlertsScreen>
                   : Icons.notifications,
             ),
             title: Text(
-              '${alert.trainNumber} · ${alert.stationNameEn}',
+              '${alert.trainNumber} · ${alert.stationNameFor(context.read<AppState>().language)}',
             ),
             subtitle: Text(_triggerLabel(alert, context)),
             trailing: Row(
@@ -169,7 +169,7 @@ class _AlertsScreenState extends State<AlertsScreen>
                         leading: const Icon(Icons.notifications),
                         title: Text(_eventText(event, context)),
                         subtitle: Text(
-                          '${event.trainNumber} · ${event.stationNameEn}',
+                          '${event.trainNumber} · ${event.stationNameFor(context.read<AppState>().language)}',
                         ),
                         trailing: Text(
                           context.read<AppState>().formatTimeOfDay(
@@ -201,22 +201,23 @@ class _AlertsScreenState extends State<AlertsScreen>
   }
 
   String _eventText(AlertEvent event, BuildContext context) {
-    final strings = context.read<AppState>().strings;
+    final appState = context.read<AppState>();
+    final strings = appState.strings;
     return switch (event.trigger) {
       AlertTrigger.onArrival => strings.get('alert_fired_arrival', {
-          'station': event.stationNameEn,
+          'station': event.stationNameFor(appState.language),
         }),
       AlertTrigger.onDeparture => strings.get('alert_fired_departure', {
-          'station': event.stationNameEn,
+          'station': event.stationNameFor(appState.language),
         }),
       AlertTrigger.distanceBefore => strings.get('alert_fired_distance', {
-          'station': event.stationNameEn,
+          'station': event.stationNameFor(appState.language),
           'distance': '${event.distanceKm?.toStringAsFixed(0) ?? '?'} '
               '${strings.get('km')}',
         }),
       AlertTrigger.preDeparture => strings.get('alert_fired_pre_departure', {
-          'station': event.stationNameEn,
-          'minutes': '${event.minutesBefore ?? 30} min',
+          'station': event.stationNameFor(appState.language),
+          'minutes': strings.get('minutes_short', {'n': appState.formatNumber(event.minutesBefore ?? 30)}),
         }),
     };
   }
