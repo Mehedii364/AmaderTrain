@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show gzip;
 
 import 'package:flutter/services.dart';
 
@@ -43,10 +44,22 @@ class LocalDataService {
 
   String get source => _source;
 
+  /// Loads a bundled data asset. Assets ship gzip-compressed
+  /// (`<path>.gz`) to keep the APK small; falls back to the plain
+  /// JSON when no compressed copy exists (tests, older bundles).
+  Future<String> _loadDataString(String path) async {
+    try {
+      final data = await _bundle.load('$path.gz');
+      return utf8.decode(gzip.decode(data.buffer.asUint8List()));
+    } catch (_) {
+      return _bundle.loadString(path);
+    }
+  }
+
   Future<void> ensureLoaded() async {
     if (_loaded) return;
     final trainsJson = jsonDecode(
-      await _bundle.loadString('assets/data/trains.json'),
+      await _loadDataString('assets/data/trains.json'),
     ) as Map<String, dynamic>;
     _source = trainsJson['source'] as String? ?? '';
     for (final row in (trainsJson['trains'] as List<dynamic>)) {
@@ -71,7 +84,7 @@ class LocalDataService {
     }
 
     final stationsJson = jsonDecode(
-      await _bundle.loadString('assets/data/stations.json'),
+      await _loadDataString('assets/data/stations.json'),
     ) as Map<String, dynamic>;
 
     // Verified station coordinates (assets/data/station_coordinates.json,
@@ -84,7 +97,7 @@ class LocalDataService {
     final coordLng = <String, double>{};
     try {
       final coordsJson = jsonDecode(
-        await _bundle.loadString('assets/data/station_coordinates.json'),
+        await _loadDataString('assets/data/station_coordinates.json'),
       ) as Map<String, dynamic>;
       for (final row in (coordsJson['stations'] as List<dynamic>)) {
         final m = row as Map<String, dynamic>;
@@ -116,7 +129,7 @@ class LocalDataService {
     }
 
     final schedulesJson = jsonDecode(
-      await _bundle.loadString('assets/data/schedules.json'),
+      await _loadDataString('assets/data/schedules.json'),
     ) as Map<String, dynamic>;
     for (final row in (schedulesJson['stops'] as List<dynamic>)) {
       final r = row as List<dynamic>;
@@ -166,7 +179,7 @@ class LocalDataService {
   Future<void> _ensureFares() async {
     if (_faresLoaded) return;
     final faresJson = jsonDecode(
-      await _bundle.loadString('assets/data/fares.json'),
+      await _loadDataString('assets/data/fares.json'),
     ) as Map<String, dynamic>;
     for (final row in (faresJson['fares'] as List<dynamic>)) {
       final r = row as List<dynamic>;
