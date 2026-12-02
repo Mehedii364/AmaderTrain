@@ -43,7 +43,9 @@ class LeaderboardScreen extends StatelessWidget {
                     leading: CircleAvatar(child: Text('${entry.key + 1}')),
                     title: Text(entry.value.nickname),
                     trailing: Text(
-                      '${entry.value.points} ${strings.get('points')}',
+                      entry.value.unlimited
+                          ? '∞ ${strings.get('points_unlimited')}'
+                          : '${entry.value.points} ${strings.get('points')}',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
