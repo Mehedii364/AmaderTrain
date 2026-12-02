@@ -112,12 +112,6 @@ class _CrowdCardState extends State<CrowdCard> {
     );
   }
 
-  String _levelLabel(CrowdLevel level, AppStrings strings) {
-    return switch (level) {
-      CrowdLevel.empty => strings.get('crowd_empty'),
-      CrowdLevel.moderate => strings.get('crowd_moderate'),
-      CrowdLevel.crowded => strings.get('crowd_crowded'),
-      CrowdLevel.full => strings.get('crowd_full'),
-    };
-  }
+  String _levelLabel(CrowdLevel level, AppStrings strings) =>
+      strings.get(level.labelKey);
 }
