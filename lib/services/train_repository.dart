@@ -5,6 +5,7 @@ import '../models/live_report.dart';
 import '../models/station.dart';
 import '../models/train.dart';
 import 'api_service.dart';
+import 'live_cache_service.dart';
 import 'live_report_store.dart';
 import 'live_validation.dart';
 import 'local_data_service.dart';
@@ -25,9 +26,11 @@ class TrainRepository extends ApiService {
     required ApiService api,
     required LocalDataService local,
     required LiveReportStore liveStore,
+    LiveCacheService? liveCache,
   })  : _api = api,
         _local = local,
         _liveStore = liveStore,
+        _liveCache = liveCache,
         super(dio: Dio());
 
   /// Builds a fully wired repository with a persistent cookie jar,
@@ -35,15 +38,22 @@ class TrainRepository extends ApiService {
   static Future<TrainRepository> create({
     required LocalDataService local,
     required LiveReportStore liveStore,
+    LiveCacheService? liveCache,
     String? baseUrl,
   }) async {
     final api = await ApiService.create(baseUrl: baseUrl);
-    return TrainRepository(api: api, local: local, liveStore: liveStore);
+    return TrainRepository(
+      api: api,
+      local: local,
+      liveStore: liveStore,
+      liveCache: liveCache,
+    );
   }
 
   final ApiService _api;
   final LocalDataService _local;
   final LiveReportStore _liveStore;
+  final LiveCacheService? _liveCache;
 
   @override
   Future<PagedResult<TrainSummary>> searchTrains({
@@ -109,10 +119,12 @@ class TrainRepository extends ApiService {
     final now = DateTime.now();
     final localReport = _liveStore.reportFor(slug, now: now);
     TrainLiveStatus? remote;
+    var remoteOk = false;
     try {
       remote = await _api.getTrainLive(slug);
+      remoteOk = true;
     } catch (_) {
-      // Server unreachable: local reports still answer.
+      // Server unreachable: local reports + cache still answer.
     }
     final train = _local.trainBySlug(slug) ?? remote?.train;
     if (train == null) {
@@ -122,17 +134,40 @@ class TrainRepository extends ApiService {
       );
     }
     LivePosition? best;
+    var fromCache = false;
+    DateTime? cachedAt;
     if (localReport != null) best = localReport.position;
     final remoteLive = remote?.live;
     if (remoteLive != null && remoteLive.isActiveAt(now)) {
+      // Fresh server data: refresh the offline cache.
+      await _liveCache?.store(slug, remoteLive);
       if (best == null ||
           (remoteLive.reportedAt != null &&
               best.reportedAt != null &&
               remoteLive.reportedAt!.isAfter(best.reportedAt!))) {
         best = remoteLive;
       }
+    } else if (!remoteOk && best == null) {
+      // Offline and no local report: fall back to the cached server
+      // response while it is still usable, labelled with its time.
+      final cached = _liveCache?.freshEntry(slug, now: now);
+      if (cached != null &&
+          isCacheUsable(
+            position: cached.position,
+            cachedAt: cached.cachedAt,
+            now: now,
+          )) {
+        best = cached.position;
+        fromCache = true;
+        cachedAt = cached.cachedAt;
+      }
     }
-    return TrainLiveStatus(train: train, live: best);
+    return TrainLiveStatus(
+      train: train,
+      live: best,
+      fromCache: fromCache,
+      cachedAt: cachedAt,
+    );
   }
 
   @override
@@ -145,6 +180,8 @@ class TrainRepository extends ApiService {
     try {
       final remote = await _api.getAllLive();
       for (final report in remote) {
+        // Refresh the offline cache with fresh server positions.
+        await _liveCache?.store(report.train.slug, report.position);
         final existing = merged[report.train.slug];
         final remoteAt = report.position.reportedAt;
         final existingAt = existing?.position.reportedAt;
@@ -155,7 +192,24 @@ class TrainRepository extends ApiService {
         }
       }
     } catch (_) {
-      // Server unreachable: local reports still answer.
+      // Server unreachable: local reports + still-active cache
+      // entries answer (cache entries keep their own expiry, so
+      // nothing stale is shown as live).
+      final cached = _liveCache?.activeEntries(now: now) ?? const {};
+      for (final entry in cached.entries) {
+        if (merged.containsKey(entry.key)) continue;
+        final train = _local.trainBySlug(entry.key);
+        if (train == null) continue;
+        if (!isCacheUsable(
+          position: entry.value.position,
+          cachedAt: entry.value.cachedAt,
+          now: now,
+        )) {
+          continue;
+        }
+        merged[entry.key] =
+            LiveReport(train: train, position: entry.value.position);
+      }
     }
     return merged.values.toList();
   }
