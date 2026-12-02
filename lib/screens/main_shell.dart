@@ -1,7 +1,17 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/journey.dart';
 import '../providers/app_state.dart';
+import '../services/api_service.dart';
+import '../services/connectivity_service.dart';
+import '../services/favourites_service.dart';
+import '../services/local_data_service.dart';
+import '../services/location_service.dart';
+import '../services/smart_alert_service.dart';
 import 'chats_list_screen.dart';
 import 'home_screen.dart';
 import 'live_trains_screen.dart';
@@ -23,6 +33,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  Timer? _smartAlertTimer;
 
   static const List<Widget> _tabs = [
     HomeScreen(),
@@ -33,13 +44,215 @@ class _MainShellState extends State<MainShell> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    // Smart alerts evaluate in-app every minute (existing alert
+    // plumbing is in-app; see SmartAlertService docs).
+    _smartAlertTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => unawaited(_evaluateSmartAlerts()),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_evaluateSmartAlerts());
+    });
+  }
+
+  @override
+  void dispose() {
+    _smartAlertTimer?.cancel();
+    super.dispose();
+  }
+
+  /// The user's station for departure reminders: nearest station
+  /// with verified coordinates when location is already permitted,
+  /// otherwise null (origin station is used per train).
+  Future<String?> _userStationSlug() async {
+    try {
+      final location = context.read<LocationService>();
+      if (!await location.hasPermission()) return null;
+      final position = await location.currentPosition();
+      if (position == null) return null;
+      final local = context.read<LocalDataService>();
+      final stations = await local.searchStations();
+      String? bestSlug;
+      var bestDistance = double.infinity;
+      for (final station in stations) {
+        if (!station.hasCoordinates) continue;
+        final dLat = station.lat! - position.latitude;
+        final dLng = station.lng! - position.longitude;
+        final distance = math.sqrt(dLat * dLat + dLng * dLng);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestSlug = station.slug;
+        }
+      }
+      return bestSlug;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _evaluateSmartAlerts() async {
+    if (!mounted) return;
+    try {
+      final smartAlerts = context.read<SmartAlertService>();
+      final favourites = context.read<FavouritesService>();
+      final local = context.read<LocalDataService>();
+      final api = context.read<ApiService>();
+      final appState = context.read<AppState>();
+      final lang = appState.language;
+      final now = DateTime.now();
+      final userStationSlug = await _userStationSlug();
+
+      for (final slug in favourites.trainSlugs) {
+        if (!smartAlerts.isEnabled(slug)) continue;
+        final detail = await local.getTrainDetail(slug);
+        if (detail.stops.isEmpty) continue;
+
+        // Departure from the user's station (or origin fallback).
+        DateTime? departure;
+        String? stationLabel;
+        String? departureLabel;
+        for (final stop in detail.stops) {
+          final isUserStation = userStationSlug != null
+              ? stop.station.slug == userStationSlug
+              : stop == detail.stops.first;
+          if (!isUserStation) continue;
+          departure = stopDateTime(stop, now, useArrival: false);
+          stationLabel = stop.station.nameFor(lang);
+          departureLabel = departure == null
+              ? null
+              : appState.formatTimeOfDay(departure);
+          break;
+        }
+
+        // Delay from passenger live reports only.
+        int? delayMinutes;
+        try {
+          final liveStatus = await api.getTrainLive(slug);
+          final progress = JourneyProgress.compute(
+            stops: detail.stops,
+            journeyDate: now,
+            now: now,
+            live: liveStatus.live,
+          );
+          delayMinutes = progress.delayMinutes;
+        } catch (_) {
+          // No live data: no delay alert (never invented).
+        }
+
+        await smartAlerts.evaluateTrain(
+          trainSlug: slug,
+          trainLabel:
+              '${detail.train.nameFor(lang)} (${detail.train.trainNumber})',
+          now: now,
+          nextDepartureFromUserStation: departure,
+          userStationLabel: stationLabel,
+          departureTimeLabel: departureLabel,
+          delayMinutes: delayMinutes,
+        );
+      }
+    } catch (_) {
+      // Smart alerts must never break the shell.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final strings = context.watch<AppState>().strings;
+    final isOnline = context.watch<ConnectivityService>().isOnline;
+    final smartAlerts = context.watch<SmartAlertService>();
+    final pendingAlerts = smartAlerts.pendingBanner;
 
     return Scaffold(
-      body: IndexedStack(
-        index: _index,
-        children: _tabs,
+      body: Column(
+        children: [
+          // Offline badge: schedules/fares/stations/safety keep
+          // working from the bundled dataset.
+          if (!isOnline)
+            Material(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.cloud_off_outlined,
+                        size: 18,
+                        color:
+                            Theme.of(context).colorScheme.onErrorContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          strings.get('offline_note'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      Chip(
+                        label: Text(strings.get('offline')),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize:
+                            MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          // Smart alert banner (departure reminders + passenger-
+          // reported delay alerts for favourite trains).
+          for (final alert in pendingAlerts)
+            Material(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        alert.kind == SmartAlertKind.delay
+                            ? Icons.schedule_outlined
+                            : Icons.notifications_active_outlined,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          alert.kind == SmartAlertKind.delay
+                              ? strings.get('smart_alert_delay', {
+                                  'train': alert.trainLabel,
+                                  'minutes': '${alert.delayMinutes ?? 0}',
+                                })
+                              : strings.get('smart_alert_departure', {
+                                  'train': alert.trainLabel,
+                                  'station': alert.stationLabel ?? '',
+                                  'time': alert.departureTimeLabel ?? '',
+                                }),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: smartAlerts.acknowledgeBanner,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _index,
+              children: _tabs,
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
