@@ -307,3 +307,278 @@ double sceneRouteLengthMeters(List<TrainStop> stops) {
   if (totalKm != null && totalKm > 0) return totalKm * 1000;
   return math.max(1, stops.length - 1) * 8000.0;
 }
+
+// ---------------------------------------------------------------------------
+// Orbit camera (v2.0.9) — pure math for the interactive 3D upgrade.
+//
+// World axes for the orbit scene: +Z is the direction of travel
+// (toward the locomotive front), +X is the train's right, +Y is up.
+// The camera orbits a focus point on the track centre at
+// [orbitTargetHeightMeters]. Yaw 0 puts the camera behind the train
+// (chase-like), yaw +pi/2 on the train's right side (side-like),
+// yaw pi in front of the locomotive. Pitch is the elevation angle
+// above the ground plane. All functions here are pure and
+// unit-testable without Flutter.
+// ---------------------------------------------------------------------------
+
+/// Lowest orbit pitch (radians): just above track level.
+const double orbitMinPitch = 0.06;
+
+/// Highest orbit pitch (radians): a high three-quarter view that
+/// still keeps the train readable (about 66 degrees).
+const double orbitMaxPitch = 1.15;
+
+/// Closest orbit distance in metres. Stays well outside the train
+/// (half-diagonal of one coach is about 13 m), so projected coach
+/// corners never cross the near plane while focused.
+const double orbitMinDistance = 45;
+
+/// Farthest orbit distance in metres: the whole typical rake fits.
+const double orbitMaxDistance = 240;
+
+/// Height of the orbit look-at point above the rail, metres
+/// (roughly coach mid-height).
+const double orbitTargetHeightMeters = 2.0;
+
+/// Default orbit framing: rear three-quarter view.
+const double orbitDefaultYaw = 0.65;
+const double orbitDefaultPitch = 0.42;
+const double orbitDefaultDistance = 150;
+
+/// Clamps an orbit pitch to the supported range.
+double clampOrbitPitch(double pitch) =>
+    pitch.clamp(orbitMinPitch, orbitMaxPitch);
+
+/// Clamps an orbit distance to the supported range.
+double clampOrbitDistance(double distance) =>
+    distance.clamp(orbitMinDistance, orbitMaxDistance);
+
+/// Normalizes [angle] to the range (-pi, pi].
+double normalizeAngle(double angle) {
+  var a = angle % (2 * math.pi);
+  if (a > math.pi) a -= 2 * math.pi;
+  if (a <= -math.pi) a += 2 * math.pi;
+  return a;
+}
+
+/// Shortest signed delta from [current] to [target], in (-pi, pi].
+/// Easing along this delta takes the short way around the circle.
+double angleDelta(double current, double target) =>
+    normalizeAngle(target - current);
+
+/// Exponential ease of [current] toward [target]. [rate] is the
+/// per-second approach rate (higher = snappier). Frame-rate
+/// independent for small dt, matching the side-pan easing pattern.
+double easeValue(double current, double target, double dtSeconds, double rate) {
+  if (dtSeconds <= 0) return current;
+  final t = math.min(1.0, dtSeconds * rate);
+  return current + (target - current) * t;
+}
+
+/// Wrap-aware exponential ease for angles: always rotates the short
+/// way, so orbiting across the +/-pi seam never spins the long way.
+double easeAngle(double current, double target, double dtSeconds, double rate) {
+  if (dtSeconds <= 0) return current;
+  final t = math.min(1.0, dtSeconds * rate);
+  return normalizeAngle(current + angleDelta(current, target) * t);
+}
+
+/// One orbit camera framing (yaw/pitch/distance). Preset cameras
+/// map to keyframes so preset <-> orbit transitions can tween
+/// instead of jumping.
+class OrbitKeyframe {
+  const OrbitKeyframe({
+    required this.yaw,
+    required this.pitch,
+    required this.distance,
+  });
+
+  final double yaw;
+  final double pitch;
+  final double distance;
+}
+
+/// Orbit framing matching the chase preset: just behind the rear
+/// coach, train receding ahead — the chase painter sits about
+/// 30 m behind the train end, so with the focus on the rear
+/// coach a 60 m orbit distance frames the same view.
+const OrbitKeyframe orbitChaseKeyframe =
+    OrbitKeyframe(yaw: 0, pitch: 0.22, distance: 60);
+
+/// Orbit framing matching the side preset (right-side profile,
+/// near level, about 100 m of train across the frame).
+const OrbitKeyframe orbitSideKeyframe =
+    OrbitKeyframe(yaw: math.pi / 2, pitch: 0.10, distance: 105);
+
+/// Orbit framing in front of the locomotive. Used when leaving the
+/// driver preset for orbit, so the camera sweeps around from the
+/// front instead of teleporting behind the train.
+const OrbitKeyframe orbitFrontKeyframe =
+    OrbitKeyframe(yaw: math.pi, pitch: 0.12, distance: 60);
+
+/// Default orbit framing (rear three-quarter). The reset-view
+/// action tweens back to this.
+const OrbitKeyframe orbitDefaultKeyframe = OrbitKeyframe(
+  yaw: orbitDefaultYaw,
+  pitch: orbitDefaultPitch,
+  distance: orbitDefaultDistance,
+);
+
+/// Minimal immutable 3D vector for the orbit projection. Pure Dart
+/// (no Flutter Offset), so the math stays unit-testable.
+class Vec3 {
+  const Vec3(this.x, this.y, this.z);
+
+  final double x;
+  final double y;
+  final double z;
+
+  Vec3 operator -(Vec3 other) => Vec3(x - other.x, y - other.y, z - other.z);
+
+  double dot(Vec3 other) => x * other.x + y * other.y + z * other.z;
+
+  Vec3 cross(Vec3 other) => Vec3(
+        y * other.z - z * other.y,
+        z * other.x - x * other.z,
+        x * other.y - y * other.x,
+      );
+
+  double get length => math.sqrt(dot(this));
+
+  /// Unit vector in the same direction; returns this vector
+  /// unchanged for a zero-length input (callers avoid that case).
+  Vec3 get normalized {
+    final len = length;
+    if (len <= 0) return this;
+    return Vec3(x / len, y / len, z / len);
+  }
+}
+
+/// Camera eye position for an orbit framing around the origin focus
+/// (track centre at ground level). The look-at target is
+/// (0, [orbitTargetHeightMeters], 0).
+Vec3 orbitEyePosition({
+  required double yaw,
+  required double pitch,
+  required double distance,
+}) {
+  final cp = math.cos(pitch);
+  return Vec3(
+    math.sin(yaw) * cp * distance,
+    orbitTargetHeightMeters + math.sin(pitch) * distance,
+    -math.cos(yaw) * cp * distance,
+  );
+}
+
+/// A projected orbit point: screen position in pixels plus the
+/// view depth (metres along the camera forward axis) used for
+/// painter's-algorithm sorting and size scaling.
+class OrbitProjection {
+  const OrbitProjection({required this.x, required this.y, required this.depth});
+
+  final double x;
+  final double y;
+  final double depth;
+}
+
+/// Pinhole view for the orbit camera: an eye position plus an
+/// orthonormal right/up/forward basis looking at a target.
+class OrbitView {
+  const OrbitView({
+    required this.eye,
+    required this.right,
+    required this.up,
+    required this.forward,
+  });
+
+  final Vec3 eye;
+  final Vec3 right;
+  final Vec3 up;
+  final Vec3 forward;
+
+  /// Builds a view from [eye] looking at [target] with world up
+  /// +Y. Pitch is clamped below the vertical by the orbit limits,
+  /// so the basis never degenerates.
+  factory OrbitView.lookAt(Vec3 eye, Vec3 target) {
+    final forward = (target - eye).normalized;
+    final right = const Vec3(0, 1, 0).cross(forward).normalized;
+    final up = forward.cross(right);
+    return OrbitView(eye: eye, right: right, up: up, forward: forward);
+  }
+
+  /// View depth of [point] in metres (positive in front of the
+  /// camera). Used for sorting and scale even when the point is
+  /// off-screen.
+  double depthOf(Vec3 point) => (point - eye).dot(forward);
+
+  /// Projects [point] to screen pixels for a viewport of
+  /// [width] x [height] with focal length [focal] pixels.
+  /// Returns null when the point is at or behind the near plane
+  /// (depth <= 1 m); callers skip such geometry instead of drawing
+  /// inverted shapes.
+  OrbitProjection? project(
+    Vec3 point, {
+    required double width,
+    required double height,
+    required double focal,
+  }) {
+    final v = point - eye;
+    final depth = v.dot(forward);
+    if (depth <= 1.0) return null;
+    return OrbitProjection(
+      x: width / 2 + v.dot(right) / depth * focal,
+      y: height / 2 - v.dot(up) / depth * focal,
+      depth: depth,
+    );
+  }
+}
+
+/// Focal length in pixels for the orbit view: a vertical field of
+/// view of about 51 degrees, close to the chase camera's feel.
+double orbitFocal(double height) => height * 1.05;
+
+/// Screen Y of the horizon for an orbit [pitch]: pitching the
+/// camera down (higher pitch) raises the horizon toward the top of
+/// the scene. Clamped so sky and ground always remain visible.
+double orbitHorizonY({
+  required double pitch,
+  required double height,
+  required double focal,
+}) {
+  final y = height / 2 - math.tan(pitch) * focal * 0.5;
+  return y.clamp(height * 0.02, height * 0.60);
+}
+
+/// Distance in metres from the locomotive front to the centre of
+/// vehicle [vehicleIndex] (0 = locomotive), on the uniform vehicle
+/// grid the scene already uses. The orbit focus is expressed in
+/// this measure, so selecting a coach centres the orbit on it.
+double vehicleCentreBehindFrontMeters(
+  int vehicleIndex, {
+  double vehicleLengthMeters = 24,
+}) =>
+    vehicleIndex * vehicleLengthMeters + vehicleLengthMeters / 2;
+
+/// Total train length in metres on the uniform vehicle grid.
+double trainLengthMeters(
+  int vehicleCount, {
+  double vehicleLengthMeters = 24,
+}) =>
+    vehicleCount * vehicleLengthMeters;
+
+/// Orbit focus (metres behind the locomotive front) that centres
+/// vehicle [vehicleIndex], clamped to the train's extent.
+double orbitFocusForVehicle(
+  int vehicleIndex,
+  int vehicleCount, {
+  double vehicleLengthMeters = 24,
+}) {
+  final total = trainLengthMeters(
+    vehicleCount,
+    vehicleLengthMeters: vehicleLengthMeters,
+  );
+  return vehicleCentreBehindFrontMeters(
+    vehicleIndex,
+    vehicleLengthMeters: vehicleLengthMeters,
+  ).clamp(0.0, total);
+}
