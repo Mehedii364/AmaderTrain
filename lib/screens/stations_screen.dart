@@ -100,12 +100,18 @@ class _StationsScreenState extends State<StationsScreen> {
                   itemCount: stations.length,
                   itemBuilder: (context, index) {
                     final station = stations[index];
+                    final subtitleParts = [
+                      if (station.code != null) station.code!,
+                      if (station.statusStringKey != null)
+                        strings.get(station.statusStringKey!),
+                    ];
                     return Card(
                       child: ListTile(
                         leading: const Icon(Icons.location_on),
                         title: Text(station.nameFor(lang)),
-                        subtitle:
-                            station.code != null ? Text(station.code!) : null,
+                        subtitle: subtitleParts.isEmpty
+                            ? null
+                            : Text(subtitleParts.join('  ·  ')),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.pushNamed(
                           context,
