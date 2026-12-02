@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/app_state.dart';
@@ -88,7 +89,7 @@ class HistoryScreen extends StatelessWidget {
                 child: ListTile(
                   leading: const Icon(Icons.train),
                   title: Text(
-                    '${trip.trainNameEn} (${trip.trainNumber})',
+                    '${trip.trainNameFor(context.read<AppState>().language)} (${trip.trainNumber})',
                   ),
                   subtitle: Text(
                     trip.sharedLive
@@ -96,7 +97,8 @@ class HistoryScreen extends StatelessWidget {
                         : strings.get('followed_trip'),
                   ),
                   trailing: Text(
-                    '${trip.at.year}-${trip.at.month.toString().padLeft(2, '0')}-${trip.at.day.toString().padLeft(2, '0')}',
+                    DateFormat.yMd(context.read<AppState>().language == 'bn' ? 'bn' : 'en_US')
+                        .format(trip.at),
                   ),
                   onTap: () => Navigator.pushNamed(
                     context,
