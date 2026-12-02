@@ -30,11 +30,34 @@ class PointsService extends ChangeNotifier {
   final List<PointEvent> _events = [];
   PointsRules _rules = const PointsRules();
   String _deviceId = '';
+  bool _unlimited = false;
 
   PointsRules get rules => _rules;
 
   int get totalPoints =>
       _events.fold<int>(0, (sum, event) => sum + event.points);
+
+  /// Admin points are unlimited (server-issued flag, mirrored here
+  /// for display/gating; the server remains the authority).
+  bool get unlimited => _unlimited;
+
+  void setUnlimited(bool value) {
+    if (_unlimited == value) return;
+    _unlimited = value;
+    notifyListeners();
+  }
+
+  /// Whether a point-gated action costing [cost] may proceed.
+  /// Unlimited (admin) always passes; regular users need the
+  /// balance. Pure and unit-tested.
+  bool canAfford(int cost) => canAffordPoints(
+        totalPoints: totalPoints,
+        unlimited: _unlimited,
+        cost: cost,
+      );
+
+  /// Display text for the balance: ∞ for admins, the number else.
+  String get balanceLabel => _unlimited ? '∞' : '$totalPoints';
 
   List<PointEvent> get events => List<PointEvent>.unmodifiable(_events);
 
@@ -118,6 +141,7 @@ class PointsService extends ChangeNotifier {
           nickname: nickname,
           points: totalPoints,
           isMe: true,
+          unlimited: _unlimited,
         ),
       ];
 
@@ -126,4 +150,16 @@ class PointsService extends ChangeNotifier {
     await _persist();
     notifyListeners();
   }
+}
+
+/// Pure balance check (unit-tested): unlimited balances always pass;
+/// regular balances must cover the cost. Negative costs are free.
+bool canAffordPoints({
+  required int totalPoints,
+  required bool unlimited,
+  required int cost,
+}) {
+  if (unlimited) return true;
+  if (cost <= 0) return true;
+  return totalPoints >= cost;
 }
