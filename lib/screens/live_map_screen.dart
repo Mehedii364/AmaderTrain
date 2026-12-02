@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -46,21 +45,29 @@ class LiveMapScreen extends StatefulWidget {
   State<LiveMapScreen> createState() => _LiveMapScreenState();
 }
 
-class _LiveMapScreenState extends State<LiveMapScreen>
-    with SingleTickerProviderStateMixin {
+class _LiveMapScreenState extends State<LiveMapScreen> {
   final MapController _mapController = MapController();
-  late final AnimationController _animController;
 
   List<LiveReport> _reports = [];
   List<_EstimatedTrain> _estimated = [];
   bool _loading = true;
   String? _error;
   Timer? _refreshTimer;
+  Timer? _tickTimer;
 
   /// Animated marker positions (live + estimated), keyed by train slug.
   Map<String, LatLng> _displayPositions = {};
-  Map<String, LatLng> _animFrom = {};
-  Map<String, LatLng> _animTo = {};
+
+  /// Live-report glide: markers move from [_liveFrom] to [_liveTo]
+  /// over one refresh interval so trains visibly travel instead of
+  /// jumping between reports.
+  Map<String, LatLng> _liveFrom = {};
+  Map<String, LatLng> _liveTo = {};
+  DateTime _liveAnimStart = DateTime.now();
+
+  /// Travel direction per train (true = heading east). The train
+  /// illustration faces the way the train is moving.
+  Map<String, bool> _facingEast = {};
 
   LiveReport? _selectedLive;
   _EstimatedTrain? _selectedEstimated;
@@ -82,50 +89,71 @@ class _LiveMapScreenState extends State<LiveMapScreen>
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    )..addListener(_onAnimationTick);
     _load();
     _refreshTimer = Timer.periodic(
       AppConfig.liveRefreshInterval,
       (_) => _load(),
     );
+    // One-second movement tick: live markers glide between reports
+    // and estimated markers follow the timetable clock, so trains
+    // move continuously with their location.
+    _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
   @override
   void dispose() {
     _refreshTimer?.cancel();
-    _animController.dispose();
+    _tickTimer?.cancel();
     _mapController.dispose();
     super.dispose();
   }
 
-  void _onAnimationTick() {
-    final t = _animController.value;
+  /// Advances every marker to where its train is right now.
+  void _tick() {
+    if (!mounted) return;
+    final now = DateTime.now();
     final next = <String, LatLng>{};
-    for (final entry in _animTo.entries) {
-      final start = _animFrom[entry.key] ?? entry.value;
-      next[entry.key] = LatLng(
-        start.latitude + (entry.value.latitude - start.latitude) * t,
-        start.longitude + (entry.value.longitude - start.longitude) * t,
-      );
-    }
-    if (mounted) {
-      setState(() => _displayPositions = next);
-    }
-  }
 
-  /// Animates markers from their current positions to [targets].
-  /// Trains appearing for the first time start at their target.
-  void _animateTo(Map<String, LatLng> targets) {
-    final from = Map<String, LatLng>.from(_displayPositions);
-    for (final entry in targets.entries) {
-      from.putIfAbsent(entry.key, () => entry.value);
+    // Live reports: glide from the previous report position to the
+    // latest one across the refresh interval.
+    final elapsed = now.difference(_liveAnimStart).inMilliseconds;
+    final span = AppConfig.liveRefreshInterval.inMilliseconds;
+    final t = span <= 0 ? 1.0 : (elapsed / span).clamp(0.0, 1.0);
+    for (final entry in _liveTo.entries) {
+      final from = _liveFrom[entry.key] ?? entry.value;
+      final to = entry.value;
+      next[entry.key] = LatLng(
+        from.latitude + (to.latitude - from.latitude) * t,
+        from.longitude + (to.longitude - from.longitude) * t,
+      );
+      final dLng = to.longitude - from.longitude;
+      if (dLng.abs() > 1e-7) _facingEast[entry.key] = dLng > 0;
     }
-    _animFrom = from;
-    _animTo = targets;
-    _animController.forward(from: 0);
+
+    // Estimated trains: the estimate is a continuous function of
+    // the timetable clock, so recomputing it each second makes the
+    // train travel along its route in real time.
+    for (final est in _estimated) {
+      final slug = est.train.slug;
+      final position = estimateTrainPosition(
+        stops: est.stops,
+        journeyDate: est.journeyDate,
+        now: now,
+      );
+      if (position == null) {
+        final previous = _displayPositions[slug];
+        if (previous != null) next[slug] = previous;
+        continue;
+      }
+      final previous = _displayPositions[slug];
+      if (previous != null) {
+        final dLng = position.longitude - previous.longitude;
+        if (dLng.abs() > 1e-7) _facingEast[slug] = dLng > 0;
+      }
+      next[slug] = position;
+    }
+
+    setState(() => _displayPositions = next);
   }
 
   Future<void> _load() async {
@@ -177,15 +205,19 @@ class _LiveMapScreenState extends State<LiveMapScreen>
         ),
       );
     }
-    final targets = <String, LatLng>{};
-    for (final report in reports) {
-      targets[report.train.slug] =
-          LatLng(report.position.lat, report.position.lng);
-    }
-    for (final est in estimated) {
-      targets.putIfAbsent(est.train.slug, () => est.position);
-    }
-    _animateTo(targets);
+    // Live markers glide from where they are now to the newest
+    // report position; first-time trains start at their report.
+    _liveFrom = {
+      for (final report in reports)
+        report.train.slug: _displayPositions[report.train.slug] ??
+            LatLng(report.position.lat, report.position.lng),
+    };
+    _liveTo = {
+      for (final report in reports)
+        report.train.slug:
+            LatLng(report.position.lat, report.position.lng),
+    };
+    _liveAnimStart = DateTime.now();
     setState(() {
       _reports = reports;
       _estimated = estimated;
@@ -193,6 +225,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
       // Only a hard error when nothing at all can be shown.
       _error = (reports.isEmpty && estimated.isEmpty) ? error : null;
     });
+    _tick();
   }
 
   void _onTileError() {
@@ -278,17 +311,41 @@ class _LiveMapScreenState extends State<LiveMapScreen>
     });
   }
 
+  /// Greyscale filter marking an estimated (timetable) train: the
+  /// same illustrated train, drained of colour so it can never be
+  /// confused with a live passenger-reported train.
+  static const List<double> _greyMatrix = <double>[
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0.2126, 0.7152, 0.0722, 0, 0,
+    0, 0, 0, 1, 0,
+  ];
+
   Marker _trainMarker({
     required LatLng point,
     required String label,
     required Color color,
     required bool estimated,
+    required bool facingEast,
     required VoidCallback onTap,
   }) {
+    final trainImage = Image.asset(
+      facingEast
+          ? 'assets/images/train_marker.png'
+          : 'assets/images/train_marker_left.png',
+      width: 76,
+      height: 28,
+      fit: BoxFit.contain,
+      errorBuilder: (context, error, stackTrace) => Icon(
+        Icons.train,
+        color: estimated ? Colors.grey.shade600 : color,
+        size: 26,
+      ),
+    );
     return Marker(
       point: point,
       width: 170,
-      height: 64,
+      height: 62,
       alignment: Alignment.bottomCenter,
       child: GestureDetector(
         onTap: onTap,
@@ -314,33 +371,14 @@ class _LiveMapScreenState extends State<LiveMapScreen>
                 ),
               ),
             ),
-            const SizedBox(height: 3),
-            SizedBox(
-              width: 34,
-              height: 34,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: estimated ? Colors.grey.shade600 : color,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
-                    ),
-                    child: const Icon(
-                      Icons.train,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                  ),
-                  if (estimated)
-                    CustomPaint(
-                      size: const Size(34, 34),
-                      painter: _DashedRingPainter(color: Colors.white),
-                    ),
-                ],
-              ),
-            ),
+            const SizedBox(height: 2),
+            if (estimated)
+              ColorFiltered(
+                colorFilter: const ColorFilter.matrix(_greyMatrix),
+                child: trainImage,
+              )
+            else
+              trainImage,
           ],
         ),
       ),
@@ -423,6 +461,8 @@ class _LiveMapScreenState extends State<LiveMapScreen>
                           '${report.train.nameFor(lang)} ${report.train.trainNumber}',
                       color: appState.trainColor,
                       estimated: false,
+                      facingEast:
+                          _facingEast[report.train.slug] ?? true,
                       onTap: () => _selectLive(report),
                     );
                   }),
@@ -435,6 +475,7 @@ class _LiveMapScreenState extends State<LiveMapScreen>
                           '${est.train.nameFor(lang)} ${est.train.trainNumber} • ${strings.get('estimated')}',
                       color: Colors.grey.shade600,
                       estimated: true,
+                      facingEast: _facingEast[est.train.slug] ?? true,
                       onTap: () => _selectEstimated(est),
                     );
                   }),
@@ -841,40 +882,4 @@ class _EstimatedTrain {
   final DateTime journeyDate;
   final TrainStop? nextStop;
   final DateTime? nextStopTime;
-}
-
-/// White dashed ring marking an estimated (grey) train marker.
-class _DashedRingPainter extends CustomPainter {
-  _DashedRingPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 1;
-    const dash = 4.0;
-    const gap = 3.0;
-    final circumference = 2 * math.pi * radius;
-    var covered = 0.0;
-    while (covered < circumference) {
-      final start = covered / circumference * 2 * math.pi - math.pi / 2;
-      final sweep = dash / circumference * 2 * math.pi;
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        start,
-        sweep,
-        false,
-        paint,
-      );
-      covered += dash + gap;
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
