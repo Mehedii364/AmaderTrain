@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../models/lost_found.dart';
@@ -73,14 +74,14 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
                             children: [
                               Text(
                                 '${strings.get('train')} ${post.trainNumber}'
-                                '${post.stationNameEn != null ? ' · ${post.stationNameEn}' : ''}',
+                                '${post.stationNameFor(context.read<AppState>().language) != null ? ' · ${post.stationNameFor(context.read<AppState>().language)}' : ''}',
                               ),
                               if (post.description != null &&
                                   post.description!.isNotEmpty)
                                 Text(post.description!),
                               Text(
                                 '${strings.get('lost_found_unverified_short')} · '
-                                '${post.lostDate.year}-${post.lostDate.month.toString().padLeft(2, '0')}-${post.lostDate.day.toString().padLeft(2, '0')}',
+                                '${DateFormat.yMd(context.read<AppState>().language == 'bn' ? 'bn' : 'en_US').format(post.lostDate)}',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
@@ -227,7 +228,8 @@ class _LostFoundScreenState extends State<LostFoundScreen> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(strings.get('lost_date')),
                       subtitle: Text(
-                        '${lostDate.year}-${lostDate.month.toString().padLeft(2, '0')}-${lostDate.day.toString().padLeft(2, '0')}',
+                        DateFormat.yMd(context.read<AppState>().language == 'bn' ? 'bn' : 'en_US')
+                            .format(lostDate),
                       ),
                       trailing: const Icon(Icons.calendar_today),
                       onTap: () async {
