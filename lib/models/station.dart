@@ -1,9 +1,10 @@
 /// A railway station.
 ///
-/// Coordinates are nullable: the bundled TT-54 dataset has NO coordinates
-/// (all 448 stations are null). Anything that needs a position — such as
-/// distance-based station alerts — must treat a null coordinate as
-/// "not verified yet" and never invent one.
+/// Coordinates are nullable: stations without verified coordinates
+/// (122 of 527 in the 2026-12-03 dataset) keep null lat/lng. Anything
+/// that needs a position — such as distance-based station alerts —
+/// must treat a null coordinate as "not verified yet" and never
+/// invent one.
 class Station {
   const Station({
     required this.id,
@@ -13,6 +14,7 @@ class Station {
     this.code,
     this.lat,
     this.lng,
+    this.status,
   });
 
   final int id;
@@ -27,7 +29,18 @@ class Station {
   /// Longitude, or null when not verified.
   final double? lng;
 
+  /// Service status flag from the dataset (2026-12-03 station merge),
+  /// or null for a normal station with dataset trains. Known values:
+  /// 'schedule_pending' (stoppage confirmed, timetable pending),
+  /// 'stoppage_unverified', 'no_service', 'closed', 'line_closed'.
+  /// Flagged stations must never be presented as having trains.
+  final String? status;
+
   bool get hasCoordinates => lat != null && lng != null;
+
+  /// AppStrings key for the status label, or null when unflagged.
+  String? get statusStringKey =>
+      status == null ? null : 'station_status_$status';
 
   factory Station.fromJson(Map<String, dynamic> json) => Station(
         id: (json['id'] as num?)?.toInt() ?? 0,
@@ -37,6 +50,7 @@ class Station {
         code: json['code'] as String?,
         lat: (json['lat'] as num?)?.toDouble(),
         lng: (json['lng'] as num?)?.toDouble(),
+        status: json['status'] as String?,
       );
 
   String nameFor(String language) => language == 'bn' && nameBn.isNotEmpty
