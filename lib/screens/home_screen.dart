@@ -46,7 +46,7 @@ class HomeScreen extends StatelessWidget {
                   child: ListTile(
                     leading: const Icon(Icons.campaign),
                     title: Text(announcement.title),
-                    subtitle: Text(announcement.body),
+                    subtitle: Text(announcement.displayBody),
                     trailing: IconButton(
                       icon: const Icon(Icons.close),
                       onPressed: () => context
