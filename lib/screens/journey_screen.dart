@@ -17,8 +17,11 @@ import '../services/notification_settings_service.dart';
 import '../services/points_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
+import '../widgets/journey_share_button.dart';
 import '../widgets/live_badge.dart';
 import '../widgets/scenic_spots_card.dart';
+import '../widgets/station_alarm_card.dart';
+import '../widgets/timetable_pdf_button.dart';
 
 /// Journey progress screen (2-in-1 feature) — live tracking detail.
 ///
@@ -72,6 +75,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
               trainSlug: widget.slug,
               trainNumber: detail.train.trainNumber,
               trainNameEn: detail.train.nameEn,
+              trainNameBn: detail.train.nameBn,
             ),
       );
     });
@@ -124,6 +128,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
                 trainNumber: detail.train.trainNumber,
                 stationSlug: progress.nextStop!.station.slug,
                 stationNameEn: progress.nextStop!.station.nameEn,
+                stationNameBn: progress.nextStop!.station.nameBn,
                 delayMinutes: progress.delayMinutes!,
                 observedAt: DateTime.now(),
               ),
@@ -165,9 +170,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
           }
           if (snapshot.hasError) {
             return ErrorView(
-              message: snapshot.error is ApiException
-                  ? (snapshot.error as ApiException).message
-                  : strings.errorGeneric,
+              message: localizedApiError(strings, snapshot.error),
               onRetry: _reload,
             );
           }
@@ -216,6 +219,34 @@ class _JourneyScreenState extends State<JourneyScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: _statsCard(context, detail, progress, strings, lang),
+          ),
+          const SizedBox(height: 12),
+          // v2.0.9: journey share card (A) + offline timetable PDF (C).
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: JourneyShareButton(
+                    detail: detail,
+                    journeyDate: _journeyDate,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: TimetablePdfButton(detail: detail)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          // v2.0.9: GPS station alarm for this journey's stops.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: StationAlarmCard(
+              stations: [
+                for (final stop in detail.stops) stop.station,
+              ],
+              trainSlug: detail.train.slug,
+            ),
           ),
           const SizedBox(height: 12),
           TabBar(
@@ -278,7 +309,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
                   _estimateChip(context, strings),
                 const Spacer(),
                 Text(
-                  '$percent%',
+                  '${context.read<AppState>().formatNumber(percent)}%',
                   style: Theme.of(context)
                       .textTheme
                       .titleLarge
@@ -573,7 +604,9 @@ class _JourneyScreenState extends State<JourneyScreen> {
       child: ListTile(
         leading: CircleAvatar(
           radius: 16,
-          child: Text('${stop.stopSequence}'),
+          child: Text(context
+              .read<AppState>()
+              .formatNumber(stop.stopSequence)),
         ),
         title: Row(
           children: [
@@ -649,6 +682,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
     String lang,
     bool hasLive,
   ) {
+    final appState = context.read<AppState>();
     final delays =
         context.watch<LiveReportStore>().delaysForTrain(widget.slug);
 
@@ -740,11 +774,11 @@ class _JourneyScreenState extends State<JourneyScreen> {
           ...delays.take(5).map(
                 (d) => ListTile(
                   leading: const Icon(Icons.schedule),
-                  title: Text(d.stationNameEn),
+                  title: Text(d.stationNameFor(context.read<AppState>().language)),
                   trailing: Text(
                     d.delayMinutes == 0
                         ? strings.get('on_time')
-                        : '${d.delayMinutes > 0 ? '+' : ''}${d.delayMinutes} min',
+                        : '${d.delayMinutes > 0 ? '+' : ''}${strings.get('minutes_short', {'n': appState.formatNumber(d.delayMinutes)})}',
                   ),
                 ),
               ),
