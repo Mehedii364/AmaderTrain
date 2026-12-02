@@ -1,20 +1,23 @@
 {
-  "source": "Bangladesh Railway Time Table No. 54 (effective 10 March 2025)",
-  "generated": "2026-12-01",
-  "trains": 309,
-  "stations": 448,
-  "stations_with_coordinates": 0,
-  "stops": 4239,
-  "fares": 80120,
-  "fare_updated_dates_present": [
-    "2016-02-20",
-    "2020-10-15",
-    "2024-12-24"
-  ],
-  "notes": [
-    "Station coordinates are NOT in the source data (all NULL) — distance-based alerts stay disabled until verified coordinates are added.",
-    "Fares are mostly from 2016 fare lists, excluding VAT — shown with their source date, never as current prices.",
-    "International trains (Maitree/Bandhan/Mitali) are suspended since 18 Jul 2024 and are not in this dataset.",
-    "Live positions are user-reported estimates, never official railway data."
-  ]
+ "source": "Bangladesh Railway Time Table No. 54 (effective 10 March 2025)",
+ "generated": "2026-12-03",
+ "trains": 309,
+ "stations": 527,
+ "stations_with_coordinates": 405,
+ "stops": 4260,
+ "fares": 165878,
+ "trains_with_fares": 299,
+ "fare_updated_dates_present": [
+  "2024-12-24",
+  "2025-12-20"
+ ],
+ "notes": [
+  "Station coordinates verified from OpenStreetMap for 405 of 527 stations; the remaining 122 are never placed on the real map (যাচাই বাকি).",
+  "Station list extended 2026-12-03 from the missing-stations research (BR Information Book 2024 total: 542): 77 stations added (15 with confirmed stoppages, 62 flagged). The stations.json status column carries service flags: schedule_pending (stoppage confirmed, timetable pending), stoppage_unverified, no_service, closed, line_closed. Flagged stations have no stop rows and no fares. New stops whose times are not yet verified carry null times and are labelled \"সময় যাচাই বাকি\" in the app. Ovijatri Commuter 135/136 (launched 10 Aug 2026) is not yet in the dataset: its stop times are unsourced.",
+  "Fares use Bangladesh Railway official per-km rates with official fare distances (current rules: distance rebate withdrawn 2024-05-04; bridge pontage included). AC fares include 15% VAT; online booking adds Tk 20/seat. Computed fares are labelled as such and must be verified on eticket.railway.gov.bd.",
+  "Station pairs whose fare distance could not be verified have no fare rows (app shows \"ভাড়া যাচাই করা যায়নি\").",
+  "schedules distance_km is cumulative physical km (OpenStreetMap track distances); null where unverifiable.",
+  "International trains (Maitree/Bandhan/Mitali) are suspended since 18 Jul 2024 and are not in this dataset.",
+  "Live positions are user-reported estimates, never official railway data."
+ ]
 }
