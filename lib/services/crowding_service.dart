@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/coach_formation.dart';
 import '../models/crowding.dart';
 import 'anonymous_id.dart';
 
@@ -114,4 +115,21 @@ class CrowdingService extends ChangeNotifier {
   /// All reports (admin verification queue).
   List<CrowdReport> get allReports =>
       List<CrowdReport>.unmodifiable(_reports);
+
+  /// Coach crowd hint for a train, aggregated from fresh per-coach
+  /// reports into formation zones. Honest "insufficient" when data
+  /// is thin — see [aggregateCrowdByZone].
+  CrowdZoneHint zoneHint(
+    String trainSlug,
+    List<CoachUnit> formation, {
+    DateTime? now,
+  }) {
+    final reports =
+        _reports.where((r) => r.trainSlug == trainSlug).toList();
+    return aggregateCrowdByZone(
+      reports: reports,
+      formation: formation,
+      now: now,
+    );
+  }
 }
