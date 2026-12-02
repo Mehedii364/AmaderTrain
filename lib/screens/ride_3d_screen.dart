@@ -17,6 +17,7 @@ import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/notification_settings_service.dart';
+import '../widgets/coach_info_card.dart';
 import '../widgets/coach_strip.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
@@ -35,15 +36,18 @@ import '../widgets/live_badge.dart';
 /// parallax at the train's speed.
 ///
 /// Cameras: chase (behind the train), side (tracking profile — drag
-/// to pan along the train) and driver (cab view). Day/night toggle,
-/// zoom, alert-sound toggle and the satellite background (Esri
-/// imagery + drawn train, labelled as such) are kept from v2.0.4.
+/// to pan along the train), driver (cab view) and orbit (v2.0.9:
+/// drag to orbit around the train, pinch or +/- to dolly; preset
+/// <-> orbit changes tween through matching keyframes instead of
+/// jumping). Day/night toggle, zoom, alert-sound toggle and the
+/// satellite background (Esri imagery + drawn train, labelled as
+/// such) are kept from v2.0.4.
 ///
 /// Coach positions: every coach shows its Bangla letter; tap a coach
 /// in the scene or in the coach strip to highlight it and see where
-/// it sits (সামনে/মাঝখানে/পেছনে). The formation is a TYPICAL
-/// intercity rake, labelled as such — the dataset has no verified
-/// per-train compositions.
+/// it sits (সামনে/মাঝখানে/পেছনে); tapping empty space clears the
+/// selection. The formation is a TYPICAL intercity rake, labelled
+/// as such — the dataset has no verified per-train compositions.
 ///
 /// Honesty: position comes from the timetable (shifted by the live
 /// delay estimate when a passenger report exists). This is a
@@ -59,7 +63,7 @@ class Ride3DScreen extends StatefulWidget {
   State<Ride3DScreen> createState() => _Ride3DScreenState();
 }
 
-enum _RideCamera { chase, side, driver }
+enum _RideCamera { chase, side, driver, orbit }
 
 /// Background of the 3D ride: the schematic CustomPainter scene, or
 /// Esri satellite imagery with the stylised train drawn on top.
@@ -91,10 +95,36 @@ class _RideScene extends ChangeNotifier {
   double sidePan = 0;
   double sidePanTarget = 0;
 
+  /// Train length on the uniform vehicle grid, metres. Set when
+  /// the scene syncs to a train; bounds the orbit focus.
+  double trainLengthMeters = 0;
+
+  /// Orbit camera state (v2.0.9): current values the painter
+  /// reads, eased each frame toward the targets the gestures and
+  /// preset transitions write. Yaw/pitch in radians, distance and
+  /// focus in metres (focus = metres behind the locomotive front
+  /// the camera orbits). See ride_motion.dart for the math.
+  double orbitYaw = orbitDefaultYaw;
+  double orbitYawTarget = orbitDefaultYaw;
+  double orbitPitch = orbitDefaultPitch;
+  double orbitPitchTarget = orbitDefaultPitch;
+  double orbitDistance = orbitDefaultDistance;
+  double orbitDistanceTarget = orbitDefaultDistance;
+  double orbitFocus = 0;
+  double orbitFocusTarget = 0;
+  bool orbitInitialized = false;
+
   /// Coach screen rects from the last paint, aligned with the
   /// formation indices (null = off-screen). Filled by the painters
   /// for tap hit-testing.
   List<Rect?> coachRects = const [];
+
+  /// Formation indices nearest-camera first, from the last paint.
+  /// Tap hit-testing walks this order so overlapping coach bounds
+  /// (common in orbit three-quarter views) resolve to the coach
+  /// actually on top. Chase/side keep the historical
+  /// rear-first order; orbit sorts by view depth.
+  List<int> coachHitOrder = const [];
 
   void tick() => notifyListeners();
 }
@@ -123,6 +153,23 @@ class _Ride3DScreenState extends State<Ride3DScreen>
   late final AnimationController _ticker;
   DateTime _lastFrame = DateTime.now();
   TrainDetail? _sceneDetail;
+
+  /// Preset the orbit camera is tweening back to, or null. While
+  /// set, the orbit painter keeps rendering and [_onFrame] flips
+  /// [_camera] to the preset once the orbit framing is close
+  /// enough to the preset keyframe — no visual jump.
+  _RideCamera? _pendingPreset;
+
+  /// Scale-gesture bookkeeping: orbit distance and pinch scale
+  /// captured when the pinch (or orbit entry mid-pinch) started,
+  /// plus the last focal point for drag deltas.
+  double _scaleStartDistance = orbitDefaultDistance;
+  double _scaleStartScale = 1;
+  Offset _lastFocal = Offset.zero;
+
+  /// Last satellite-train tap, so the map's own tap handler does
+  /// not immediately clear a selection the marker tap just made.
+  DateTime? _lastMarkerTapAt;
 
   @override
   void initState() {
@@ -183,6 +230,33 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     } else {
       _scene.sidePan = _scene.sidePanTarget;
     }
+
+    // Ease the orbit camera toward its targets. Drags write the
+    // targets directly, so this gives smooth, slightly damped
+    // orbiting; preset transitions tween through the same path.
+    _scene.orbitYaw = easeAngle(_scene.orbitYaw, _scene.orbitYawTarget, dt, 7);
+    _scene.orbitPitch =
+        easeValue(_scene.orbitPitch, _scene.orbitPitchTarget, dt, 7);
+    _scene.orbitDistance =
+        easeValue(_scene.orbitDistance, _scene.orbitDistanceTarget, dt, 5);
+    _scene.orbitFocus =
+        easeValue(_scene.orbitFocus, _scene.orbitFocusTarget, dt, 4);
+
+    // Orbit -> preset return: once the framing matches the preset
+    // keyframe, hand over to the preset painter.
+    final pending = _pendingPreset;
+    if (pending != null && _camera == _RideCamera.orbit) {
+      final keyframe = _keyframeFor(pending);
+      final close = angleDelta(_scene.orbitYaw, keyframe.yaw).abs() < 0.03 &&
+          (_scene.orbitPitch - keyframe.pitch).abs() < 0.03 &&
+          (_scene.orbitDistance - keyframe.distance).abs() < 3;
+      if (close && mounted) {
+        setState(() {
+          _camera = pending;
+          _pendingPreset = null;
+        });
+      }
+    }
     _scene.tick();
   }
 
@@ -192,6 +266,15 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     _scene.stops = detail.stops;
     _scene.fractions = stopRouteFractions(detail.stops);
     _scene.routeLengthMeters = sceneRouteLengthMeters(detail.stops);
+    final vehicleCount =
+        formationForTrainType(detail.train.trainType).length;
+    _scene.trainLengthMeters = trainLengthMeters(vehicleCount);
+    if (!_scene.orbitInitialized) {
+      // First sync: orbit the middle of the train.
+      _scene.orbitFocus = _scene.trainLengthMeters / 2;
+      _scene.orbitFocusTarget = _scene.orbitFocus;
+      _scene.orbitInitialized = true;
+    }
     _smoother.reset();
     _lastFrame = DateTime.now();
   }
@@ -250,6 +333,184 @@ class _Ride3DScreenState extends State<Ride3DScreen>
       // Pan the side camera so the chosen coach is centred.
       _scene.sidePanTarget =
           math.max(0, index * _vehicleLength - _vehicleLength * 2.2);
+      // Centre the orbit camera on the chosen coach too.
+      _scene.orbitFocusTarget =
+          orbitFocusForVehicle(index, formation.length);
+    } else {
+      // Back to orbiting the middle of the train.
+      _scene.orbitFocusTarget = _scene.trainLengthMeters / 2;
+    }
+  }
+
+  /// Orbit keyframe matching a preset camera, for tweened
+  /// preset <-> orbit transitions.
+  OrbitKeyframe _keyframeFor(_RideCamera camera) => switch (camera) {
+        _RideCamera.chase => orbitChaseKeyframe,
+        _RideCamera.side => orbitSideKeyframe,
+        _RideCamera.driver => orbitFrontKeyframe,
+        _RideCamera.orbit => orbitDefaultKeyframe,
+      };
+
+  /// Orbit focus that best matches a preset's framing, so entering
+  /// or leaving orbit does not slide along the train. A selected
+  /// coach always wins (the orbit stays centred on it).
+  double _focusForPreset(_RideCamera camera) {
+    final selectedFocus =
+        _selectedCoach != null ? _scene.orbitFocusTarget : null;
+    return switch (camera) {
+      _RideCamera.side =>
+        (_scene.sidePanTarget + 25).clamp(0.0, _scene.trainLengthMeters),
+      _RideCamera.driver => _vehicleLength / 2,
+      // Chase framing centres the rear coach (train receding).
+      _RideCamera.chase =>
+        selectedFocus ?? math.max(0.0, _scene.trainLengthMeters - 12),
+      _RideCamera.orbit => selectedFocus ?? _scene.trainLengthMeters / 2,
+    };
+  }
+
+  /// Switches cameras. Preset -> orbit starts from the preset's
+  /// keyframe (no jump; from the driver cab it sweeps in from the
+  /// front keyframe to the default framing). Orbit -> chase/side
+  /// tweens to the keyframe first, then flips painters in
+  /// [_onFrame]. Orbit -> driver and preset -> preset switch
+  /// immediately, as before.
+  void _selectCamera(_RideCamera next) {
+    if (next == _RideCamera.orbit) {
+      if (_camera == _RideCamera.orbit) {
+        setState(() => _pendingPreset = null);
+        return;
+      }
+      final from = _camera;
+      final keyframe = _keyframeFor(from);
+      _scene.orbitYaw = keyframe.yaw;
+      _scene.orbitPitch = keyframe.pitch;
+      _scene.orbitDistance = keyframe.distance;
+      _scene.orbitFocus = _focusForPreset(from);
+      if (from == _RideCamera.driver) {
+        _scene.orbitYawTarget = orbitDefaultKeyframe.yaw;
+        _scene.orbitPitchTarget = orbitDefaultKeyframe.pitch;
+        _scene.orbitDistanceTarget = orbitDefaultKeyframe.distance;
+        _scene.orbitFocusTarget = _focusForPreset(_RideCamera.orbit);
+      } else {
+        _scene.orbitYawTarget = keyframe.yaw;
+        _scene.orbitPitchTarget = keyframe.pitch;
+        _scene.orbitDistanceTarget = keyframe.distance;
+        _scene.orbitFocusTarget = _scene.orbitFocus;
+      }
+      setState(() {
+        _camera = _RideCamera.orbit;
+        _pendingPreset = null;
+      });
+      return;
+    }
+    if (_camera == _RideCamera.orbit) {
+      if (next == _RideCamera.driver) {
+        setState(() {
+          _camera = next;
+          _pendingPreset = null;
+        });
+        return;
+      }
+      final keyframe = _keyframeFor(next);
+      _scene.orbitYawTarget = keyframe.yaw;
+      _scene.orbitPitchTarget = keyframe.pitch;
+      _scene.orbitDistanceTarget = keyframe.distance;
+      _scene.orbitFocusTarget = _focusForPreset(next);
+      setState(() => _pendingPreset = next);
+      return;
+    }
+    setState(() => _camera = next);
+  }
+
+  /// Enters orbit from a drag/pinch in a preset view, starting at
+  /// that preset's keyframe so the scene does not jump.
+  void _ensureOrbit() {
+    if (_camera == _RideCamera.orbit || _camera == _RideCamera.driver) {
+      return;
+    }
+    _selectCamera(_RideCamera.orbit);
+  }
+
+  /// Applies a drag delta (screen pixels) to the orbit targets.
+  /// Dragging right rotates the train right (camera swings left);
+  /// dragging up raises the viewpoint. Grabbing the scene cancels
+  /// any preset-return tween.
+  void _applyOrbitDrag(Offset delta) {
+    _scene.orbitYawTarget =
+        normalizeAngle(_scene.orbitYawTarget - delta.dx * 0.008);
+    _scene.orbitPitchTarget =
+        clampOrbitPitch(_scene.orbitPitchTarget - delta.dy * 0.006);
+    _pendingPreset = null;
+  }
+
+  /// Tweens the orbit camera back to the default framing, centred
+  /// on the selected coach (or the train middle).
+  void _resetOrbitView() {
+    _scene.orbitYawTarget = orbitDefaultKeyframe.yaw;
+    _scene.orbitPitchTarget = orbitDefaultKeyframe.pitch;
+    _scene.orbitDistanceTarget = orbitDefaultKeyframe.distance;
+    _scene.orbitFocusTarget = _focusForPreset(_RideCamera.orbit);
+    _pendingPreset = null;
+  }
+
+  void _onScaleStart(ScaleStartDetails details) {
+    _scaleStartDistance = _scene.orbitDistanceTarget;
+    _scaleStartScale = 1;
+    _lastFocal = details.focalPoint;
+  }
+
+  /// Unified drag/pinch handling. One finger: orbit drag in orbit
+  /// and chase views; in the side view a mostly-horizontal drag
+  /// keeps the existing pan-along-the-train, while a
+  /// vertical-dominant drag enters orbit. Two fingers: pinch
+  /// dollies the orbit camera (entering orbit first outside the
+  /// driver view). The driver cab stays fixed.
+  void _onScaleUpdate(ScaleUpdateDetails details, List<CoachUnit> formation) {
+    // Gesture deltas arrive in painter coordinates (the detector
+    // sits inside Transform.scale); rescale to screen pixels so
+    // orbit speed feels the same at every zoom.
+    final delta = (details.focalPoint - _lastFocal) * _zoom;
+    _lastFocal = details.focalPoint;
+
+    if (details.pointerCount >= 2) {
+      if (_camera == _RideCamera.driver) return;
+      final wasOrbit = _camera == _RideCamera.orbit;
+      _ensureOrbit();
+      if (!wasOrbit) {
+        // Orbit entry reset the distance to the preset keyframe;
+        // rebase the pinch there so the dolly does not jump.
+        _scaleStartDistance = _scene.orbitDistanceTarget;
+        _scaleStartScale = details.scale;
+      }
+      _scene.orbitDistanceTarget = clampOrbitDistance(
+        _scaleStartDistance *
+            _scaleStartScale /
+            details.scale.clamp(0.2, 5.0),
+      );
+      _applyOrbitDrag(delta);
+      return;
+    }
+
+    switch (_camera) {
+      case _RideCamera.orbit:
+        _applyOrbitDrag(delta);
+      case _RideCamera.chase:
+        _ensureOrbit();
+        _applyOrbitDrag(delta);
+      case _RideCamera.side:
+        if (delta.dy.abs() > delta.dx.abs() * 1.4 && delta.dy.abs() > 2) {
+          _ensureOrbit();
+          _applyOrbitDrag(delta);
+        } else {
+          // Existing side pan (local-pixel delta, as before).
+          _scene.sidePanTarget =
+              (_scene.sidePanTarget - delta.dx / _zoom * 0.35).clamp(
+            0.0,
+            formation.length * _vehicleLength,
+          );
+        }
+      case _RideCamera.driver:
+        break;
     }
   }
 
@@ -273,9 +534,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
           }
           if (snapshot.hasError) {
             return ErrorView(
-              message: snapshot.error is ApiException
-                  ? (snapshot.error as ApiException).message
-                  : strings.errorGeneric,
+              message: localizedApiError(strings, snapshot.error),
               onRetry: _reload,
             );
           }
@@ -329,26 +588,48 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                       children: [
                         Expanded(
                           child: SegmentedButton<_RideCamera>(
+                            showSelectedIcon: false,
                             segments: [
                               ButtonSegment(
                                 value: _RideCamera.chase,
                                 icon: const Icon(Icons.videocam, size: 18),
-                                label: Text(strings.get('ride_3d_chase')),
+                                label: Text(
+                                  strings.get('ride_3d_chase'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                               ButtonSegment(
                                 value: _RideCamera.side,
                                 icon: const Icon(Icons.photo, size: 18),
-                                label: Text(strings.get('ride_3d_side')),
+                                label: Text(
+                                  strings.get('ride_3d_side'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              ButtonSegment(
+                                value: _RideCamera.orbit,
+                                icon: const Icon(Icons.threed_rotation, size: 18),
+                                label: Text(
+                                  strings.get('ride_3d_orbit'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                               ButtonSegment(
                                 value: _RideCamera.driver,
                                 icon: const Icon(Icons.speed, size: 18),
-                                label: Text(strings.get('ride_3d_driver')),
+                                label: Text(
+                                  strings.get('ride_3d_driver'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ],
                             selected: {_camera},
                             onSelectionChanged: (selected) {
-                              setState(() => _camera = selected.first);
+                              _selectCamera(selected.first);
                             },
                           ),
                         ),
@@ -425,20 +706,15 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                             scale: _zoom,
                             alignment: Alignment.center,
                             child: GestureDetector(
-                              onTapDown: (details) =>
+                              // Tap fires on finger-up so it never
+                              // fights the orbit/pan drag: the tap
+                              // recognizer wins only when the finger
+                              // stays within touch slop.
+                              onTapUp: (details) =>
                                   _onSceneTap(details, formation),
-                              onHorizontalDragUpdate: _camera == _RideCamera.side
-                                  ? (details) {
-                                      // Drag pans along the train.
-                                      _scene.sidePanTarget =
-                                          (_scene.sidePanTarget -
-                                                  details.delta.dx * 0.35)
-                                              .clamp(
-                                        0.0,
-                                        formation.length * _vehicleLength,
-                                      );
-                                    }
-                                  : null,
+                              onScaleStart: _onScaleStart,
+                              onScaleUpdate: (details) =>
+                                  _onScaleUpdate(details, formation),
                               child: CustomPaint(
                                 painter: _RideScenePainter(
                                   scene: _scene,
@@ -471,6 +747,107 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                               onPressed: _zoomOut,
                             ),
                           ],
+                        ),
+                      ),
+                      // Orbit controls (schematic only): toggle +
+                      // reset view, top-left of the scene.
+                      if (_background == _RideBackground.schematic)
+                        Positioned(
+                          left: 8,
+                          top: 8,
+                          child: Column(
+                            children: [
+                              _roundButton(
+                                icon: Icons.threed_rotation,
+                                tooltip: strings.get('ride_3d_orbit'),
+                                active: _camera == _RideCamera.orbit,
+                                onPressed: () => _selectCamera(
+                                  _camera == _RideCamera.orbit
+                                      ? _RideCamera.chase
+                                      : _RideCamera.orbit,
+                                ),
+                              ),
+                              if (_camera == _RideCamera.orbit) ...[
+                                const SizedBox(height: 8),
+                                _roundButton(
+                                  icon: Icons.center_focus_strong,
+                                  tooltip: strings.get('ride_3d_reset_view'),
+                                  onPressed: _resetOrbitView,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      // Contextual gesture hint, bottom-left.
+                      if (_background == _RideBackground.schematic)
+                        Positioned(
+                          left: 8,
+                          bottom: 8,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.55),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              strings.get(switch (_camera) {
+                                _RideCamera.orbit => 'ride_3d_orbit_hint',
+                                _RideCamera.chase =>
+                                  'ride_3d_drag_orbit_hint',
+                                _RideCamera.side => 'ride_3d_side_pan_hint',
+                                _RideCamera.driver => 'ride_3d_driver_hint',
+                              }),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ),
+                      // Selected-coach info card over the scene
+                      // (tap-a-coach result). The coach strip below
+                      // stays in sync through _selectedCoach.
+                      Positioned(
+                        left: 8,
+                        right: 64,
+                        bottom: 44,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 250),
+                          switchInCurve: Curves.easeOut,
+                          switchOutCurve: Curves.easeIn,
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0, 0.08),
+                                end: Offset.zero,
+                              ).animate(animation),
+                              child: child,
+                            ),
+                          ),
+                          child: _selectedCoach == null
+                              ? const SizedBox.shrink(
+                                  key: ValueKey('no-coach'),
+                                )
+                              : ConstrainedBox(
+                                  key: ValueKey('coach-$_selectedCoach'),
+                                  constraints:
+                                      const BoxConstraints(maxHeight: 260),
+                                  child: SingleChildScrollView(
+                                    child: CoachInfoCard(
+                                      formation: formation,
+                                      index: _selectedCoach!,
+                                      strings: strings,
+                                      trainColor: appState.trainColor,
+                                      onClose: () =>
+                                          _selectCoach(null, formation),
+                                    ),
+                                  ),
+                                ),
                         ),
                       ),
                     ],
@@ -514,15 +891,29 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     );
   }
 
-  /// Tap on the scene: select the coach whose painted rect was hit.
-  void _onSceneTap(TapDownDetails details, List<CoachUnit> formation) {
+  /// Tap on the scene: select the coach whose painted rect was
+  /// hit (front-most last-painted wins, as before); tapping empty
+  /// space clears the selection. Rects are the painter's projected
+  /// coach bounds from the last frame, in painter coordinates —
+  /// the detector sits inside Transform.scale, so tap positions
+  /// arrive in the same space at any zoom.
+  void _onSceneTap(TapUpDetails details, List<CoachUnit> formation) {
     final rects = _scene.coachRects;
-    for (var i = rects.length - 1; i >= 0; i--) {
+    // Nearest coach first (painter-supplied order), falling back
+    // to rear-first before the first paint.
+    final order = _scene.coachHitOrder.isNotEmpty
+        ? _scene.coachHitOrder
+        : [for (var i = rects.length - 1; i >= 0; i--) i];
+    for (final i in order) {
+      if (i < 0 || i >= rects.length) continue;
       final rect = rects[i];
       if (rect != null && rect.contains(details.localPosition)) {
         _selectCoach(_selectedCoach == i ? null : i, formation);
         return;
       }
+    }
+    if (_selectedCoach != null) {
+      _selectCoach(null, formation);
     }
   }
 
@@ -530,9 +921,11 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     required IconData icon,
     required String tooltip,
     required VoidCallback onPressed,
+    bool active = false,
   }) {
+    final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      color: active ? scheme.primaryContainer : scheme.surfaceContainerHighest,
       shape: const CircleBorder(),
       child: IconButton(
         icon: Icon(icon),
@@ -552,6 +945,13 @@ class _Ride3DScreenState extends State<Ride3DScreen>
       _satelliteMapController.move(center, _satelliteZoom);
       return;
     }
+    if (_camera == _RideCamera.orbit) {
+      // Dolly the orbit camera closer (eased in _onFrame).
+      _scene.orbitDistanceTarget =
+          clampOrbitDistance(_scene.orbitDistanceTarget * 0.82);
+      _pendingPreset = null;
+      return;
+    }
     setState(() {
       _zoom = (_zoom + 0.2).clamp(0.7, 1.6);
     });
@@ -565,6 +965,12 @@ class _Ride3DScreenState extends State<Ride3DScreen>
         _satelliteZoom = (_satelliteZoom - 1).clamp(10.0, 17.0);
       });
       _satelliteMapController.move(center, _satelliteZoom);
+      return;
+    }
+    if (_camera == _RideCamera.orbit) {
+      _scene.orbitDistanceTarget =
+          clampOrbitDistance(_scene.orbitDistanceTarget * 1.22);
+      _pendingPreset = null;
       return;
     }
     setState(() {
@@ -591,6 +997,20 @@ class _Ride3DScreenState extends State<Ride3DScreen>
             options: MapOptions(
               initialCenter: center,
               initialZoom: _satelliteZoom,
+              // Tapping empty map space clears the coach selection,
+              // matching the schematic scene. A marker tap in the
+              // same instant wins (guarded by _lastMarkerTapAt).
+              onTap: (_, _) {
+                final markerTap = _lastMarkerTapAt;
+                if (markerTap != null &&
+                    DateTime.now().difference(markerTap) <
+                        const Duration(milliseconds: 400)) {
+                  return;
+                }
+                if (_selectedCoach != null) {
+                  _selectCoach(null, formation);
+                }
+              },
             ),
             children: [
               TileLayer(
@@ -605,14 +1025,38 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                       width: 170,
                       height: 72,
                       alignment: Alignment.center,
-                      child: CustomPaint(
-                        painter: _TrainOnlyPainter(
-                          formation: formation,
-                          trainColor: appState.trainColor,
-                          isNight: _isNight,
-                          selectedCoach: _selectedCoach,
+                      child: GestureDetector(
+                        // Tap-a-coach on the satellite train: the
+                        // painter lays vehicles out evenly with the
+                        // locomotive at the right, so the tapped
+                        // fraction gives the formation index. Tap-up
+                        // (not down) so map drags starting on the
+                        // train still pan the map.
+                        onTapUp: (details) {
+                          _lastMarkerTapAt = DateTime.now();
+                          const markerW = 170.0;
+                          final count = formation.length;
+                          if (count == 0) return;
+                          final vehicleW = (markerW - 8) / count;
+                          final index =
+                              ((markerW - 4 - details.localPosition.dx) /
+                                      vehicleW)
+                                  .floor()
+                                  .clamp(0, count - 1);
+                          _selectCoach(
+                            _selectedCoach == index ? null : index,
+                            formation,
+                          );
+                        },
+                        child: CustomPaint(
+                          painter: _TrainOnlyPainter(
+                            formation: formation,
+                            trainColor: appState.trainColor,
+                            isNight: _isNight,
+                            selectedCoach: _selectedCoach,
+                          ),
+                          size: const Size(170, 72),
                         ),
-                        size: const Size(170, 72),
                       ),
                     ),
                   ],
@@ -749,7 +1193,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
             ),
             const SizedBox(height: 4),
             Text(
-              '${(progress.progressFraction * 100).toStringAsFixed(0)}%  ·  '
+              '${appState.formatNumber((progress.progressFraction * 100).round())}%  ·  '
               '$distanceText',
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -854,6 +1298,13 @@ class _RideScenePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     scene.coachRects = List<Rect?>.filled(formation.length, null);
+    // Default hit order (chase/side): rear coach first, matching
+    // the historical tap behaviour. Orbit overwrites this with a
+    // depth-sorted order; driver leaves rects null (no coaches to
+    // tap in the cab view).
+    scene.coachHitOrder = [
+      for (var i = formation.length - 1; i >= 0; i--) i,
+    ];
     // Subtle camera shake that grows with speed.
     final shake = _speedFactor;
     final dx = math.sin(scene.elapsed * 23.7) * 0.7 * shake;
@@ -867,6 +1318,8 @@ class _RideScenePainter extends CustomPainter {
         _paintSide(canvas, size);
       case _RideCamera.driver:
         _paintDriver(canvas, size);
+      case _RideCamera.orbit:
+        _paintOrbit(canvas, size);
     }
     canvas.restore();
     _paintVignette(canvas, size);
@@ -2285,6 +2738,714 @@ class _RideScenePainter extends CustomPainter {
       Paint()
         ..color = running ? const Color(0xFF35D07F) : const Color(0xFFE5484D),
     );
+  }
+
+  // Orbit camera ----------------------------------------------------------
+
+  /// Free-orbit camera (v2.0.9): a pinhole projection of the same
+  /// world the chase camera draws (curved track, articulated
+  /// coaches, stations, scenery), so the user can swing around
+  /// the train. Vehicles are boxes projected corner-by-corner
+  /// with painter's-algorithm face sorting; coach screen rects
+  /// are the projected corner bounds, feeding the same tap
+  /// hit-test as the other cameras. Orbit state lives in the
+  /// scene (eased in _onFrame), so repaint flows through the
+  /// existing scene notifier — no extra repaint triggers.
+  void _paintOrbit(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final focal = orbitFocal(h);
+    final focus = scene.orbitFocus;
+    final eye = orbitEyePosition(
+      yaw: scene.orbitYaw,
+      pitch: scene.orbitPitch,
+      distance: scene.orbitDistance,
+    );
+    final view = OrbitView.lookAt(
+      eye,
+      const Vec3(0, orbitTargetHeightMeters, 0),
+    );
+    final horizonY = orbitHorizonY(
+      pitch: scene.orbitPitch,
+      height: h,
+      focal: focal,
+    );
+
+    _paintSky(canvas, size, horizonY);
+    _paintHills(
+      canvas,
+      size,
+      horizonY,
+      scene.orbitYaw * 140 + scene.headDistance * 0.05,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, horizonY, w, h - horizonY),
+      Paint()..color = isNight ? const Color(0xFF14273C) : const Color(0xFFB7CF9E),
+    );
+
+    // Track-relative world point: [behindFront] metres behind the
+    // locomotive front, [lateralOffset] metres right of the track
+    // centre there, [y] metres up. Sampling the lateral curve per
+    // point makes track and train bend together.
+    final focusLat = trackLateralAt(scene.headDistance - focus);
+    Vec3 trackPoint(double behindFront, double lateralOffset, double y) {
+      final worldDist = scene.headDistance - behindFront;
+      return Vec3(
+        trackLateralAt(worldDist) - focusLat + lateralOffset,
+        y,
+        focus - behindFront,
+      );
+    }
+
+    OrbitProjection? proj(Vec3 p) =>
+        view.project(p, width: w, height: h, focal: focal);
+
+    void quad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Paint paint) {
+      final pa = proj(a);
+      final pb = proj(b);
+      final pc = proj(c);
+      final pd = proj(d);
+      if (pa == null || pb == null || pc == null || pd == null) return;
+      canvas.drawPath(
+        Path()
+          ..moveTo(pa.x, pa.y)
+          ..lineTo(pb.x, pb.y)
+          ..lineTo(pc.x, pc.y)
+          ..lineTo(pd.x, pd.y)
+          ..close(),
+        paint,
+      );
+    }
+
+    // Fields: longitudinal strips either side of the track,
+    // alternating shades every 30 m (as in the chase view).
+    final fieldPaints = [
+      Paint()..color = isNight ? const Color(0xFF16293F) : const Color(0xFFB7CF9E),
+      Paint()..color = isNight ? const Color(0xFF132539) : const Color(0xFFA5C48B),
+    ];
+    for (var k = 0; k < 16; k++) {
+      final b = focus - 240 + k * 30.0;
+      final paint = fieldPaints[k % 2];
+      quad(
+        trackPoint(b, -90, 0),
+        trackPoint(b, -3.4, 0),
+        trackPoint(b + 30, -3.4, 0),
+        trackPoint(b + 30, -90, 0),
+        paint,
+      );
+      quad(
+        trackPoint(b, 3.4, 0),
+        trackPoint(b, 90, 0),
+        trackPoint(b + 30, 90, 0),
+        trackPoint(b + 30, 3.4, 0),
+        paint,
+      );
+    }
+
+    // Ballast, sleepers and rails along the curve.
+    final ballastPaint = Paint()..color = _ballastColor;
+    for (var k = 0; k < 48; k++) {
+      final b = focus - 240 + k * 10.0;
+      quad(
+        trackPoint(b, -2.7, 0.02),
+        trackPoint(b, 2.7, 0.02),
+        trackPoint(b + 10, 2.7, 0.02),
+        trackPoint(b + 10, -2.7, 0.02),
+        ballastPaint,
+      );
+    }
+    final sleeperPaint = Paint()
+      ..color = _sleeperColor
+      ..style = PaintingStyle.stroke;
+    for (var b = focus - 240; b < focus + 240; b += 5) {
+      final p1 = proj(trackPoint(b, -1.35, 0.05));
+      final p2 = proj(trackPoint(b, 1.35, 0.05));
+      if (p1 == null || p2 == null) continue;
+      sleeperPaint.strokeWidth = math.max(1.0, 0.28 * focal / p1.depth);
+      canvas.drawLine(Offset(p1.x, p1.y), Offset(p2.x, p2.y), sleeperPaint);
+    }
+    for (final side in [-0.84, 0.84]) {
+      final rail = Path();
+      var started = false;
+      for (var b = focus - 240; b <= focus + 240; b += 12) {
+        final p = proj(trackPoint(b, side, 0.08));
+        if (p == null) {
+          started = false;
+          continue;
+        }
+        if (!started) {
+          rail.moveTo(p.x, p.y);
+          started = true;
+        } else {
+          rail.lineTo(p.x, p.y);
+        }
+      }
+      canvas.drawPath(
+        rail,
+        Paint()
+          ..color = _railColor
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2,
+      );
+    }
+
+    // Stations: platform slab + name board billboard.
+    for (var i = 0; i < scene.stops.length; i++) {
+      final stationBehind = scene.headDistance - _stationDistance(i);
+      if ((stationBehind - focus).abs() > 260) continue;
+      quad(
+        trackPoint(stationBehind - 45, 2.4, 0.6),
+        trackPoint(stationBehind - 45, 7.5, 0.6),
+        trackPoint(stationBehind + 45, 7.5, 0.6),
+        trackPoint(stationBehind + 45, 2.4, 0.6),
+        Paint()
+          ..color = isNight ? const Color(0xFF33465E) : const Color(0xFFCFC8B8),
+      );
+      final baseP = proj(trackPoint(stationBehind, 4.6, 0.6));
+      if (baseP != null && baseP.depth > 3) {
+        _paintStationBoard(
+          canvas,
+          Offset(baseP.x, baseP.y),
+          focal / baseP.depth,
+          scene.stops[i].station.nameFor(language),
+          highlight: scene.motion.nextStopIndex == i ||
+              scene.motion.atStationIndex == i,
+        );
+      }
+    }
+
+    // Scenery billboards (trees, bushes, poles, signals),
+    // far-to-near by view depth. Slots mirror the chase view.
+    final scenery = <({
+      double depth,
+      Offset base,
+      double ppm,
+      int hash,
+      int side,
+      int kind,
+    })>[];
+    void addBillboard(double behindFront, double lateral, int hash, int side, int kind) {
+      final p = proj(trackPoint(behindFront, lateral, 0));
+      if (p == null || p.depth < 2) return;
+      if (p.x < -140 || p.x > w + 140 || p.y < -100 || p.y > h + 80) return;
+      scenery.add((
+        depth: p.depth,
+        base: Offset(p.x, p.y),
+        ppm: focal / p.depth,
+        hash: hash,
+        side: side,
+        kind: kind,
+      ));
+    }
+
+    final slotMin = ((scene.headDistance - (focus + 250)) / 26).floor();
+    final slotMax = ((scene.headDistance - (focus - 250)) / 26).ceil();
+    for (var s = slotMin; s <= slotMax; s++) {
+      final behindFront = scene.headDistance - s * 26.0;
+      final hash = _hash(s);
+      final side = s.isEven ? -1 : 1;
+      final kind = s % 5 == 0 ? 0 : (hash % 3 == 0 ? 1 : 2);
+      addBillboard(behindFront, side * (5.5 + (hash % 5)), hash, side, kind);
+    }
+    final signalMin = ((scene.headDistance - (focus + 250)) / 500).floor();
+    final signalMax = ((scene.headDistance - (focus - 250)) / 500).ceil();
+    for (var s = signalMin; s <= signalMax; s++) {
+      addBillboard(scene.headDistance - (s * 500.0 + 250), 3.4, 0, 1, 3);
+    }
+    scenery.sort((a, b) => b.depth.compareTo(a.depth));
+    for (final item in scenery) {
+      switch (item.kind) {
+        case 0:
+          _paintPole(canvas, item.base, item.ppm, item.side);
+        case 1:
+          _paintBush(canvas, item.base, item.ppm, item.hash);
+        case 3:
+          _paintSignal(canvas, item.base, item.ppm);
+        default:
+          _paintTree(canvas, item.base, item.ppm, item.hash);
+      }
+    }
+
+    // Vehicles far-to-near by centre depth. The reverse (nearest
+    // first) becomes the tap hit order, so overlapping bounds in
+    // three-quarter views pick the coach on top.
+    final depths = <double>[
+      for (var i = 0; i < formation.length; i++)
+        view.depthOf(trackPoint(vehicleCentreBehindFrontMeters(i), 0, 2)),
+    ];
+    final order = <int>[for (var i = 0; i < formation.length; i++) i]
+      ..sort((a, b) => depths[b].compareTo(depths[a]));
+    scene.coachHitOrder = order.reversed.toList();
+    for (final i in order) {
+      _paintVehicleOrbit(canvas, size, view, focal, focusLat, i);
+    }
+
+    if (scene.speedKmh > 72) _paintSpeedLines(canvas, size);
+  }
+
+  void _paintVehicleOrbit(
+    Canvas canvas,
+    Size size,
+    OrbitView view,
+    double focal,
+    double focusLat,
+    int index,
+  ) {
+    final unit = formation[index];
+    final isLoco = unit.kind == CoachKind.locomotive;
+    final length = isLoco ? _locoLen : _vehicleLen;
+    final halfL = length / 2;
+    const halfW = _coachWidthM / 2;
+    const bottomY = 0.45;
+    const topY = bottomY + _coachHeightM;
+    const midY = (bottomY + topY) / 2;
+
+    final centreBehind = vehicleCentreBehindFrontMeters(index);
+    final worldDist = scene.headDistance - centreBehind;
+    final centre = Vec3(
+      trackLateralAt(worldDist) - focusLat,
+      0,
+      scene.orbitFocus - centreBehind,
+    );
+    final heading = trackHeadingAt(worldDist);
+    final cosH = math.cos(heading);
+    final sinH = math.sin(heading);
+    final sway = math.sin(scene.headDistance / 9 + index * 1.15) *
+        0.05 *
+        _speedFactor;
+
+    // Local axes: right = (cosH, 0, -sinH), forward = (sinH, 0, cosH).
+    Vec3 corner(double lx, double y, double lz) => Vec3(
+          centre.x + lx * cosH + lz * sinH,
+          y + sway,
+          centre.z - lx * sinH + lz * cosH,
+        );
+
+    // Project the 8 box corners; the orbit distance limits keep
+    // the focused train in front of the near plane, so a null
+    // corner means the vehicle is safely skippable.
+    final projected = <OrbitProjection>[];
+    for (final lx in [-halfW, halfW]) {
+      for (final y in [bottomY, topY]) {
+        for (final lz in [-halfL, halfL]) {
+          final p = view.project(
+            corner(lx, y, lz),
+            width: size.width,
+            height: size.height,
+            focal: focal,
+          );
+          if (p == null) return;
+          projected.add(p);
+        }
+      }
+    }
+    var minX = projected.first.x;
+    var maxX = projected.first.x;
+    var minY = projected.first.y;
+    var maxY = projected.first.y;
+    for (final p in projected) {
+      minX = math.min(minX, p.x);
+      maxX = math.max(maxX, p.x);
+      minY = math.min(minY, p.y);
+      maxY = math.max(maxY, p.y);
+    }
+    final bounds = Rect.fromLTRB(minX, minY, maxX, maxY);
+    if (bounds.right < -40 ||
+        bounds.left > size.width + 40 ||
+        bounds.bottom < -40 ||
+        bounds.top > size.height + 40) {
+      return;
+    }
+
+    final depthC = view.depthOf(corner(0, midY, 0));
+    final ppm = depthC > 1 ? focal / depthC : focal;
+    final selected = selectedCoach == index;
+    final body = isLoco ? _shade(trainColor, 0.92) : trainColor;
+    final sideShade = _shade(body, 0.82);
+
+    // Shadow.
+    final groundP = view.project(
+      Vec3(centre.x, 0, centre.z),
+      width: size.width,
+      height: size.height,
+      focal: focal,
+    );
+    if (groundP != null) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(groundP.x, groundP.y),
+          width: bounds.width * 0.92,
+          height: math.max(3.0, bounds.width * 0.07),
+        ),
+        Paint()..color = Colors.black.withOpacity(isNight ? 0.35 : 0.20),
+      );
+    }
+
+    void faceQuad(List<Vec3> points, Paint paint) {
+      final path = Path();
+      for (var i = 0; i < points.length; i++) {
+        final p = view.project(
+          points[i],
+          width: size.width,
+          height: size.height,
+          focal: focal,
+        );
+        if (p == null) return;
+        if (i == 0) {
+          path.moveTo(p.x, p.y);
+        } else {
+          path.lineTo(p.x, p.y);
+        }
+      }
+      path.close();
+      canvas.drawPath(path, paint);
+    }
+
+    // Visible faces of the convex box (backface-culled), drawn
+    // far-to-near. Kind: 0 roof, 1 right side, 2 left side,
+    // 3 front, 4 rear.
+    final rightN = Vec3(cosH, 0, -sinH);
+    final faces = <({int kind, List<Vec3> points, Color color, double depth})>[];
+    void addFace(
+      int kind,
+      List<Vec3> points,
+      Vec3 normal,
+      Vec3 faceCentre,
+      Color color,
+    ) {
+      if (normal.dot(view.eye - faceCentre) <= 0) return;
+      faces.add((
+        kind: kind,
+        points: points,
+        color: color,
+        depth: view.depthOf(faceCentre),
+      ));
+    }
+
+    addFace(
+      0,
+      [
+        corner(-halfW, topY, -halfL),
+        corner(halfW, topY, -halfL),
+        corner(halfW, topY, halfL),
+        corner(-halfW, topY, halfL),
+      ],
+      const Vec3(0, 1, 0),
+      corner(0, topY, 0),
+      _roofColor,
+    );
+    addFace(
+      1,
+      [
+        corner(halfW, bottomY, -halfL),
+        corner(halfW, bottomY, halfL),
+        corner(halfW, topY, halfL),
+        corner(halfW, topY, -halfL),
+      ],
+      rightN,
+      corner(halfW, midY, 0),
+      sideShade,
+    );
+    addFace(
+      2,
+      [
+        corner(-halfW, bottomY, halfL),
+        corner(-halfW, bottomY, -halfL),
+        corner(-halfW, topY, -halfL),
+        corner(-halfW, topY, halfL),
+      ],
+      Vec3(-cosH, 0, sinH),
+      corner(-halfW, midY, 0),
+      sideShade,
+    );
+    addFace(
+      3,
+      [
+        corner(-halfW, bottomY, halfL),
+        corner(halfW, bottomY, halfL),
+        corner(halfW, topY, halfL),
+        corner(-halfW, topY, halfL),
+      ],
+      Vec3(sinH, 0, cosH),
+      corner(0, midY, halfL),
+      body,
+    );
+    addFace(
+      4,
+      [
+        corner(halfW, bottomY, -halfL),
+        corner(-halfW, bottomY, -halfL),
+        corner(-halfW, topY, -halfL),
+        corner(halfW, topY, -halfL),
+      ],
+      Vec3(-sinH, 0, -cosH),
+      corner(0, midY, -halfL),
+      body,
+    );
+    faces.sort((a, b) => b.depth.compareTo(a.depth));
+    for (final face in faces) {
+      faceQuad(face.points, Paint()..color = face.color);
+    }
+
+    bool faceVisible(int kind) => faces.any((f) => f.kind == kind);
+
+    // Side details (window band, windows, gold stripe, letter,
+    // underframe) on whichever side faces the camera.
+    for (final side in [1, -1]) {
+      final kind = side > 0 ? 1 : 2;
+      if (!faceVisible(kind)) continue;
+      final lx = side * (halfW + 0.03);
+      faceQuad(
+        [
+          corner(side * halfW * 0.92, 0.08, -halfL),
+          corner(side * halfW * 0.92, 0.08, halfL),
+          corner(side * halfW * 0.92, bottomY, halfL),
+          corner(side * halfW * 0.92, bottomY, -halfL),
+        ],
+        Paint()..color = _underColor,
+      );
+      faceQuad(
+        [
+          corner(lx, 2.55, -halfL + 0.8),
+          corner(lx, 2.55, halfL - 0.8),
+          corner(lx, 3.45, halfL - 0.8),
+          corner(lx, 3.45, -halfL + 0.8),
+        ],
+        Paint()
+          ..color = isNight ? const Color(0xFF2A2118) : const Color(0xFFF3EAD2),
+      );
+      final windowPaint = Paint()..color = _windowColor;
+      for (var k = 0; k < 6; k++) {
+        final lz0 = -halfL + length * (0.08 + k * 0.155);
+        final lz1 = lz0 + length * 0.10;
+        faceQuad(
+          [
+            corner(lx, 2.67, lz0),
+            corner(lx, 2.67, lz1),
+            corner(lx, 3.33, lz1),
+            corner(lx, 3.33, lz0),
+          ],
+          windowPaint,
+        );
+      }
+      final stripeA = view.project(
+        corner(lx, 2.3, -halfL + 0.5),
+        width: size.width,
+        height: size.height,
+        focal: focal,
+      );
+      final stripeB = view.project(
+        corner(lx, 2.3, halfL - 0.5),
+        width: size.width,
+        height: size.height,
+        focal: focal,
+      );
+      if (stripeA != null && stripeB != null) {
+        canvas.drawLine(
+          Offset(stripeA.x, stripeA.y),
+          Offset(stripeB.x, stripeB.y),
+          Paint()
+            ..color = _gold
+            ..strokeWidth = math.max(1.2, 0.16 * ppm),
+        );
+      }
+      if (unit.letter != null && depthC < 260) {
+        final letterP = view.project(
+          corner(side * (halfW + 0.05), 1.55, 0),
+          width: size.width,
+          height: size.height,
+          focal: focal,
+        );
+        if (letterP != null) {
+          _drawText(
+            canvas,
+            unit.letter!,
+            Offset(letterP.x, letterP.y),
+            (bounds.height * 0.30).clamp(6.0, 24.0),
+            Colors.white,
+            bold: true,
+          );
+        }
+      }
+    }
+
+    // Roof details: AC pod on coaches; exhaust + puffs on the
+    // locomotive while accelerating (as in the chase view).
+    if (faceVisible(0)) {
+      if (!isLoco) {
+        faceQuad(
+          [
+            corner(-halfW * 0.5, topY + 0.22, -halfL * 0.65),
+            corner(halfW * 0.5, topY + 0.22, -halfL * 0.65),
+            corner(halfW * 0.5, topY + 0.22, halfL * 0.65),
+            corner(-halfW * 0.5, topY + 0.22, halfL * 0.65),
+          ],
+          Paint()..color = _shade(_roofColor, 0.88),
+        );
+      } else {
+        final stackP = view.project(
+          corner(0, topY + 0.25, halfL * 0.55),
+          width: size.width,
+          height: size.height,
+          focal: focal,
+        );
+        if (stackP != null) {
+          canvas.drawRect(
+            Rect.fromCenter(
+              center: Offset(stackP.x, stackP.y),
+              width: 0.7 * ppm,
+              height: 0.5 * ppm,
+            ),
+            Paint()..color = _underColor,
+          );
+          if (scene.motion.targetSpeedKmh > scene.speedKmh + 3) {
+            for (var k = 0; k < 4; k++) {
+              final phase = (scene.elapsed * 1.4 + k * 0.25) % 1.0;
+              canvas.drawCircle(
+                Offset(
+                  stackP.x - phase * 2.2 * ppm,
+                  stackP.y - (0.4 + phase * 2.4) * ppm,
+                ),
+                (0.5 + phase * 1.1) * ppm,
+                Paint()
+                  ..color = (isNight ? Colors.white24 : Colors.black26)
+                      .withOpacity(0.35 * (1 - phase)),
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // Front face: locomotive headlight; coach end window.
+    if (faceVisible(3)) {
+      if (isLoco) {
+        final lightP = view.project(
+          corner(0, 2.2, halfL + 0.05),
+          width: size.width,
+          height: size.height,
+          focal: focal,
+        );
+        if (lightP != null) {
+          if (isNight) {
+            canvas.drawCircle(
+              Offset(lightP.x, lightP.y),
+              0.8 * ppm,
+              Paint()..color = const Color(0xFFFFE9A8).withOpacity(0.30),
+            );
+          }
+          canvas.drawCircle(
+            Offset(lightP.x, lightP.y),
+            math.max(1.5, 0.24 * ppm),
+            Paint()..color = const Color(0xFFFFF3C4),
+          );
+        }
+      } else {
+        faceQuad(
+          [
+            corner(-halfW * 0.55, 2.6, halfL + 0.03),
+            corner(halfW * 0.55, 2.6, halfL + 0.03),
+            corner(halfW * 0.55, 3.4, halfL + 0.03),
+            corner(-halfW * 0.55, 3.4, halfL + 0.03),
+          ],
+          Paint()..color = _windowColor,
+        );
+      }
+    }
+
+    // Rear face: window, gold stripe, letter, tail lights
+    // (mirrors the chase view's rear treatment).
+    if (faceVisible(4)) {
+      faceQuad(
+        [
+          corner(-halfW * 0.55, 2.7, -halfL - 0.03),
+          corner(halfW * 0.55, 2.7, -halfL - 0.03),
+          corner(halfW * 0.55, 3.55, -halfL - 0.03),
+          corner(-halfW * 0.55, 3.55, -halfL - 0.03),
+        ],
+        Paint()..color = _windowColor,
+      );
+      final stripeA = view.project(
+        corner(-halfW, 2.3, -halfL - 0.03),
+        width: size.width,
+        height: size.height,
+        focal: focal,
+      );
+      final stripeB = view.project(
+        corner(halfW, 2.3, -halfL - 0.03),
+        width: size.width,
+        height: size.height,
+        focal: focal,
+      );
+      if (stripeA != null && stripeB != null) {
+        canvas.drawLine(
+          Offset(stripeA.x, stripeA.y),
+          Offset(stripeB.x, stripeB.y),
+          Paint()
+            ..color = _gold
+            ..strokeWidth = math.max(1.2, 0.16 * ppm),
+        );
+      }
+      if (unit.letter != null && depthC < 260) {
+        final letterP = view.project(
+          corner(0, 1.55, -halfL - 0.05),
+          width: size.width,
+          height: size.height,
+          focal: focal,
+        );
+        if (letterP != null) {
+          _drawText(
+            canvas,
+            unit.letter!,
+            Offset(letterP.x, letterP.y),
+            (bounds.height * 0.30).clamp(6.0, 24.0),
+            Colors.white,
+            bold: true,
+          );
+        }
+      }
+      for (final s in [-1, 1]) {
+        final lightP = view.project(
+          corner(s * halfW * 0.72, 0.95, -halfL - 0.05),
+          width: size.width,
+          height: size.height,
+          focal: focal,
+        );
+        if (lightP == null) continue;
+        if (isNight) {
+          canvas.drawCircle(
+            Offset(lightP.x, lightP.y),
+            0.55 * ppm,
+            Paint()..color = const Color(0xFFE5484D).withOpacity(0.30),
+          );
+        }
+        canvas.drawCircle(
+          Offset(lightP.x, lightP.y),
+          math.max(1.2, 0.22 * ppm),
+          Paint()..color = const Color(0xFFE5484D),
+        );
+      }
+    }
+
+    // Selection highlight + tap rect (projected corner bounds).
+    if (selected) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(bounds.inflate(3), const Radius.circular(10)),
+        Paint()
+          ..color = _gold.withOpacity(0.35)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(bounds, const Radius.circular(8)),
+        Paint()
+          ..color = _gold
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4,
+      );
+    }
+    scene.coachRects[index] = bounds;
   }
 
   @override
