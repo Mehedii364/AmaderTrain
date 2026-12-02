@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,16 +21,21 @@ import 'services/diary_service.dart';
 import 'services/favourites_service.dart';
 import 'services/feedback_service.dart';
 import 'services/history_service.dart';
+import 'services/home_widget_service.dart';
 import 'services/live_cache_service.dart';
 import 'services/live_report_store.dart';
 import 'services/local_data_service.dart';
+import 'services/local_notification_service.dart';
 import 'services/location_service.dart';
 import 'services/lost_found_service.dart';
 import 'services/notification_settings_service.dart';
 import 'services/points_service.dart';
 import 'services/profile_service.dart';
+import 'services/push_notification_service.dart';
 import 'services/rating_service.dart';
 import 'services/smart_alert_service.dart';
+import 'services/station_alarm_service.dart';
+import 'services/passenger_photo_report_service.dart';
 import 'services/train_repository.dart';
 import 'services/trip_budget_service.dart';
 import 'services/vote_service.dart';
@@ -37,10 +43,16 @@ import 'services/weather_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Bangla month names / AM-PM for DateFormat in bn mode.
+  await initializeDateFormatting('bn');
+  await initializeDateFormatting('en_US');
   final prefs = await SharedPreferences.getInstance();
   final appState = await AppState.load();
   final local = LocalDataService();
   await local.ensureLoaded();
+  // Home-screen widget: register background callback + refresh the
+  // next-train snapshot. Unawaited so startup is never blocked.
+  unawaited(HomeWidgetService(local).init());
   final liveStore = LiveReportStore(local: local, prefs: prefs);
   await liveStore.load();
   final liveCache = LiveCacheService(prefs: prefs);
@@ -98,6 +110,30 @@ Future<void> main() async {
   final smartAlerts = SmartAlertService(prefs: prefs);
   await smartAlerts.load();
   final weather = WeatherService(prefs: prefs);
+  // v2.0.9: local notifications + GPS station alarm + push (guarded
+  // Firebase init — the app runs normally without google-services.json;
+  // push activates after FIREBASE-SETUP-BANGLA.md + rebuild).
+  final localNotifications = LocalNotificationService();
+  await localNotifications.init(strings: appState.strings);
+  appState.addListener(
+    () => localNotifications.ensureChannels(appState.strings),
+  );
+  final stationAlarm = StationAlarmService(
+    prefs: prefs,
+    notifications: localNotifications,
+    stringsProvider: () => appState.strings,
+  );
+  await stationAlarm.load();
+  final push = PushNotificationService(
+    prefs: prefs,
+    localNotifications: localNotifications,
+    stringsProvider: () => appState.strings,
+  );
+  await push.init(requestPermissionOnInit: false);
+  // v2.0.9: passenger photo reports (moderated server-side).
+  final photoReports =
+      PassengerPhotoReportService(prefs: prefs, api: repository);
+  await photoReports.load();
 
   runApp(
     MultiProvider(
@@ -141,6 +177,18 @@ Future<void> main() async {
           value: smartAlerts,
         ),
         Provider<WeatherService>.value(value: weather),
+        Provider<LocalNotificationService>.value(
+          value: localNotifications,
+        ),
+        ChangeNotifierProvider<StationAlarmService>.value(
+          value: stationAlarm,
+        ),
+        ChangeNotifierProvider<PushNotificationService>.value(
+          value: push,
+        ),
+        ChangeNotifierProvider<PassengerPhotoReportService>.value(
+          value: photoReports,
+        ),
       ],
       child: const TrainTrackerApp(),
     ),
