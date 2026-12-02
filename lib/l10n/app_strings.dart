@@ -403,7 +403,9 @@ class AppStrings {
       'ride_3d_chat': 'Chat',
       'alert_sound': 'Alert sounds',
       'rail_safety': 'Rail Safety',
-      'rail_safety_subtitle': '11 short lessons for a safe journey',
+      'rail_safety_subtitle': '17 short lessons for a safe journey',
+      'rail_safety_listen': 'Listen',
+      'rail_safety_stop': 'Stop',
       'rail_safety_note':
           'General safety guidance for railway passengers. This is not an official Bangladesh Railway publication.',
       'rail_safety_do': 'Do',
@@ -468,6 +470,36 @@ class AppStrings {
           'Remember the railway police and station master numbers, and 999 — ask for help in danger.',
       'safety_l11_dont':
           'Do not stay silent when you see danger, and do not spread rumours.',
+      'safety_l12_title': 'Never travel on the roof',
+      'safety_l12_do':
+          'Even in a crowd, find a place inside the coach; if there is no room, wait for the next train.',
+      'safety_l12_dont':
+          'Do not ride on the roof or hang outside the coach.',
+      'safety_l13_title': 'Never cross under or between coaches',
+      'safety_l13_do':
+          'Use the overbridge or the marked path to cross the line.',
+      'safety_l13_dont':
+          'Do not cross under a standing train or between two coaches — the train may start at any moment.',
+      'safety_l14_title': 'Never throw stones at trains',
+      'safety_l14_do':
+          'If you see children playing beside the line, move them away and warn them.',
+      'safety_l14_dont':
+          'Do not throw stones or any object at a moving train — a passenger can be hurt, and it is a crime.',
+      'safety_l15_title': 'Do not use phone or earphones near the line',
+      'safety_l15_do':
+          'Keep your phone in your pocket while crossing, look both ways and listen.',
+      'safety_l15_dont':
+          'Do not cross the line wearing earphones or while talking on the phone.',
+      'safety_l16_title': 'Do not eat food from strangers',
+      'safety_l16_do':
+          'Carry your own food and water; if you feel unwell, tell fellow passengers and staff.',
+      'safety_l16_dont':
+          'Do not eat or drink anything given by a stranger.',
+      'safety_l17_title': 'Do not take photos standing on the line',
+      'safety_l17_do':
+          'Take photos only from a safe place on the platform.',
+      'safety_l17_dont':
+          'Do not stand or sit on the railway track for a selfie or photo.',
       'route_tab': 'Full route',
       'progress_tab': 'Progress',
       'distance_to_next': 'Distance to next station',
@@ -997,7 +1029,9 @@ class AppStrings {
       'ride_3d_chat': 'চ্যাট',
       'alert_sound': 'অ্যালার্টের শব্দ',
       'rail_safety': 'রেল নিরাপত্তা',
-      'rail_safety_subtitle': 'নিরাপদ যাত্রার ১১টি ছোট পাঠ',
+      'rail_safety_subtitle': 'নিরাপদ যাত্রার ১৭টি ছোট পাঠ',
+      'rail_safety_listen': 'শুনুন',
+      'rail_safety_stop': 'থামান',
       'rail_safety_note':
           'রেলযাত্রীদের জন্য সাধারণ নিরাপত্তা নির্দেশনা। এটি বাংলাদেশ রেলওয়ের অফিসিয়াল প্রকাশনা নয়।',
       'rail_safety_do': 'করবেন',
@@ -1055,6 +1089,36 @@ class AppStrings {
           'রেল পুলিশ ও স্টেশন মাস্টারের নম্বর এবং ৯৯৯ মনে রাখুন; বিপদে সাহায্য চান।',
       'safety_l11_dont':
           'বিপদ দেখে চুপ থাকবেন না, গুজব ছড়াবেন না।',
+      'safety_l12_title': 'ছাদে উঠে যাত্রা করবেন না',
+      'safety_l12_do':
+          'ভিড় হলেও বগির ভেতরে জায়গা নিন; জায়গা না পেলে পরের ট্রেনের অপেক্ষা করুন।',
+      'safety_l12_dont':
+          'ট্রেনের ছাদে বা বগির বাইরে ঝুলে যাত্রা করবেন না।',
+      'safety_l13_title': 'বগির নিচে বা মাঝখান দিয়ে পার হবেন না',
+      'safety_l13_do':
+          'লাইন পার হতে ওভারব্রিজ বা নির্দিষ্ট পথ ব্যবহার করুন।',
+      'safety_l13_dont':
+          'দাঁড়ানো ট্রেনের নিচ দিয়ে বা দুই বগির মাঝখান দিয়ে পার হবেন না — ট্রেন যেকোনো মুহূর্তে ছাড়তে পারে।',
+      'safety_l14_title': 'ট্রেনে পাথর ছুড়বেন না',
+      'safety_l14_do':
+          'লাইনের পাশে শিশুদের খেলতে দেখলে সরিয়ে দিন ও সতর্ক করুন।',
+      'safety_l14_dont':
+          'চলন্ত ট্রেনে পাথর বা কোনো বস্তু ছুড়বেন না — যাত্রী আহত হতে পারে, এটি অপরাধ।',
+      'safety_l15_title': 'লাইনের কাছে মোবাইল-হেডফোনে মগ্ন হবেন না',
+      'safety_l15_do':
+          'লাইন পার হওয়ার সময় মোবাইল পকেটে রাখুন, দুই দিকে তাকান ও শুনুন।',
+      'safety_l15_dont':
+          'কানে হেডফোন দিয়ে বা মোবাইলে কথা বলতে বলতে লাইন পার হবেন না।',
+      'safety_l16_title': 'অপরিচিতের দেওয়া খাবার খাবেন না',
+      'safety_l16_do':
+          'নিজের খাবার ও পানি নিজে বহন করুন; অসুস্থ বোধ করলে সহযাত্রী ও স্টাফকে জানান।',
+      'safety_l16_dont':
+          'অপরিচিত কারো দেওয়া খাবার বা পানীয় খাবেন না।',
+      'safety_l17_title': 'লাইনে দাঁড়িয়ে ছবি তুলবেন না',
+      'safety_l17_do':
+          'ছবি তুলতে হলে প্ল্যাটফর্মের নিরাপদ জায়গা থেকে তুলুন।',
+      'safety_l17_dont':
+          'সেলফি বা ছবির জন্য রেললাইনে দাঁড়াবেন না বা বসবেন না।',
       'route_tab': 'পুরো রুট',
       'progress_tab': 'অগ্রগতি',
       'distance_to_next': 'পরের স্টেশনের দূরত্ব',
