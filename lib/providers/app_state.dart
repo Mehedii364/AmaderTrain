@@ -93,6 +93,17 @@ class AppState extends ChangeNotifier {
     return DateFormat('h:mm a').format(time);
   }
 
+  /// Formats an integer with Bangla digits in Bangla mode.
+  String formatNumber(int value) {
+    final text = '$value';
+    if (_language != 'bn') return text;
+    const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+    return text.replaceAllMapped(
+      RegExp(r'[0-9]'),
+      (m) => banglaDigits[int.parse(m.group(0)!)],
+    );
+  }
+
   Future<void> setLanguage(String language) async {
     if (language != 'en' && language != 'bn') return;
     _language = language;
