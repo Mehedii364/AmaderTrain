@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../widgets/error_view.dart';
 import 'package:provider/provider.dart';
 
 import '../models/admin.dart';
@@ -6,6 +8,7 @@ import '../models/crowding.dart';
 import '../models/points.dart';
 import '../providers/app_state.dart';
 import '../services/admin_service.dart';
+import '../services/local_data_service.dart';
 import '../services/announcement_service.dart';
 import '../services/api_service.dart';
 import '../services/audit_service.dart';
@@ -195,7 +198,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         // v1, no server: apply locally and mark pending.
         await localApply();
         await context.read<AuditService>().log(
-              actor: 'you (local)',
+              actor: strings.get('admin_actor_you_local'),
               action: auditAction,
               target: auditTarget,
               details: '$auditDetails (${strings.get('pending_server')})',
@@ -220,7 +223,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       } else {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.message)),
+            SnackBar(content: Text(localizedApiError(strings, e))),
           );
         }
       }
@@ -431,7 +434,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                                 () => chat.setHidden(message.id, true),
                                 'moderate.chat',
                                 'chat:${message.id}',
-                                'rejected (hidden)',
+                                strings.get('admin_rejected_hidden'),
                               ),
                     ),
                   ],
@@ -536,7 +539,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                                 () => ratings.setApproved(rating, false),
                                 'moderate.rating',
                                 'rating:${rating.trainSlug}',
-                                'rejected (hidden)',
+                                strings.get('admin_rejected_hidden'),
                               ),
                     ),
                   ],
@@ -551,7 +554,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   // ---- Verification -------------------------------------------------------
 
   Widget _verificationTab(BuildContext context) {
-    final strings = context.read<AppState>().strings;
+    final appState = context.read<AppState>();
+    final strings = appState.strings;
     final live = context.watch<LiveReportStore>();
     final crowd = context.watch<CrowdingService>();
     final admin = context.watch<AdminService>();
@@ -580,11 +584,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
               final verified = admin.isVerified(id);
               return Card(
                 child: ListTile(
-                  title: Text('${d.stationNameEn} (${d.trainNumber})'),
+                  title: Text('${d.stationNameFor(context.read<AppState>().language)} (${d.trainNumber})'),
                   subtitle: Text(
                     d.delayMinutes == 0
                         ? strings.get('on_time')
-                        : '+${d.delayMinutes} min',
+                        : '+${strings.get('minutes_short', {'n': appState.formatNumber(d.delayMinutes)})}',
                   ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -636,7 +640,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
               final verified = admin.isVerified(id);
               return Card(
                 child: ListTile(
-                  title: Text('${r.trainSlug} · ${r.coach}'),
+                  title: Text(
+                      '${context.read<LocalDataService>().trainBySlug(r.trainSlug)?.nameFor(context.read<AppState>().language) ?? r.trainSlug} · ${r.coach}'),
                   subtitle: Text(r.level.key),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -896,7 +901,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                       () => points.setRules(newRules),
                       'points.rules',
                       'points_rules',
-                      'rules updated',
+                      strings.get('admin_rules_updated'),
                     );
                   },
             child: Text(strings.get('save')),
