@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../models/journey.dart';
+import '../providers/app_state.dart';
 
 /// Delay history chart — per-train lateness pattern by weekday.
 ///
@@ -58,6 +60,8 @@ class DelayChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appState = context.watch<AppState>();
+    final strings = appState.strings;
     final averages = averageByWeekday(observations);
     final maxValue = averages
         .whereType<double>()
@@ -108,7 +112,7 @@ class DelayChart extends StatelessWidget {
                           Text(
                             average <= 0
                                 ? onTimeText
-                                : '+${average.toStringAsFixed(0)} min',
+                                : '+${strings.get('minutes_short', {'n': appState.formatNumber(average.round())})}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
