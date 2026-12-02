@@ -87,6 +87,8 @@ class Fare {
   const Fare({
     this.fromStation,
     this.toStation,
+    this.fromStationBn,
+    this.toStationBn,
     required this.travelClass,
     required this.fareBdt,
     this.fareUpdatedAt,
@@ -100,6 +102,20 @@ class Fare {
 
   /// Display label for the destination station.
   final String? toStation;
+
+  /// Bangla display labels, when known.
+  final String? fromStationBn;
+  final String? toStationBn;
+
+  String? fromStationFor(String language) =>
+      language == 'bn' && (fromStationBn?.isNotEmpty ?? false)
+          ? fromStationBn
+          : fromStation;
+
+  String? toStationFor(String language) =>
+      language == 'bn' && (toStationBn?.isNotEmpty ?? false)
+          ? toStationBn
+          : toStation;
   final String travelClass;
   final double fareBdt;
   final String? fareUpdatedAt;
@@ -124,9 +140,19 @@ class Fare {
     return value.toString();
   }
 
+  static String? _stationLabelBn(dynamic value) {
+    if (value is Map<String, dynamic>) {
+      final name = value['name_bn'] as String?;
+      if (name != null && name.isNotEmpty) return name;
+    }
+    return null;
+  }
+
   factory Fare.fromJson(Map<String, dynamic> json) => Fare(
         fromStation: _stationLabel(json['from_station']),
         toStation: _stationLabel(json['to_station']),
+        fromStationBn: _stationLabelBn(json['from_station']),
+        toStationBn: _stationLabelBn(json['to_station']),
         travelClass: json['travel_class'] as String? ?? '',
         fareBdt: (json['fare_bdt'] as num?)?.toDouble() ?? 0,
         fareUpdatedAt: json['fare_updated_at'] as String?,
