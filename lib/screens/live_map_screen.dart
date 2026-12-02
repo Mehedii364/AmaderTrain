@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../widgets/error_view.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
@@ -166,7 +168,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     } on ApiException catch (e) {
       // Live data is unavailable, but estimated positions from the
       // bundled timetable still work — keep those.
-      error = e.message;
+      error = localizedApiError(context.read<AppState>().strings, e);
     }
     List<RunningTrain> running = [];
     try {
