@@ -5,6 +5,7 @@ import '../models/crowding.dart';
 import '../models/platform_vote.dart';
 import '../providers/app_state.dart';
 import '../services/crowding_service.dart';
+import '../services/local_data_service.dart';
 import '../services/live_report_store.dart';
 import '../services/lost_found_service.dart';
 import '../services/rating_service.dart';
@@ -25,6 +26,12 @@ class MyReportsScreen extends StatelessWidget {
     final votes = context.watch<VoteService>();
     final ratings = context.watch<RatingService>();
     final lostFound = context.watch<LostFoundService>();
+    final local = context.read<LocalDataService>();
+    final lang = appState.language;
+    String trainLabel(String slug) =>
+        local.trainBySlug(slug)?.nameFor(lang) ?? slug;
+    String stationLabel(String slug) =>
+        local.stationBySlug(slug)?.nameFor(lang) ?? slug;
 
     final shares = liveStore.myShareEvents;
     final delays = liveStore.recentDelays(limit: 20);
@@ -63,12 +70,12 @@ class MyReportsScreen extends StatelessWidget {
                     (d) => ListTile(
                       leading: const Icon(Icons.schedule),
                       title: Text(
-                        '${d.stationNameEn} (${d.trainNumber})',
+                        '${d.stationNameFor(context.read<AppState>().language)} (${d.trainNumber})',
                       ),
                       trailing: Text(
                         d.delayMinutes == 0
                             ? strings.get('on_time')
-                            : '+${d.delayMinutes} min',
+                            : '+${strings.get('minutes_short', {'n': appState.formatNumber(d.delayMinutes)})}',
                       ),
                     ),
                   )
@@ -80,7 +87,7 @@ class MyReportsScreen extends StatelessWidget {
                     (r) => ListTile(
                       leading: const Icon(Icons.people),
                       title: Text(
-                        '${r.trainSlug} · ${strings.get('coach')} ${r.coach}',
+                        '${trainLabel(r.trainSlug)} · ${strings.get('coach')} ${r.coach}',
                       ),
                       subtitle: Text(_crowdLabel(r.level, context)),
                     ),
@@ -92,7 +99,7 @@ class MyReportsScreen extends StatelessWidget {
                   .map(
                     (v) => ListTile(
                       leading: const Icon(Icons.how_to_vote),
-                      title: Text('${v.trainSlug} · ${v.stationSlug}'),
+                      title: Text('${trainLabel(v.trainSlug)} · ${stationLabel(v.stationSlug)}'),
                       subtitle: Text(
                         [
                           if (v.coachPosition != null)
