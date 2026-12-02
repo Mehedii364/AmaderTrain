@@ -1,17 +1,17 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/rail_safety.dart';
 import '../providers/app_state.dart';
 
-/// Rail safety lessons — 11 short lessons, stepped through one at a time.
+/// Rail safety lessons — 17 short lessons, stepped through one at a time.
 ///
-/// Each lesson shows a title, one "do" line (green, check) and one
-/// "don't" line (red, cross). The lessons are general safety guidance
-/// written for this app — NOT an official Bangladesh Railway
-/// publication, and the screen says so at the bottom.
-///
-/// Icons are simple Material icons (no emoji), per the app's UI rules.
+/// Each lesson shows a two-panel illustration (green = do, red =
+/// don't), a title, one "do" line and one "don't" line, plus a
+/// Bangla voice clip of the lesson. The lessons are general safety
+/// guidance written for this app — NOT an official Bangladesh
+/// Railway publication, and the screen says so at the bottom.
 class RailSafetyScreen extends StatefulWidget {
   const RailSafetyScreen({super.key});
 
@@ -21,12 +21,34 @@ class RailSafetyScreen extends StatefulWidget {
 
 class _RailSafetyScreenState extends State<RailSafetyScreen> {
   final PageController _controller = PageController();
+  final AudioPlayer _player = AudioPlayer();
   int _index = 0;
+  int? _playingLesson;
+
+  @override
+  void initState() {
+    super.initState();
+    _player.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _playingLesson = null);
+    });
+  }
 
   @override
   void dispose() {
+    _player.dispose();
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _toggleAudio(RailSafetyLesson lesson) async {
+    if (_playingLesson == lesson.id) {
+      await _player.stop();
+      if (mounted) setState(() => _playingLesson = null);
+      return;
+    }
+    await _player.stop();
+    await _player.play(AssetSource(lesson.audioAsset));
+    if (mounted) setState(() => _playingLesson = lesson.id);
   }
 
   void _goTo(int index) {
@@ -62,6 +84,18 @@ class _RailSafetyScreenState extends State<RailSafetyScreen> {
         return Icons.schedule;
       case 'phone':
         return Icons.phone;
+      case 'roofing':
+        return Icons.roofing;
+      case 'swap_horiz':
+        return Icons.swap_horiz;
+      case 'block':
+        return Icons.block;
+      case 'headphones':
+        return Icons.headphones;
+      case 'fastfood':
+        return Icons.fastfood;
+      case 'photo_camera':
+        return Icons.photo_camera;
       default:
         return Icons.health_and_safety;
     }
@@ -115,26 +149,34 @@ class _RailSafetyScreenState extends State<RailSafetyScreen> {
             child: PageView.builder(
               controller: _controller,
               itemCount: total,
-              onPageChanged: (i) => setState(() => _index = i),
+              onPageChanged: (i) {
+                _player.stop();
+                setState(() {
+                  _index = i;
+                  _playingLesson = null;
+                });
+              },
               itemBuilder: (context, i) {
                 final lesson = railSafetyLessons[i];
                 return ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    Center(
-                      child: Container(
-                        width: 96,
-                        height: 96,
-                        decoration: BoxDecoration(
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.asset(
+                        lesson.imageAsset,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            Container(
+                          height: 180,
                           color: Theme.of(context)
                               .colorScheme
                               .primaryContainer,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          _iconFor(lesson.iconName),
-                          size: 48,
-                          color: Theme.of(context).colorScheme.primary,
+                          child: Icon(
+                            _iconFor(lesson.iconName),
+                            size: 64,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
                         ),
                       ),
                     ),
@@ -143,6 +185,24 @@ class _RailSafetyScreenState extends State<RailSafetyScreen> {
                       strings.get(lesson.titleKey),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 12),
+                    Center(
+                      child: FilledButton.tonalIcon(
+                        onPressed: () => _toggleAudio(lesson),
+                        icon: Icon(
+                          _playingLesson == lesson.id
+                              ? Icons.stop
+                              : Icons.volume_up,
+                        ),
+                        label: Text(
+                          strings.get(
+                            _playingLesson == lesson.id
+                                ? 'rail_safety_stop'
+                                : 'rail_safety_listen',
+                          ),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 20),
                     _ruleCard(
