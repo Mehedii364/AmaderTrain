@@ -130,6 +130,48 @@ void main() {
       expect(progress.hasLiveData, isFalse);
       expect(progress.delayMinutes, isNull);
     });
+
+    test('stop with unverified times does not block progress', () {
+      // Station-merge stops can carry null arrival/departure times
+      // (সময় যাচাই বাকি). Such a stop must be skipped, not treated
+      // as a permanent "next stop".
+      final withNullTimeStop = [
+        _stop(id: 1, sequence: 1, departure: '08:00:00', distanceKm: 0),
+        _stop(id: 2, sequence: 2, distanceKm: 25),
+        _stop(
+          id: 3,
+          sequence: 3,
+          arrival: '09:00:00',
+          departure: '09:05:00',
+          distanceKm: 50,
+        ),
+        _stop(id: 4, sequence: 4, arrival: '10:00:00', distanceKm: 100),
+      ];
+      final midJourney = JourneyProgress.compute(
+        stops: withNullTimeStop,
+        journeyDate: journeyDate,
+        now: DateTime(2026, 12, 1, 9, 30),
+      );
+      expect(midJourney.lastPassedIndex, 2);
+      expect(midJourney.nextStopIndex, 3);
+      expect(midJourney.progressFraction, closeTo(0.5, 0.001));
+
+      final beforeNullStop = JourneyProgress.compute(
+        stops: withNullTimeStop,
+        journeyDate: journeyDate,
+        now: DateTime(2026, 12, 1, 8, 30),
+      );
+      expect(beforeNullStop.lastPassedIndex, 0);
+      expect(beforeNullStop.nextStopIndex, 2);
+
+      final finished = JourneyProgress.compute(
+        stops: withNullTimeStop,
+        journeyDate: journeyDate,
+        now: DateTime(2026, 12, 1, 10, 30),
+      );
+      expect(finished.isFinished, isTrue);
+      expect(finished.progressFraction, 1.0);
+    });
   });
 
   group('haversineKm', () {
