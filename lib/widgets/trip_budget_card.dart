@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../models/station_guide.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
@@ -51,6 +52,11 @@ class _TripBudgetCardState extends State<TripBudgetCard> {
         }
       }
     }
+  }
+
+  String _classLabel(String travelClass, AppStrings strings) {
+    final label = strings.get('fare_class_$travelClass');
+    return label.startsWith('fare_class_') ? travelClass : label;
   }
 
   String get _todayIso {
@@ -113,12 +119,21 @@ class _TripBudgetCardState extends State<TripBudgetCard> {
                     DropdownMenuItem(
                       value: fare,
                       child: Text(
-                        '${fare.travelClass} — ${money(fare.fareBdt)}',
+                        '${_classLabel(fare.travelClass, strings)} — ${money(fare.fareBdt)}',
                       ),
                     ),
                 ],
                 onChanged: (fare) => setState(() => _fare = fare),
               ),
+              if (_fare?.isComputed ?? false) ...[
+                const SizedBox(height: 4),
+                Text(
+                  strings.get('budget_fare_computed'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
               if (_fare?.fareUpdatedAt != null) ...[
                 const SizedBox(height: 4),
                 Text(
