@@ -7,11 +7,11 @@
 /// 4. Pre-departure reminder — some minutes before the train departs
 ///    the chosen station (i.e. before the journey starts).
 ///
-/// Distance triggers need verified station coordinates — the bundled
-/// dataset has NONE (all 448 stations have null lat/lng), so distance
-/// alerts are created only when the station actually has coordinates;
-/// otherwise the UI explains that the option is unavailable
-/// ("যাচাই বাকি") instead of guessing.
+/// Distance triggers need verified station coordinates — stations
+/// without them (122 of 527 in the 2026-12-03 dataset) cannot use
+/// distance alerts; those are created only when the station actually
+/// has coordinates, otherwise the UI explains that the option is
+/// unavailable ("যাচাই বাকি") instead of guessing.
 ///
 /// All four types are evaluated in-app (see AlertService): the app checks
 /// due alerts while it is open (journey screen / live map refresh).
