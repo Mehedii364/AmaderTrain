@@ -6,6 +6,15 @@ import 'package:geolocator/geolocator.dart';
 /// ShareLocationScreen). There is no background location tracking in
 /// Phase 1.
 class LocationService {
+  /// Non-prompting permission check (for features that should not
+  /// ask aggressively, e.g. prayer times). True only when location
+  /// permission is already granted.
+  Future<bool> hasPermission() async {
+    final permission = await Geolocator.checkPermission();
+    return permission == LocationPermission.whileInUse ||
+        permission == LocationPermission.always;
+  }
+
   /// Checks/requests location permission. Returns true only when the app
   /// may use location while in use (or always).
   Future<bool> requestPermission() async {
