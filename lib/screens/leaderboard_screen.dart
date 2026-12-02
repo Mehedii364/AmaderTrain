@@ -40,7 +40,10 @@ class LeaderboardScreen extends StatelessWidget {
           ...entries.asMap().entries.map(
                 (entry) => Card(
                   child: ListTile(
-                    leading: CircleAvatar(child: Text('${entry.key + 1}')),
+                    leading: CircleAvatar(
+                        child: Text(context
+                            .read<AppState>()
+                            .formatNumber(entry.key + 1))),
                     title: Text(entry.value.nickname),
                     trailing: Text(
                       entry.value.unlimited
