@@ -95,13 +95,13 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
             now: DateTime.now(),
           );
           _loading = false;
-          _error = e.message;
+          _error = localizedApiError(context.read<AppState>().strings, e);
         });
       } catch (_) {
         if (mounted) {
           setState(() {
             _loading = false;
-            _error = e.message;
+            _error = localizedApiError(context.read<AppState>().strings, e);
           });
         }
       }
@@ -357,7 +357,7 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
                     ),
                   const Spacer(),
                   Text(
-                    '$percent%',
+                    '${context.read<AppState>().formatNumber(percent)}%',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ],
