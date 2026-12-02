@@ -12,6 +12,7 @@ import '../widgets/coach_strip.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/platform_diagram.dart';
+import '../widgets/station_facilities_card.dart';
 import '../widgets/station_guide_card.dart';
 
 /// Station board: trains due at a station in the next hour.
@@ -107,7 +108,7 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
           const SizedBox(height: 4),
           Text(
             strings.get('last_updated',
-                {'date': DateFormat.yMd().add_Hm().format(generated)}),
+                {'date': DateFormat.yMd(appState.language == 'bn' ? 'bn' : 'en_US').add_Hm().format(generated)}),
             style: Theme.of(context)
                 .textTheme
                 .bodySmall
@@ -126,11 +127,11 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
             slug: board.station.slug,
             nameEn: board.station.nameEn,
           ),
-          facilities: facilitiesForStation(
-            slug: board.station.slug,
-            nameEn: board.station.nameEn,
-          ),
         ),
+        const SizedBox(height: 16),
+        // Verified station facilities (sources cited in-card;
+        // unknown categories stay "verification pending").
+        StationFacilitiesCard(slug: board.station.slug),
         const SizedBox(height: 16),
         Text(
           strings.get('trains_due'),
@@ -252,11 +253,6 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
     );
   }
 
-  String _errorMessage(Object? error, AppStrings strings) {
-    if (error is ApiException) {
-      if (error.code == 'NETWORK_ERROR') return strings.errorNetwork;
-      return error.message;
-    }
-    return strings.errorGeneric;
-  }
+  String _errorMessage(Object? error, AppStrings strings) =>
+      localizedApiError(strings, error);
 }
