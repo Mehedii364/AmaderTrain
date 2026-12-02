@@ -614,6 +614,8 @@ class _JourneyScreenState extends State<JourneyScreen> {
                   '${strings.get('arrival')}: ${stop.arrivalTime}',
                 if (stop.departureTime != null)
                   '${strings.get('departure')}: ${stop.departureTime}',
+                if (stop.arrivalTime == null && stop.departureTime == null)
+                  strings.get('stop_time_unverified'),
               ].join('  ·  '),
             ),
             if (expected != null && scheduled != null)
