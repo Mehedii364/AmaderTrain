@@ -37,11 +37,11 @@ class KidsCornerScreen extends StatelessWidget {
             Card(
               child: ExpansionTile(
                 leading: const Icon(Icons.menu_book_outlined),
-                title: Text(story.title),
+                title: Text(strings.get(story.titleKey)),
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: Text(story.body),
+                    child: Text(strings.get(story.bodyKey)),
                   ),
                 ],
               ),
@@ -62,33 +62,18 @@ class KidsCornerScreen extends StatelessWidget {
 }
 
 class _Story {
-  const _Story({required this.title, required this.body});
-  final String title;
-  final String body;
+  const _Story({required this.titleKey, required this.bodyKey});
+  final String titleKey;
+  final String bodyKey;
 }
 
-/// Original short stories written for Amader Train.
+/// Original short stories written for Amader Train (texts live in
+/// AppStrings so both languages show their own version).
 const List<_Story> _stories = [
-  _Story(
-    title: 'ছোট্ট সবুজ ট্রেন',
-    body:
-        'এক ছিল ছোট্ট সবুজ ট্রেন। প্রতিদিন ভোরে সে ঘুম থেকে উঠে বলত, "চু-চু! আজ আমি অনেক দূর যাব!" সে পাহাড় পেরিয়ে, নদী পেরিয়ে, চা-বাগানের পাশ দিয়ে ছুটে যেত। পথে পাখিরা তাকে গান শোনাত, আর গাছেরা হাত নেড়ে বলত, "ভালো থেকো, সবুজ ট্রেন!" সন্ধ্যায় স্টেশনে ফিরে সে হাসিমুখে ঘুমিয়ে পড়ত। কারণ সে জানত, কাল আবার নতুন যাত্রা শুরু হবে।',
-  ),
-  _Story(
-    title: 'ট্রেনের জানালা',
-    body:
-        'মিমি প্রথমবার ট্রেনে উঠল। জানালার পাশে বসে সে দেখল—সবুজ মাঠ ছুটে যাচ্ছে, নদীর পানি ঝিলমিল করছে, দূরে পাহাড় দাঁড়িয়ে আছে। মা বললেন, "দেখো মিমি, আমাদের দেশটা কত সুন্দর!" মিমি হেসে বলল, "ট্রেনের জানালা দিয়ে পুরো দেশ দেখা যায়!" সেদিন থেকে ট্রেনের জানালা তার সবচেয়ে প্রিয় জায়গা।',
-  ),
-  _Story(
-    title: 'বগি বন্ধুরা',
-    body:
-        'একটা ট্রেনে ছিল পাঁচটা বগি—ক, খ, গ, ঘ আর ঙ। ক বগি ছিল সবার আগে, সে পথ দেখাত। মাঝখানের গ বগি গান গাইত। আর সবার পেছনের ঙ বগি সবাইকে আগলে রাখত। একদিন বৃষ্টিতে ট্রেন ধীরে চলল, কিন্তু বগি বন্ধুরা একসঙ্গে থাকল বলে কেউ ভয় পেল না। তারা শিখল—একসঙ্গে থাকলেই পথ সহজ হয়।',
-  ),
-  _Story(
-    title: 'স্টেশনের ঘণ্টা',
-    body:
-        'ছোট্ট স্টেশনে একটা পুরনো ঘণ্টা ছিল। ট্রেন আসার আগে ঘণ্টা বাজত—টং টং টং! ছোট্ট রাফি প্রতিদিন ঘণ্টার শব্দ শুনে দৌড়ে আসত ট্রেন দেখতে। একদিন স্টেশন মাস্টার তাকে বললেন, "বড় হয়ে তুমিও ট্রেন চালাতে পারো।" রাফির চোখ জ্বলজ্বল করে উঠল। সেদিন থেকে সে মন দিয়ে পড়াশোনা শুরু করল।',
-  ),
+  _Story(titleKey: 'kids_story1_title', bodyKey: 'kids_story1_body'),
+  _Story(titleKey: 'kids_story2_title', bodyKey: 'kids_story2_body'),
+  _Story(titleKey: 'kids_story3_title', bodyKey: 'kids_story3_body'),
+  _Story(titleKey: 'kids_story4_title', bodyKey: 'kids_story4_body'),
 ];
 
 /// Game 1: count the coaches.
