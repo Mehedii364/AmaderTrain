@@ -200,6 +200,7 @@ class DelayObservation {
     required this.trainNumber,
     required this.stationSlug,
     required this.stationNameEn,
+    this.stationNameBn,
     required this.delayMinutes,
     required this.observedAt,
   });
@@ -208,7 +209,13 @@ class DelayObservation {
   final String trainNumber;
   final String stationSlug;
   final String stationNameEn;
+  final String? stationNameBn;
   final int delayMinutes;
+
+  String stationNameFor(String language) =>
+      language == 'bn' && (stationNameBn?.isNotEmpty ?? false)
+          ? stationNameBn!
+          : stationNameEn;
   final DateTime observedAt;
 
   Map<String, dynamic> toJson() => {
@@ -216,6 +223,7 @@ class DelayObservation {
         'train_number': trainNumber,
         'station_slug': stationSlug,
         'station_name_en': stationNameEn,
+        'station_name_bn': stationNameBn,
         'delay_minutes': delayMinutes,
         'observed_at': observedAt.toIso8601String(),
       };
@@ -226,6 +234,7 @@ class DelayObservation {
         trainNumber: json['train_number'] as String? ?? '',
         stationSlug: json['station_slug'] as String? ?? '',
         stationNameEn: json['station_name_en'] as String? ?? '',
+        stationNameBn: json['station_name_bn'] as String?,
         delayMinutes: (json['delay_minutes'] as num?)?.toInt() ?? 0,
         observedAt:
             DateTime.tryParse(json['observed_at'] as String? ?? '') ??
