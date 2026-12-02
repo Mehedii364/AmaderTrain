@@ -11,12 +11,15 @@ import 'screens/auth/register_screen.dart';
 import 'screens/chat_screen.dart';
 import 'screens/chats_list_screen.dart';
 import 'screens/delay_history_screen.dart';
+import 'screens/diary_screen.dart';
+import 'screens/emergency_screen.dart';
 import 'screens/favourites_screen.dart';
 import 'screens/feedback_screen.dart';
 import 'screens/help_faq_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/journey_screen.dart';
+import 'screens/kids_corner_screen.dart';
 import 'screens/leaderboard_screen.dart';
 import 'screens/live_map_screen.dart';
 import 'screens/live_trains_screen.dart';
@@ -59,9 +62,36 @@ class TrainTrackerApp extends StatelessWidget {
       foregroundColor: Colors.white,
       elevation: 0,
     ),
-    cardTheme: const CardTheme(
+    // Premium polish (v2.0.7): soft rounded cards with gentle
+    // shadow, pill buttons and chips in the brand palette.
+    cardTheme: CardTheme(
       color: Colors.white,
-      elevation: 1,
+      elevation: 1.5,
+      shadowColor: forestGreen.withValues(alpha: 0.12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      margin: const EdgeInsets.symmetric(vertical: 4),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+      filled: true,
+      fillColor: Colors.white,
     ),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
       backgroundColor: gold,
@@ -80,6 +110,26 @@ class TrainTrackerApp extends StatelessWidget {
       backgroundColor: forestGreenDark,
       foregroundColor: Colors.white,
       elevation: 0,
+    ),
+    cardTheme: CardTheme(
+      elevation: 1.5,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      margin: const EdgeInsets.symmetric(vertical: 4),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
     ),
   );
 
@@ -127,8 +177,25 @@ class TrainTrackerApp extends StatelessWidget {
               settings: settings,
             );
           case '/search':
+            // Argument 'voice' auto-starts Bangla voice search.
+            final voice = settings.arguments == 'voice';
             return MaterialPageRoute(
-              builder: (_) => const SearchScreen(),
+              builder: (_) => SearchScreen(autoVoice: voice),
+              settings: settings,
+            );
+          case '/emergency':
+            return MaterialPageRoute(
+              builder: (_) => const EmergencyScreen(),
+              settings: settings,
+            );
+          case '/kids':
+            return MaterialPageRoute(
+              builder: (_) => const KidsCornerScreen(),
+              settings: settings,
+            );
+          case '/diary':
+            return MaterialPageRoute(
+              builder: (_) => const DiaryScreen(),
               settings: settings,
             );
           case '/stations':
