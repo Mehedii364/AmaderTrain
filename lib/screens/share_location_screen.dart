@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import '../widgets/error_view.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -88,7 +90,8 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
       setState(() => _searchResults = page.items);
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.message);
+      setState(() => _error = localizedApiError(
+            context.read<AppState>().strings, e));
     } finally {
       if (mounted) setState(() => _searching = false);
     }
@@ -211,11 +214,13 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
             trainSlug: train.slug,
             trainNumber: train.trainNumber,
             trainNameEn: train.nameEn,
+            trainNameBn: train.nameBn,
             sharedLive: true,
           );
     } on ApiException catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.message);
+      setState(() => _error = localizedApiError(
+            context.read<AppState>().strings, e));
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
@@ -353,10 +358,9 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
                       if (_gpsAccuracyM != null) ...[
                         const SizedBox(height: 4),
                         Text(
-                          strings.get('gps_accuracy').replaceAll(
-                                '{value}',
-                                _gpsAccuracyM!.toStringAsFixed(0),
-                              ),
+                          strings.get('gps_accuracy', {
+                            'value': _gpsAccuracyM!.toStringAsFixed(0),
+                          }),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
