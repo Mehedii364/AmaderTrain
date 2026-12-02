@@ -49,7 +49,8 @@ class _ChatsListScreenState extends State<ChatsListScreen> {
     final today = DateTime(now.year, now.month, now.day);
     final sentDay = DateTime(sentAt.year, sentAt.month, sentAt.day);
     if (sentDay == today) return appState.formatTimeOfDay(sentAt);
-    return DateFormat('d MMM').format(sentAt);
+    return DateFormat('d MMM', appState.language == 'bn' ? 'bn' : 'en_US')
+        .format(sentAt);
   }
 
   @override
