@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/coach_formation.dart';
+import 'coach_info_card.dart';
 
 /// "কোন বগি কোথায়" — the coach-order strip.
 ///
@@ -114,9 +115,15 @@ class CoachStrip extends StatelessWidget {
             : accent.withOpacity(0.82);
     final textColor = isSelected ? Colors.black87 : Colors.white;
 
-    return GestureDetector(
-      onTap: () => onSelect(isSelected ? null : index),
-      child: Column(
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: '${unit.letter != null ? '${unit.letter} ' : ''}'
+          '${strings.get(unit.classKey)} '
+          '${strings.get(coachZoneKey(coachZone(index, formation.length)))}',
+      child: GestureDetector(
+        onTap: () => onSelect(isSelected ? null : index),
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedContainer(
@@ -191,6 +198,7 @@ class CoachStrip extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -202,7 +210,9 @@ class CoachStrip extends StatelessWidget {
     final parts = <String>[
       strings.get(coachZoneKey(zone)),
       if (ordinal != null)
-        strings.get('coach_from_loco', {'n': '$ordinal'}),
+        strings.get('coach_from_loco', {
+          'n': formatCoachNumber(ordinal, strings.language),
+        }),
     ];
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
