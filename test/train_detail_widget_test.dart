@@ -86,9 +86,15 @@ void main() {
 
       // v2.0.7 added coach/budget/food cards above the
       // no-schedule notice; scroll it into view before asserting.
+      // The coach strip adds a horizontal Scrollable, so name the
+      // vertical one explicitly (scrollUntilVisible's default
+      // byType(Scrollable) would match both).
       await tester.scrollUntilVisible(
         find.text('Schedule not available yet'),
         300,
+        scrollable: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
       );
       await tester.pumpAndSettle();
 
