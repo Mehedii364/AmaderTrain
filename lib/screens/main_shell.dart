@@ -10,8 +10,11 @@ import '../services/api_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/favourites_service.dart';
 import '../services/local_data_service.dart';
+import '../services/local_notification_service.dart';
 import '../services/location_service.dart';
+import '../services/push_notification_service.dart';
 import '../services/smart_alert_service.dart';
+import '../services/station_alarm_service.dart';
 import 'chats_list_screen.dart';
 import 'home_screen.dart';
 import 'live_trains_screen.dart';
@@ -34,6 +37,7 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _index = 0;
   Timer? _smartAlertTimer;
+  StreamSubscription<String?>? _notificationTapSub;
 
   static const List<Widget> _tabs = [
     HomeScreen(),
@@ -54,12 +58,49 @@ class _MainShellState extends State<MainShell> {
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_evaluateSmartAlerts());
+      unawaited(_initNotifications());
     });
+  }
+
+  /// v2.0.9: resume a configured station alarm, route notification
+  /// taps (including cold-start payloads) to the right screen.
+  Future<void> _initNotifications() async {
+    if (!mounted) return;
+    try {
+      final localNotifications = context.read<LocalNotificationService>();
+      final push = context.read<PushNotificationService>();
+      _notificationTapSub =
+          localNotifications.onNotificationTap.listen(_openPayload);
+      await context.read<StationAlarmService>().resumeIfConfigured();
+      final launchPayload = await localNotifications.getLaunchPayload();
+      if (launchPayload != null) _openPayload(launchPayload);
+      final pushPayload = push.initialPayload;
+      if (pushPayload != null) _openPayload(pushPayload);
+    } catch (_) {
+      // Notifications must never break the shell.
+    }
+  }
+
+  void _openPayload(String? payload) {
+    if (!mounted || payload == null) return;
+    final trainSlug = LocalNotificationService.trainSlugFromPayload(payload);
+    if (trainSlug != null && trainSlug.isNotEmpty) {
+      Navigator.pushNamed(context, '/train', arguments: trainSlug);
+      return;
+    }
+    if (payload.startsWith('station_alarm:')) {
+      Navigator.pushNamed(context, '/alerts');
+      return;
+    }
+    if (payload == 'announcement') {
+      setState(() => _index = 0);
+    }
   }
 
   @override
   void dispose() {
     _smartAlertTimer?.cancel();
+    _notificationTapSub?.cancel();
     super.dispose();
   }
 
@@ -141,8 +182,12 @@ class _MainShellState extends State<MainShell> {
           // No live data: no delay alert (never invented).
         }
 
-        await smartAlerts.evaluateTrain(
-          trainSlug: slug,
+        // v2.0.9: fired smart alerts also become system
+        // notifications (polling fallback until Firebase push is
+        // configured; delay text stays passenger-reported).
+        await context.read<PushNotificationService>().evaluateWithFallback(
+              smartAlerts: smartAlerts,
+              trainSlug: slug,
           trainLabel:
               '${detail.train.nameFor(lang)} (${detail.train.trainNumber})',
           now: now,
