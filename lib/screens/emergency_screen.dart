@@ -54,7 +54,7 @@ class EmergencyScreen extends StatelessWidget {
           _EmergencyCard(
             icon: Icons.emergency_outlined,
             title: strings.get('emergency_national'),
-            numberDisplay: '৯৯৯',
+            numberDisplay: context.read<AppState>().formatNumber(999),
             numberDial: '999',
             description: strings.get('emergency_national_desc'),
             color: theme.colorScheme.error,
@@ -64,7 +64,7 @@ class EmergencyScreen extends StatelessWidget {
           _EmergencyCard(
             icon: Icons.train_outlined,
             title: strings.get('emergency_railway'),
-            numberDisplay: '১৩১',
+            numberDisplay: context.read<AppState>().formatNumber(131),
             numberDial: '131',
             description: strings.get('emergency_railway_desc'),
             color: theme.colorScheme.primary,
