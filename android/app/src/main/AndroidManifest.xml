@@ -2,6 +2,17 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- v2.0.9: local notifications (station alarm, delay alerts) and
+         Firebase push. POST_NOTIFICATIONS is a runtime permission on
+         Android 13+; the app requests it from user actions. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- v2.0.9 GPS station alarm: geolocator runs a location
+         foreground service while the alarm monitors, so it keeps
+         working with the app in the background. The service itself is
+         declared by the geolocator plugin (foregroundServiceType=
+         "location"); these permissions are required on Android 14+. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Voice search (speech_to_text): microphone for Bangla voice input. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
@@ -37,8 +48,29 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- "Next train" home-screen widget (v2.0.9, feature L).
+             Data is written by HomeWidgetService via the home_widget
+             plugin; scheduled times only, never live status. -->
+        <receiver
+            android:name=".NextTrainWidgetProvider"
+            android:exported="true"
+            android:label="আমাদের ট্রেন — পরবর্তী ট্রেন">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_train_widget_info" />
+        </receiver>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- v2.0.9 Firebase push: background/terminated pushes land in
+             the same "delay_alerts" channel the app creates for train
+             alerts. Inert until Firebase is configured (see
+             FIREBASE-SETUP-BANGLA.md). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="delay_alerts" />
     </application>
 </manifest>
