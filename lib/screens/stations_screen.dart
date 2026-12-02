@@ -130,11 +130,6 @@ class _StationsScreenState extends State<StationsScreen> {
     );
   }
 
-  String _errorMessage(Object? error, AppStrings strings) {
-    if (error is ApiException) {
-      if (error.code == 'NETWORK_ERROR') return strings.errorNetwork;
-      return error.message;
-    }
-    return strings.errorGeneric;
-  }
+  String _errorMessage(Object? error, AppStrings strings) =>
+      localizedApiError(strings, error);
 }
