@@ -8,7 +8,7 @@ class AppConfig {
 
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://train-api.example.com',
+    defaultValue: 'https://amadertrain.site.je',
   );
 
   /// How often the live map refreshes markers from the API.
@@ -24,7 +24,7 @@ class AppConfig {
   static const Duration liveReportTtl = Duration(minutes: 10);
 
   static const String appName = 'আমাদের ট্রেন 🚆';
-  static const String appVersion = '2.0.4';
+  static const String appVersion = '2.0.5';
 
   /// Default map centre (Dhaka, Bangladesh) shown before any live data.
   static const double defaultMapLat = 23.8103;
