@@ -79,6 +79,16 @@ class StationAlert {
 
   bool get hasFired => firedAt != null;
 
+  String stationNameFor(String language) =>
+      language == 'bn' && (stationNameBn?.isNotEmpty ?? false)
+          ? stationNameBn!
+          : stationNameEn;
+
+  String trainNameFor(String language) =>
+      language == 'bn' && (trainNameBn?.isNotEmpty ?? false)
+          ? trainNameBn!
+          : trainNameEn;
+
   StationAlert copyWith({bool? enabled, DateTime? firedAt}) => StationAlert(
         id: id,
         trainSlug: trainSlug,
@@ -145,6 +155,7 @@ class AlertEvent {
     required this.trainNumber,
     required this.stationSlug,
     required this.stationNameEn,
+    this.stationNameBn,
     required this.trigger,
     this.distanceKm,
     this.minutesBefore,
@@ -158,6 +169,7 @@ class AlertEvent {
   final String trainNumber;
   final String stationSlug;
   final String stationNameEn;
+  final String? stationNameBn;
   final AlertTrigger trigger;
   final double? distanceKm;
 
@@ -166,6 +178,11 @@ class AlertEvent {
   final DateTime firedAt;
   final bool read;
 
+  String stationNameFor(String language) =>
+      language == 'bn' && (stationNameBn?.isNotEmpty ?? false)
+          ? stationNameBn!
+          : stationNameEn;
+
   AlertEvent copyWith({bool? read}) => AlertEvent(
         id: id,
         alertId: alertId,
@@ -173,6 +190,7 @@ class AlertEvent {
         trainNumber: trainNumber,
         stationSlug: stationSlug,
         stationNameEn: stationNameEn,
+        stationNameBn: stationNameBn,
         trigger: trigger,
         distanceKm: distanceKm,
         minutesBefore: minutesBefore,
@@ -187,6 +205,7 @@ class AlertEvent {
         'train_number': trainNumber,
         'station_slug': stationSlug,
         'station_name_en': stationNameEn,
+        'station_name_bn': stationNameBn,
         'trigger': trigger.key,
         'distance_km': distanceKm,
         'minutes_before': minutesBefore,
@@ -201,6 +220,7 @@ class AlertEvent {
         trainNumber: json['train_number'] as String? ?? '',
         stationSlug: json['station_slug'] as String? ?? '',
         stationNameEn: json['station_name_en'] as String? ?? '',
+        stationNameBn: json['station_name_bn'] as String?,
         trigger:
             AlertTriggerLabel.fromKey(json['trigger'] as String? ?? 'arrival'),
         distanceKm: (json['distance_km'] as num?)?.toDouble(),
