@@ -24,7 +24,7 @@ class AppConfig {
   static const Duration liveReportTtl = Duration(minutes: 10);
 
   static const String appName = 'আমাদের ট্রেন 🚆';
-  static const String appVersion = '2.0.5';
+  static const String appVersion = '2.0.6';
 
   /// Default map centre (Dhaka, Bangladesh) shown before any live data.
   static const double defaultMapLat = 23.8103;
