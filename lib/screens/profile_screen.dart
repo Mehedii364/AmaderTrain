@@ -196,7 +196,8 @@ class ProfileScreen extends StatelessWidget {
     final votes = context.watch<VoteService>().myVotes.length;
     final crowd = context.watch<CrowdingService>().myReports.length;
     final ratings = context.watch<RatingService>().myRatings().length;
-    final points = context.watch<PointsService>().totalPoints;
+    final pointsService = context.watch<PointsService>();
+    final points = pointsService.totalPoints;
     final favourites = context.watch<FavouritesService>();
 
     final stats = <(String, String)>[
@@ -205,7 +206,13 @@ class ProfileScreen extends StatelessWidget {
       (strings.get('votes_cast'), '$votes'),
       (strings.get('ratings_given'), '$ratings'),
       (strings.get('favourite_trains'), '${favourites.trainSlugs.length}'),
-      (strings.get('points'), '$points'),
+      (
+        strings.get('points'),
+        // Admins: unlimited points (∞ / অফুরন্ত), server-issued.
+        pointsService.unlimited
+            ? '∞ ${strings.get('points_unlimited')}'
+            : '$points',
+      ),
     ];
     return GridView.builder(
       shrinkWrap: true,
