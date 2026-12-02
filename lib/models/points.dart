@@ -148,9 +148,15 @@ class LeaderboardEntry {
     required this.nickname,
     required this.points,
     required this.isMe,
+    this.unlimited = false,
   });
 
   final String nickname;
   final int points;
   final bool isMe;
+
+  /// Admin entries display ∞ instead of a number.
+  final bool unlimited;
+
+  String get pointsLabel => unlimited ? '∞' : '$points';
 }
