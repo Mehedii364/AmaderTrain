@@ -46,6 +46,7 @@ class TripHistoryEntry {
     required this.trainSlug,
     required this.trainNumber,
     required this.trainNameEn,
+    this.trainNameBn,
     required this.at,
     this.sharedLive = false,
   });
@@ -53,13 +54,20 @@ class TripHistoryEntry {
   final String trainSlug;
   final String trainNumber;
   final String trainNameEn;
+  final String? trainNameBn;
   final DateTime at;
+
+  String trainNameFor(String language) =>
+      language == 'bn' && (trainNameBn?.isNotEmpty ?? false)
+          ? trainNameBn!
+          : trainNameEn;
   final bool sharedLive;
 
   Map<String, dynamic> toJson() => {
         'train_slug': trainSlug,
         'train_number': trainNumber,
         'train_name_en': trainNameEn,
+        'train_name_bn': trainNameBn,
         'at': at.toIso8601String(),
         'shared_live': sharedLive,
       };
@@ -69,6 +77,7 @@ class TripHistoryEntry {
         trainSlug: json['train_slug'] as String? ?? '',
         trainNumber: json['train_number'] as String? ?? '',
         trainNameEn: json['train_name_en'] as String? ?? '',
+        trainNameBn: json['train_name_bn'] as String?,
         at: DateTime.tryParse(json['at'] as String? ?? '') ??
             DateTime.fromMillisecondsSinceEpoch(0),
         sharedLive: json['shared_live'] as bool? ?? false,
