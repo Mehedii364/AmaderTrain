@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:provider/provider.dart';
 
@@ -87,6 +88,13 @@ class _RideScene extends ChangeNotifier {
   /// Smoothed speed for effects (sway, shake, exhaust), km/h.
   double speedKmh = 0;
 
+  /// Visual travel distance (metres) integrated from [speedKmh].
+  /// Drives scenery scroll (sleepers, poles, trees) so the world
+  /// rushes past at the train's real speed — GPS speed when the
+  /// user is riding, passenger-report speed, or the timetable
+  /// profile — instead of the timetable position alone (v2.1.0).
+  double visualDistance = 0;
+
   /// Seconds since the scene started (drives sway/clouds/stars).
   double elapsed = 0;
 
@@ -146,7 +154,28 @@ class _Ride3DScreenState extends State<Ride3DScreen>
   LatLng? _trainPosition;
   int? _selectedCoach;
   final MapController _satelliteMapController = MapController();
-  double _satelliteZoom = 13;
+  double _satelliteZoom = 14.5;
+
+  /// Own-device GPS speed (v2.1.0): when the user is riding the
+  /// train, the phone's GPS speed is the real speed. Used only
+  /// while fresh and actually moving (or just stopped after
+  /// moving), so a stationary phone at home never freezes the
+  /// ride — passenger reports / timetable take over then.
+  StreamSubscription<Position>? _gpsSub;
+  double? _gpsSpeedKmh;
+  DateTime? _gpsSpeedAt;
+  DateTime? _gpsLastMovingAt;
+
+  /// Smoothed satellite camera position + heading (v2.1.0): the
+  /// real-area map glides with the train instead of jumping on
+  /// each 30 s tick, and the train marker turns with the route.
+  LatLng? _displayPosition;
+  double _headingDeg = 0;
+
+  /// True once the user taps the background toggle; until then
+  /// the real-area satellite view becomes the default as soon as
+  /// a train position exists (v2.1.0).
+  bool _backgroundTouched = false;
 
   final _RideScene _scene = _RideScene();
   final SpeedSmoother _smoother = SpeedSmoother();
@@ -182,12 +211,62 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     )
       ..addListener(_onFrame)
       ..repeat();
+    _startGpsSpeed();
     _tick();
+  }
+
+  /// Own-GPS speed stream (v2.1.0). Best-effort: any permission
+  /// or service problem silently leaves the ride on passenger
+  /// reports / timetable speed.
+  Future<void> _startGpsSpeed() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return;
+      }
+      _gpsSub = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.bestForNavigation,
+          distanceFilter: 0,
+        ),
+      ).listen((position) {
+        if (!mounted) return;
+        final speed = position.speed; // m/s, -1 when unknown
+        if (speed < 0) return;
+        final kmh = speed * 3.6;
+        _gpsSpeedKmh = kmh;
+        _gpsSpeedAt = DateTime.now();
+        if (kmh > 3) _gpsLastMovingAt = _gpsSpeedAt;
+      }, onError: (_) {});
+    } catch (_) {
+      // No GPS speed — fall back gracefully.
+    }
+  }
+
+  /// True when own-GPS speed should drive the ride: fresh
+  /// (< 15 s) and either moving now or stopped within the last
+  /// 2 minutes after moving (a station stop mid-ride).
+  bool get _gpsSpeedUsable {
+    final at = _gpsSpeedAt;
+    if (_gpsSpeedKmh == null || at == null) return false;
+    if (DateTime.now().difference(at) > const Duration(seconds: 15)) {
+      return false;
+    }
+    if (_gpsSpeedKmh! > 3) return true;
+    final moving = _gpsLastMovingAt;
+    return moving != null &&
+        DateTime.now().difference(moving) < const Duration(minutes: 2);
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _gpsSub?.cancel();
     _ticker.dispose();
     _scene.dispose();
     _satelliteMapController.dispose();
@@ -214,14 +293,49 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     _scene.motion = motion;
     _scene.headDistance = motion.routeFraction * _scene.routeLengthMeters;
 
-    // Effects speed: prefer the real live speed while running;
-    // otherwise the motion model's profile speed. The bottom card
-    // keeps its own honest speed readout regardless.
-    final targetSpeed = (_hasLive && _speedKmh != null && motion.phase == RidePhase.running)
-        ? _speedKmh!
-        : motion.targetSpeedKmh;
+    // Effects speed (v2.1.0 priority): own GPS speed while
+    // riding > real passenger-report speed > timetable profile.
+    // The bottom card keeps its own honest speed readout, and
+    // the speedometer HUD labels which source is driving.
+    final double targetSpeed;
+    if (_gpsSpeedUsable) {
+      targetSpeed = _gpsSpeedKmh!;
+    } else if (_hasLive &&
+        _speedKmh != null &&
+        motion.phase == RidePhase.running) {
+      targetSpeed = _speedKmh!;
+    } else {
+      targetSpeed = motion.targetSpeedKmh;
+    }
     _scene.speedKmh = _smoother.advance(dt, targetSpeed);
+    _scene.visualDistance += _scene.speedKmh / 3.6 * dt;
     _scene.elapsed += dt;
+
+    // Real-area camera (v2.1.0): glide toward the latest train
+    // position and track its heading, so the satellite view
+    // moves continuously at the train's speed.
+    final target = _trainPosition;
+    if (target != null) {
+      final current = _displayPosition;
+      if (current == null) {
+        _displayPosition = target;
+      } else {
+        final dLat = target.latitude - current.latitude;
+        final dLng = target.longitude - current.longitude;
+        final distM = math.sqrt(dLat * dLat + dLng * dLng) * 111320;
+        if (distM > 1.5) {
+          _headingDeg = (math.atan2(dLng, dLat) * 180 / math.pi + 360) % 360;
+        }
+        final k = math.min(1.0, dt * 1.6);
+        _displayPosition = LatLng(
+          current.latitude + dLat * k,
+          current.longitude + dLng * k,
+        );
+      }
+      if (_background == _RideBackground.satellite) {
+        _satelliteMapController.move(_displayPosition!, _satelliteZoom);
+      }
+    }
 
     // Ease the side-camera pan toward its target (selected coach).
     final panDelta = _scene.sidePanTarget - _scene.sidePan;
@@ -309,6 +423,11 @@ class _Ride3DScreenState extends State<Ride3DScreen>
         _hasLive = progress.hasLiveData;
         _trainPosition = position;
         _cachedAt = liveStatus.fromCache ? liveStatus.cachedAt : null;
+        // Real-area background by default once a position
+        // exists, until the user picks a background themselves.
+        if (!_backgroundTouched && position != null) {
+          _background = _RideBackground.satellite;
+        }
       });
       if (_background == _RideBackground.satellite && position != null) {
         _satelliteMapController.move(position, _satelliteZoom);
@@ -680,7 +799,10 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                             ],
                             selected: {_background},
                             onSelectionChanged: (selected) {
-                              setState(() => _background = selected.first);
+                              setState(() {
+                                _backgroundTouched = true;
+                                _background = selected.first;
+                              });
                             },
                           ),
                         ),
@@ -730,6 +852,18 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                             ),
                           ),
                         ),
+                      // Speedometer HUD (v2.1.0): big live speed
+                      // with its source labelled — GPS when the
+                      // user is riding, passenger report, or
+                      // timetable estimate.
+                      Positioned(
+                        right: 8,
+                        top: 8,
+                        child: AnimatedBuilder(
+                          animation: _scene,
+                          builder: (context, _) => _speedometer(strings),
+                        ),
+                      ),
                       Positioned(
                         right: 8,
                         bottom: 8,
@@ -1017,15 +1151,25 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                 urlTemplate: MapType.esriImageryUrlTemplate,
                 userAgentPackageName: 'com.mehedi364.traintracker',
               ),
+              // Real place names over the imagery (v2.1.0).
+              TileLayer(
+                urlTemplate:
+                    'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+                userAgentPackageName: 'com.mehedi364.traintracker',
+              ),
               if (_trainPosition != null)
                 MarkerLayer(
                   markers: [
                     Marker(
-                      point: _trainPosition!,
-                      width: 170,
-                      height: 72,
+                      point: _displayPosition ?? _trainPosition!,
+                      width: 230,
+                      height: 96,
                       alignment: Alignment.center,
-                      child: GestureDetector(
+                      child: Transform.rotate(
+                        // Train artwork points right (east); turn
+                        // it onto the route heading (v2.1.0).
+                        angle: (_headingDeg - 90) * math.pi / 180,
+                        child: GestureDetector(
                         // Tap-a-coach on the satellite train: the
                         // painter lays vehicles out evenly with the
                         // locomotive at the right, so the tapped
@@ -1034,7 +1178,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                         // train still pan the map.
                         onTapUp: (details) {
                           _lastMarkerTapAt = DateTime.now();
-                          const markerW = 170.0;
+                          const markerW = 230.0;
                           final count = formation.length;
                           if (count == 0) return;
                           final vehicleW = (markerW - 8) / count;
@@ -1055,7 +1199,8 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                             isNight: _isNight,
                             selectedCoach: _selectedCoach,
                           ),
-                          size: const Size(170, 72),
+                          size: const Size(230, 96),
+                        ),
                         ),
                       ),
                     ),
@@ -1095,6 +1240,73 @@ class _Ride3DScreenState extends State<Ride3DScreen>
               child: Text(
                 strings.get('ride_3d_satellite_note'),
                 style: const TextStyle(color: Colors.white, fontSize: 11),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Speedometer HUD (v2.1.0): arc gauge + big km/h readout +
+  /// honest source label (GPS / passenger report / estimate).
+  Widget _speedometer(AppStrings strings) {
+    final speed = _scene.speedKmh;
+    final String sourceLabel;
+    final Color sourceColor;
+    if (_gpsSpeedUsable) {
+      sourceLabel = strings.get('ride_speed_gps');
+      sourceColor = const Color(0xFF7BE495);
+    } else if (_hasLive && _speedKmh != null) {
+      sourceLabel = strings.get('ride_speed_passenger');
+      sourceColor = const Color(0xFFFFD98A);
+    } else {
+      sourceLabel = strings.get('ride_speed_estimate');
+      sourceColor = Colors.white70;
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.55),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 92,
+            height: 54,
+            child: CustomPaint(
+              painter: _SpeedGaugePainter(speedKmh: speed),
+            ),
+          ),
+          Text(
+            '${speed.round()}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              height: 1,
+            ),
+          ),
+          Text(
+            strings.get('ride_speed_kmh'),
+            style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+          ),
+          const SizedBox(height: 3),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: sourceColor.withOpacity(0.18),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              sourceLabel,
+              style: TextStyle(
+                color: sourceColor,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -1258,6 +1470,72 @@ int _hash(int n) => (n * 2654435761) % 1000;
 /// Premium pseudo-3D ride scene: chase, side and driver cameras over
 /// one shared world model (curved track, articulated coaches,
 /// parallax scenery, stations). Repaints from the scene notifier.
+/// Arc speed gauge for the ride HUD (v2.1.0): 0–120 km/h sweep
+/// with a gold needle and tick marks.
+class _SpeedGaugePainter extends CustomPainter {
+  const _SpeedGaugePainter({required this.speedKmh});
+
+  final double speedKmh;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * 0.92);
+    final radius = size.width * 0.46;
+    const start = math.pi * 0.95;
+    const sweep = math.pi * 1.1;
+    final arcRect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawArc(
+      arcRect,
+      start,
+      sweep,
+      false,
+      Paint()
+        ..color = Colors.white24
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..strokeCap = StrokeCap.round,
+    );
+    final fraction = (speedKmh / 120).clamp(0.0, 1.0);
+    canvas.drawArc(
+      arcRect,
+      start,
+      sweep * fraction,
+      false,
+      Paint()
+        ..color = const Color(0xFFC9A227)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..strokeCap = StrokeCap.round,
+    );
+    for (var i = 0; i <= 6; i++) {
+      final a = start + sweep * i / 6;
+      final p1 = center + Offset(math.cos(a), math.sin(a)) * (radius - 7);
+      final p2 = center + Offset(math.cos(a), math.sin(a)) * (radius - 2);
+      canvas.drawLine(
+        p1,
+        p2,
+        Paint()
+          ..color = Colors.white54
+          ..strokeWidth = 1.4,
+      );
+    }
+    final needleA = start + sweep * fraction;
+    canvas.drawLine(
+      center,
+      center + Offset(math.cos(needleA), math.sin(needleA)) * (radius - 9),
+      Paint()
+        ..color = Colors.white
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawCircle(center, 3.2, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpeedGaugePainter oldDelegate) =>
+      oldDelegate.speedKmh != speedKmh;
+}
+
 class _RideScenePainter extends CustomPainter {
   _RideScenePainter({
     required this.scene,
@@ -1530,7 +1808,7 @@ class _RideScenePainter extends CustomPainter {
       _paintVehicleChase(canvas, size, horizonY, camDist, camLat, i);
     }
 
-    if (scene.speedKmh > 72) _paintSpeedLines(canvas, size);
+    if (scene.speedKmh > 60) _paintSpeedLines(canvas, size);
   }
 
   void _paintFields(
@@ -2199,7 +2477,9 @@ class _RideScenePainter extends CustomPainter {
     // Station platform when one is in view.
     _paintSideStation(canvas, size, trackY, ppm, headX);
 
-    // Ballast, sleepers, rails.
+    // Ballast, sleepers, rails. Scroll uses visualDistance
+    // (integrated from real speed, v2.1.0) so the track rushes
+    // past at GPS/passenger speed, not just timetable pace.
     canvas.drawRect(
       Rect.fromLTWH(0, trackY - 3, w, 16),
       Paint()..color = _ballastColor,
@@ -2208,7 +2488,7 @@ class _RideScenePainter extends CustomPainter {
       ..color = _sleeperColor
       ..strokeWidth = 3;
     final sleeperSpacing = 4 * ppm;
-    final sleeperOffset = -(scene.headDistance * ppm) % sleeperSpacing;
+    final sleeperOffset = -(scene.visualDistance * ppm) % sleeperSpacing;
     for (var x = sleeperOffset; x < w + sleeperSpacing; x += sleeperSpacing) {
       canvas.drawLine(Offset(x, trackY - 2), Offset(x, trackY + 12), sleeperPaint);
     }
@@ -2220,7 +2500,7 @@ class _RideScenePainter extends CustomPainter {
 
     // Poles (fast parallax, 1.0).
     final poleSpacing = 48 * ppm;
-    final poleOffset = -(scene.headDistance * ppm) % poleSpacing;
+    final poleOffset = -(scene.visualDistance * ppm) % poleSpacing;
     for (var x = poleOffset - poleSpacing; x < w + poleSpacing; x += poleSpacing) {
       canvas.drawLine(
         Offset(x, trackY + 4),
@@ -2243,7 +2523,7 @@ class _RideScenePainter extends CustomPainter {
       ..color = isNight ? const Color(0xFF1E3A2A) : const Color(0xFF6FA85C)
       ..strokeWidth = 1.6;
     final tuftSpacing = 3.2 * ppm;
-    final tuftOffset = -(scene.headDistance * ppm * 1.15) % tuftSpacing;
+    final tuftOffset = -(scene.visualDistance * ppm * 1.15) % tuftSpacing;
     for (var x = tuftOffset; x < w + tuftSpacing; x += tuftSpacing) {
       canvas.drawLine(Offset(x, h - 6), Offset(x - 3, h - 16), tuftPaint);
       canvas.drawLine(Offset(x + 3, h - 6), Offset(x + 5, h - 14), tuftPaint);
@@ -2266,6 +2546,8 @@ class _RideScenePainter extends CustomPainter {
         Paint()..color = const Color(0xFFFFE9A8).withOpacity(0.13),
       );
     }
+
+    if (scene.speedKmh > 55) _paintSpeedLines(canvas, size);
   }
 
   void _paintSideTrees(
@@ -2278,8 +2560,8 @@ class _RideScenePainter extends CustomPainter {
     double scale,
   ) {
     final spacing = slotMeters * ppm;
-    final offset = -(scene.headDistance * ppm * parallax) % spacing;
-    final baseSlot = (scene.headDistance * parallax / slotMeters).floor();
+    final offset = -(scene.visualDistance * ppm * parallax) % spacing;
+    final baseSlot = (scene.visualDistance * parallax / slotMeters).floor();
     for (var k = -1; k * spacing < size.width + spacing; k++) {
       final x = offset + k * spacing + (size.width % spacing) * 0;
       final hash = _hash(baseSlot + k);
@@ -2384,10 +2666,10 @@ class _RideScenePainter extends CustomPainter {
       return;
     }
     final bodyH = 46.0;
-    final sway = math.sin(scene.headDistance / 8 + index * 1.1) *
+    final sway = math.sin(scene.visualDistance / 8 + index * 1.1) *
         1.15 *
         _speedFactor;
-    final pitch = math.sin(scene.headDistance / 11 + index * 0.9) *
+    final pitch = math.sin(scene.visualDistance / 11 + index * 0.9) *
         0.006 *
         _speedFactor;
     final centerX = (frontX + rearX) / 2;
@@ -2447,6 +2729,52 @@ class _RideScenePainter extends CustomPainter {
       }
     }
 
+    // 3D extrusion (v2.1.0): depth vector up-right; draw the
+    // far-side copy, roof plane and front end face so each
+    // coach reads as a solid 3D box, not a flat cut-out.
+    const depthX = 10.0;
+    const depthY = -8.0;
+    final farPaint = Paint()..color = _shade(body, 0.72);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(
+          rearX + depthX,
+          bodyTop + depthY,
+          frontX + depthX,
+          bodyBottom + depthY,
+        ),
+        const Radius.circular(7),
+      ),
+      farPaint,
+    );
+    // Roof plane.
+    final roofPlane = Path()
+      ..moveTo(rearX + 2, bodyTop)
+      ..lineTo(frontX - (isLoco ? 18 : 2), bodyTop)
+      ..lineTo(frontX - (isLoco ? 18 : 2) + depthX, bodyTop + depthY)
+      ..lineTo(rearX + 2 + depthX, bodyTop + depthY)
+      ..close();
+    canvas.drawPath(roofPlane, Paint()..color = _shade(_roofColor, 0.94));
+    // Front end face (gangway end) with a small window.
+    final endFace = Path()
+      ..moveTo(frontX, bodyTop + (isLoco ? 16 : 2))
+      ..lineTo(frontX + depthX, bodyTop + (isLoco ? 16 : 2) + depthY)
+      ..lineTo(frontX + depthX, bodyBottom + depthY)
+      ..lineTo(frontX, bodyBottom)
+      ..close();
+    canvas.drawPath(endFace, Paint()..color = _shade(body, 0.82));
+    if (!isLoco) {
+      canvas.drawRect(
+        Rect.fromLTRB(
+          frontX + depthX * 0.35,
+          bodyTop + 12 + depthY * 0.4,
+          frontX + depthX * 0.75,
+          bodyTop + 22 + depthY * 0.4,
+        ),
+        Paint()..color = _windowColor,
+      );
+    }
+
     // Body.
     final Path bodyPath;
     if (isLoco) {
@@ -2467,6 +2795,26 @@ class _RideScenePainter extends CustomPainter {
         ));
     }
     canvas.drawPath(bodyPath, Paint()..color = body);
+
+    // Vertical light shading + lower skirt shadow (v2.1.0).
+    final shadeRect = Rect.fromLTRB(rearX, bodyTop, frontX, bodyBottom);
+    canvas.save();
+    canvas.clipPath(bodyPath);
+    canvas.drawRect(
+      shadeRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withOpacity(isNight ? 0.05 : 0.16),
+            Colors.transparent,
+            Colors.black.withOpacity(0.22),
+          ],
+          stops: const [0.0, 0.45, 1.0],
+        ).createShader(shadeRect),
+    );
+    canvas.restore();
 
     // Roof + AC pods.
     canvas.drawRRect(
@@ -2545,13 +2893,22 @@ class _RideScenePainter extends CustomPainter {
       final usable = lengthPx - 22;
       for (var k = 0; k < windows; k++) {
         final wx = rearX + 11 + usable * k / windows;
+        final winRect =
+            Rect.fromLTWH(wx, bodyTop + 11, usable / windows * 0.62, 10);
         canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(wx, bodyTop + 11, usable / windows * 0.62, 10),
-            const Radius.circular(2),
-          ),
+          RRect.fromRectAndRadius(winRect, const Radius.circular(2)),
           windowPaint,
         );
+        // Glass shine (v2.1.0).
+        if (!isNight) {
+          canvas.drawLine(
+            Offset(winRect.left + 2, winRect.bottom - 1.5),
+            Offset(winRect.left + winRect.width * 0.45, winRect.top + 1.5),
+            Paint()
+              ..color = Colors.white.withOpacity(0.55)
+              ..strokeWidth = 1.6,
+          );
+        }
       }
       // Doors near both ends.
       final doorPaint = Paint()
@@ -2980,7 +3337,7 @@ class _RideScenePainter extends CustomPainter {
       _paintVehicleOrbit(canvas, size, view, focal, focusLat, i);
     }
 
-    if (scene.speedKmh > 72) _paintSpeedLines(canvas, size);
+    if (scene.speedKmh > 60) _paintSpeedLines(canvas, size);
   }
 
   void _paintVehicleOrbit(
@@ -3495,6 +3852,33 @@ class _TrainOnlyPainter extends CustomPainter {
           : isLoco
               ? _shade(trainColor, 0.92)
               : trainColor;
+      // Ground shadow + 3D extrusion (v2.1.0).
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset((rearX + frontX) / 2 + 3, bodyBottom + 7),
+          width: vehicleW * 0.95,
+          height: 6,
+        ),
+        Paint()..color = Colors.black.withOpacity(0.30),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(rearX + 4, bodyTop - 4, frontX + 4, bodyBottom - 4),
+          const Radius.circular(3),
+        ),
+        Paint()..color = _shade(body, 0.7),
+      );
+      final roofPlane = Path()
+        ..moveTo(rearX + 1, bodyTop)
+        ..lineTo(frontX - 1, bodyTop)
+        ..lineTo(frontX + 3, bodyTop - 4)
+        ..lineTo(rearX + 5, bodyTop - 4)
+        ..close();
+      canvas.drawPath(
+        roofPlane,
+        Paint()
+          ..color = isNight ? const Color(0xFF39465A) : const Color(0xFFD7DEE6),
+      );
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTRB(rearX, bodyTop, frontX, bodyBottom),
