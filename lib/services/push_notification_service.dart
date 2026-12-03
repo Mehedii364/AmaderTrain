@@ -430,6 +430,12 @@ class PushNotificationService extends ChangeNotifier {
 
   Future<void> _applySubscriptions() async {
     if (!isPushActive) return;
+    // Everyone gets general announcements (v2.3.0).
+    try {
+      await FirebaseMessaging.instance.subscribeToTopic('all_users');
+    } catch (error) {
+      debugPrint('Push: all_users subscription failed: $error');
+    }
     for (final slug in _subscribedSlugs) {
       try {
         await FirebaseMessaging.instance
