@@ -308,7 +308,7 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
     final train = row.train;
     final origin = train.origin?.nameFor(lang);
     final destination = train.destination?.nameFor(lang);
-    final percent = (row.progressFraction * 100).toStringAsFixed(0);
+    final percent = (row.progressFraction * 100).round();
     final next = row.nextStop;
     final expected = row.nextStopExpected;
 
