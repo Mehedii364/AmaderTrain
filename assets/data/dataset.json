@@ -5,11 +5,12 @@
  "stations": 527,
  "stations_with_coordinates": 405,
  "stops": 4260,
- "fares": 165878,
+ "fares": 162798,
  "trains_with_fares": 299,
  "fare_updated_dates_present": [
   "2024-12-24",
-  "2025-12-20"
+  "2025-12-20",
+  "2026-12-03"
  ],
  "notes": [
   "Station coordinates verified from OpenStreetMap for 405 of 527 stations; the remaining 122 are never placed on the real map (যাচাই বাকি).",
