@@ -42,7 +42,7 @@ class TrainCard extends StatelessWidget {
                 if (train.offDay != null && train.offDay!.isNotEmpty)
                   _chip(
                     context,
-                    '${strings.get('off_day')}: ${train.offDay}',
+                    '${strings.get('off_day')}: ${strings.weekdayLabel(train.offDay)}',
                   ),
                 if (train.offDay != null && train.offDay!.isNotEmpty)
                   const SizedBox(width: 6),
