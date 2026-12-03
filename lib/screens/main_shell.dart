@@ -17,6 +17,7 @@ import '../services/push_notification_service.dart';
 import '../services/smart_alert_service.dart';
 import '../services/station_alarm_service.dart';
 import '../services/update_service.dart';
+import '../services/drive_backup_service.dart';
 import 'chats_list_screen.dart';
 import 'home_screen.dart';
 import 'live_trains_screen.dart';
@@ -62,6 +63,7 @@ class _MainShellState extends State<MainShell> {
       unawaited(_evaluateSmartAlerts());
       unawaited(_initNotifications());
       unawaited(_checkUpdate());
+      unawaited(DriveBackupService().maybeAutoBackup());
     });
   }
 
