@@ -243,6 +243,7 @@ class AppStrings {
       'ride_next_station': 'Next station',
       'ride_now_at': 'Now at',
       'ride_km_away': 'km away',
+      'ride_bridge_crossing': 'Crossing bridge',
       'no_live_trains': 'No trains reporting live right now',
       'no_live_trains_detail':
           'Live positions come from passengers sharing their location. Check back later, or share your own ride.',
@@ -1335,6 +1336,7 @@ class AppStrings {
       'ride_next_station': 'পরবর্তী স্টেশন',
       'ride_now_at': 'এখন',
       'ride_km_away': 'কিমি দূরে',
+      'ride_bridge_crossing': 'ব্রিজ পার হচ্ছি',
       'no_live_trains': 'এই মুহূর্তে কোনো ট্রেন লাইভ নেই',
       'no_live_trains_detail':
           'লাইভ অবস্থান আসে যাত্রীদের শেয়ার করা তথ্য থেকে। পরে আবার দেখুন, অথবা আপনার যাত্রা শেয়ার করুন।',
