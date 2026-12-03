@@ -1321,7 +1321,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                             isNight: _isNight,
                             selectedCoach: _selectedCoach,
                           ),
-                          size: const Size(230, 96),
+                          size: const Size(280, 110),
                         ),
                         ),
                       ),
@@ -4955,6 +4955,37 @@ class _TrainOnlyPainter extends CustomPainter {
     final bodyH = 30.0;
     final bodyTop = h / 2 - bodyH / 2 - 4;
     final bodyBottom = bodyTop + bodyH;
+
+    // Marker clarity (v2.6.0): white halo + strong shadow so
+    // the train reads instantly on satellite imagery, plus a
+    // direction arrow at the locomotive front.
+    final haloRect = Rect.fromLTRB(2, bodyTop - 7, w - 2, bodyBottom + 5);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(haloRect, const Radius.circular(9)),
+      Paint()
+        ..color = Colors.black.withOpacity(0.35)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(haloRect, const Radius.circular(9)),
+      Paint()
+        ..color = Colors.white.withOpacity(0.92)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
+    );
+    final arrow = Path()
+      ..moveTo(w - 2, h / 2 - 4)
+      ..lineTo(w + 12, h / 2 - 4 + 4)
+      ..lineTo(w - 2, h / 2 + 6)
+      ..close();
+    canvas.drawPath(arrow, Paint()..color = Colors.white);
+    canvas.drawPath(
+      arrow,
+      Paint()
+        ..color = const Color(0xFF1B4332)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
 
     for (var i = count - 1; i >= 0; i--) {
       final unit = formation[i];
