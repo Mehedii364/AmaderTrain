@@ -5,6 +5,13 @@ plugins {
     id("com.android.application")
     id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
+    // Firebase (v2.3.0): applied only when google-services.json
+    // is present, so builds without it still work.
+    id("com.google.gms.google-services") version "4.4.2" apply false
+}
+
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 // Release signing key: configured via android/key.properties (never
