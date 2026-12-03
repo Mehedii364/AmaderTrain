@@ -2984,25 +2984,28 @@ class _RideScenePainter extends CustomPainter {
         ..style = PaintingStyle.stroke;
       for (final wheelOff in [-9.0, 9.0]) {
         final sx = bogieX + wheelOff;
-        final spring = Path()..moveTo(sx - 2.5, trackY - 9);
+        final spring = Path()..moveTo(sx - 2.5, trackY - 12.8);
         for (var s = 0; s < 3; s++) {
-          spring.lineTo(sx + 2.5, trackY - 9 + s * 1.6 + 0.8);
-          spring.lineTo(sx - 2.5, trackY - 9 + (s + 1) * 1.6);
+          spring.lineTo(sx + 2.5, trackY - 12.8 + s * 1.6 + 0.8);
+          spring.lineTo(sx - 2.5, trackY - 12.8 + (s + 1) * 1.6);
         }
         canvas.drawPath(spring, springPaint);
-        // Axle box.
+        // Axle box centred on the wheel axle.
         canvas.drawRect(
-          Rect.fromCenter(center: Offset(sx, trackY - 1), width: 6, height: 6),
+          Rect.fromCenter(center: Offset(sx, trackY - 4.8), width: 6, height: 6),
           Paint()..color = _shade(_underColor, 1.35),
         );
         canvas.drawCircle(
-          Offset(sx, trackY - 1),
+          Offset(sx, trackY - 4.8),
           1.6,
           Paint()..color = const Color(0xFF9AA5B1),
         );
       }
       for (final wheelOff in [-9.0, 9.0]) {
-        final wheelC = Offset(bogieX + wheelOff, trackY - 1);
+        // Wheel centre sits so the tyre tread rests exactly on
+        // the rail head (trackY + 2) — the train never leaves
+        // the line (v2.2.0 line-lock).
+        final wheelC = Offset(bogieX + wheelOff, trackY - 4.8);
         // Tyre + flange highlight + brake disc.
         canvas.drawCircle(wheelC, 6.8, Paint()..color = const Color(0xFF15181C));
         canvas.drawArc(
