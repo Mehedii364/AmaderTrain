@@ -8,6 +8,7 @@ import '../config/app_config.dart';
 import 'anonymous_id.dart';
 import '../models/admin.dart';
 import '../models/announcement.dart';
+import '../models/crowding.dart';
 import '../models/journey.dart';
 import '../models/live_report.dart';
 import '../models/passenger_photo_report.dart';
