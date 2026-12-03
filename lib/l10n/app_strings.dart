@@ -271,6 +271,11 @@ class AppStrings {
       'backup_export_done': 'Backup ready — {count} items. Choose Drive to save it.',
       'backup_import_done': 'Restored {count} items. Restart the app to see everything.',
       'backup_failed': 'Backup failed. Please try again.',
+      'ride_3d_inside': 'Inside',
+      'ride_3d_inside_hint': 'Window view from your seat',
+      'ride_weather': 'Weather at train',
+      'share_journey': 'Share live journey',
+      'share_journey_text': 'Follow my train live: {train}',
       'no_live_trains': 'No trains reporting live right now',
       'no_live_trains_detail':
           'Live positions come from passengers sharing their location. Check back later, or share your own ride.',
@@ -1391,6 +1396,11 @@ class AppStrings {
       'backup_export_done': 'ব্যাকআপ তৈরি — {count}টি আইটেম। Drive বেছে সেভ করুন।',
       'backup_import_done': '{count}টি আইটেম ফিরে এসেছে। সব দেখতে অ্যাপ আবার চালু করুন।',
       'backup_failed': 'ব্যাকআপ হয়নি। আবার চেষ্টা করুন।',
+      'ride_3d_inside': 'ভেতরে',
+      'ride_3d_inside_hint': 'আপনার সিট থেকে জানালার দৃশ্য',
+      'ride_weather': 'ট্রেনের কাছে আবহাওয়া',
+      'share_journey': 'যাত্রা লাইভ শেয়ার করুন',
+      'share_journey_text': 'আমার ট্রেন লাইভ দেখুন: {train}',
       'no_live_trains': 'এই মুহূর্তে কোনো ট্রেন লাইভ নেই',
       'no_live_trains_detail':
           'লাইভ অবস্থান আসে যাত্রীদের শেয়ার করা তথ্য থেকে। পরে আবার দেখুন, অথবা আপনার যাত্রা শেয়ার করুন।',
