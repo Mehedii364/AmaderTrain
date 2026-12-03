@@ -260,7 +260,7 @@ class _TripBudgetCardState extends State<TripBudgetCard> {
                     dense: true,
                     leading: const Icon(Icons.receipt_long_outlined),
                     title: Text(
-                      '${budget.dateIso} · ${budget.travelClass} · '
+                      '${budget.dateIso} · ${_classLabel(budget.travelClass, strings)} · '
                       '${money(budget.total)}',
                     ),
                     trailing: IconButton(
