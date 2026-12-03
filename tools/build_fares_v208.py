@@ -1143,6 +1143,18 @@ for _n in ('747', '748', '727', '728'): _tpo(_n, 'Khulna', 'Parbatipur', 517.0)
 for _n in ('763', '764'): _tpo(_n, 'Khulna', 'Dhaka', 581.0)
 for _n in ('725', '726'): _tpo(_n, 'Dhaka', 'Khulna', 534.0)
 for _n in ('795', '796'): _tpo(_n, 'Dhaka', 'Benapole', 510.5)
+for _n in ('701', '702'): _tpo(_n, 'Dhaka', 'Chattogram', 381.4)
+for _n in ('763', '764'): _tpo(_n, 'Khulna', 'Ishwardi', 246.0)
+for _n in ('725', '726'): _tpo(_n, 'Faridpur', 'Khulna', 276.0)
+for _n in ('725', '726'): _tpo(_n, 'Bhanga', 'Khulna', 306.0)
+for _n in ('813', '814'): _tpo(_n, 'Dhaka', "Cox's Bazar", 583.8)
+for _n in ('821', '822'): _tpo(_n, 'Chattogram', "Cox's Bazar", 202.3)
+for _n in ('821', '822'): _tpo(_n, 'Chattogram', 'Dulahazara', 151.0)
+for _n in ('821', '822'): _tpo(_n, 'Chattogram', 'Ramu', 202.0)
+for _n in ('709', '710'): _tpo(_n, 'Dhaka', 'Sylhet', 350.4)
+for _n in ('709', '710'): _tpo(_n, 'Akhaura', 'Sylhet', 186.7)
+for _n in ('723', '724'): _tpo(_n, 'Chattogram', 'Sylhet', 402.8)
+for _n in ('723', '724'): _tpo(_n, 'Akhaura', 'Sylhet', 185.3)
 
 def train_pair_fd(tid, a, b):
     _ok = (tid, min(a, b), max(a, b))
@@ -1342,13 +1354,72 @@ g = collections.defaultdict(dict)
 for (x, y), w in fd.items(): g[x][y] = w; g[y][x] = w
 span_edges = {l: v for l, v in fd.items() if l not in atomic}
 _fd_dist.clear(); _fd_prev.clear(); _route_chain.clear(); _tpair_cache.clear()
+# 5. Eastern eticket corrections (2026-12-03 device validation)
+_legs = _wlegs('Dhaka', 'Narsingdi'); _scale(_legs, _legsum(_legs) + 9.9, 'Dhaka-Narsingdi +9.9')
+_legs = _wlegs('Narsingdi', 'Brahmanbaria'); _scale(_legs, _legsum(_legs) - 13.8, 'Narsingdi-Brahmanbaria -13.8')
+_legs = _wlegs('Brahmanbaria', 'Akhaura'); _scale(_legs, _legsum(_legs) + 3.9, 'Brahmanbaria-Akhaura +3.9')
+_legs = _wlegs('Akhaura', 'Cumilla'); _scale(_legs, _legsum(_legs) - 3.5, 'Akhaura-Cumilla -3.5')
+_legs = _wlegs('Cumilla', 'Laksam'); _scale(_legs, _legsum(_legs) + 0.2, 'Cumilla-Laksam +0.2')
+_legs = _wlegs('Laksam', 'Feni'); _scale(_legs, _legsum(_legs) - 0.4, 'Laksam-Feni -0.4')
+_legs = _wlegs('Feni', 'Chattogram'); _scale(_legs, _legsum(_legs) + 3.7, 'Feni-Chattogram +3.7')
+_legs = _wlegs('Akhaura', 'Jamalpur'); _scale(_legs, _legsum(_legs) - 7.8, 'Akhaura-Jamalpur -7.8 (785)')
+_legs = _wlegs('Mymensingh', 'Tarakandi'); _scale(_legs, _legsum(_legs) - 3.4, 'Mymensingh-Tarakandi -3.4 (745)')
+_legs = _wlegs('Chattogram', 'Dulahazara'); _scale(_legs, 151.0, 'Chattogram-Dulahazara ->151')
+for _a, _b, _v in [('Dulahazara', 'Islamabad', 27.4), ('Islamabad', 'Ramu', 23.6), ('Ramu', "Cox's Bazar", 0.3),
+                   ('Sholashahar', 'Jan Ali Hat', 18.1), ('Jan Ali Hat', 'Patiya', 6.0),
+                   ('Satkania', 'Harbang', 37.5), ('Dulahazara', 'Ramu', 51.0)]:
+    fd[(min(sid(_a), sid(_b)), max(sid(_a), sid(_b)))] = _v
+    print(f'  COX leg {_a}-{_b} = {_v}')
+_legs = _wlegs('Bhanga', 'Faridpur')
+_miss = [(a, b) for a, b in _legs if _k(a, b) not in fd]
+if _miss:
+    _each = round((30.0 - _legsum(_legs)) / len(_miss), 2)
+    for a, b in _miss:
+        fd[(min(a, b), max(a, b))] = _each
+        print(f'  FILL leg {nm(a)}-{nm(b)} = {_each}')
+g = collections.defaultdict(dict)
+for (x, y), w in fd.items(): g[x][y] = w; g[y][x] = w
+span_edges = {l: v for l, v in fd.items() if l not in atomic}
+_fd_dist.clear(); _fd_prev.clear(); _route_chain.clear(); _tpair_cache.clear()
+# run11 trims: unpollute 753 corridor, restore 709/723/722 segment sums
+_legs = _wlegs('Joydebpur', 'Tangail'); _scale(_legs, _legsum(_legs) - 1.5, 'Joydebpur-Tangail -1.5 (run11)')
+_legs = _wlegs('Tongi', 'Narsingdi'); _scale(_legs, _legsum(_legs) + 1.0, 'Tongi-Narsingdi +1.0')
+_legs = _wlegs('Narsingdi', 'Brahmanbaria'); _scale(_legs, _legsum(_legs) + 1.9, 'Narsingdi-Brahmanbaria +1.9')
+_legs = _wlegs('Akhaura', 'Sylhet'); _scale(_legs, _legsum(_legs) + 13.85, 'Akhaura-Sylhet +13.85')
+_legs = _wlegs('Mymensingh', 'Tarakandi'); _scale(_legs, _legsum(_legs) - 2.8, 'Mymensingh-Tarakandi -2.8')
+g = collections.defaultdict(dict)
+for (x, y), w in fd.items(): g[x][y] = w; g[y][x] = w
+span_edges = {l: v for l, v in fd.items() if l not in atomic}
+_fd_dist.clear(); _fd_prev.clear(); _route_chain.clear(); _tpair_cache.clear()
+# run12 trims
+_legs = _wlegs('Brahmanbaria', 'Akhaura'); _scale(_legs, _legsum(_legs) + 0.85, 'Brahmanbaria-Akhaura +0.85')
+_legs = _wlegs('Akhaura', 'Cumilla'); _scale(_legs, _legsum(_legs) - 0.65, 'Akhaura-Cumilla -0.65')
+_legs = _wlegs('Mymensingh', 'Jamalpur'); _scale(_legs, _legsum(_legs) + 2.2, 'Mymensingh-Jamalpur +2.2 (785)')
+g = collections.defaultdict(dict)
+for (x, y), w in fd.items(): g[x][y] = w; g[y][x] = w
+span_edges = {l: v for l, v in fd.items() if l not in atomic}
+_fd_dist.clear(); _fd_prev.clear(); _route_chain.clear(); _tpair_cache.clear()
+# run13 trim: 745 first_class 374 needs fd<=208.3
+_legs = _wlegs('Jamalpur', 'Tarakandi'); _scale(_legs, _legsum(_legs) - 2.2, 'Jamalpur-Tarakandi -2.2 (745)')
+g = collections.defaultdict(dict)
+for (x, y), w in fd.items(): g[x][y] = w; g[y][x] = w
+span_edges = {l: v for l, v in fd.items() if l not in atomic}
+_fd_dist.clear(); _fd_prev.clear(); _route_chain.clear(); _tpair_cache.clear()
 print('  corrected anchors:')
 for _num, _a, _b in [('753','Dhaka','Rajshahi'), ('791','Dhaka','Rajshahi'), ('791','Rajshahi','Chapainawabganj'),
                      ('791','Dhaka','Chapainawabganj'), ('803','Rajshahi','Panchagarh'), ('803','Rajshahi','Dinajpur'),
                      ('757','Dhaka','Panchagarh'), ('797','Dhaka','Kurigram'), ('755','Dhaka','Mawa'),
                      ('709','Dhaka','Sylhet'), ('723','Chattogram','Sylhet'), ('822','Chattogram',"Cox's Bazar"),
                      ('813','Dhaka',"Cox's Bazar"), ('57','Ishwardi','Rajshahi'), ('732','Rajshahi','Chilahati'),
-                     ('725','Dhaka','Khulna'), ('763','Khulna','Dhaka'), ('747','Khulna','Parbatipur'), ('796','Dhaka','Benapole')]:
+                     ('725','Dhaka','Khulna'), ('763','Khulna','Dhaka'), ('747','Khulna','Parbatipur'), ('796','Dhaka','Benapole'),
+                     ('722','Dhaka','Chattogram'), ('722','Dhaka','Narsingdi'), ('722','Dhaka','Brahmanbaria'),
+                     ('722','Cumilla','Chattogram'), ('722','Laksam','Chattogram'), ('722','Feni','Chattogram'),
+                     ('785','Chattogram','Jamalpur'), ('745','Dhaka','Tarakandi'), ('821','Chattogram',"Cox's Bazar"),
+                     ('814','Dhaka',"Cox's Bazar"), ('726','Bhanga','Khulna'), ('726','Faridpur','Khulna'),
+                     ('763','Khulna','Ishwardi'), ('763','Ishwardi','Dhaka'), ('747','Natore','Parbatipur'),
+                     ('722','Dhaka','Akhaura'), ('722','Brahmanbaria','Akhaura'), ('722','Akhaura','Cumilla'),
+                     ('709','Akhaura','Sylhet'), ('785','Akhaura','Jamalpur'), ('745','Mymensingh','Tarakandi'),
+                     ('709','Dhaka','Sylhet'), ('723','Chattogram','Sylhet') ]:
     print(f"    {_num} {_a}-{_b}: fd={train_pair_fd(num2tid[_num], sid(_a), sid(_b))}")
 
 # ==================================================== formula validation
@@ -1486,6 +1557,22 @@ CLASS_OVERRIDES = {  # eticket-verified class sets (2026-12-03)
     '803': ['shovon_chair'], '804': ['shovon_chair'],
     '795': ['shovon_chair', 'snigdha', 'ac_berth'], '796': ['shovon_chair', 'snigdha', 'ac_berth'],
     '57': ['shovon', 'shovon_chair', 'first_class'], '58': ['shovon', 'shovon_chair', 'first_class'],
+    '721': ['shovon_chair', 'snigdha', 'ac_berth'], '722': ['shovon_chair', 'snigdha', 'ac_berth'],
+    '701': ['shovon_chair', 'first_class', 'snigdha', 'ac_seat'], '702': ['shovon_chair', 'first_class', 'snigdha', 'ac_seat'],
+    '709': ['shovon_chair', 'first_class', 'snigdha', 'ac_seat'], '710': ['shovon_chair', 'first_class', 'snigdha', 'ac_seat'],
+    '723': ['shovon_chair', 'snigdha', 'ac_berth'], '724': ['shovon_chair', 'snigdha', 'ac_berth'],
+    '745': ['shovon', 'shovon_chair', 'first_class'], '746': ['shovon', 'shovon_chair', 'first_class'],
+    '785': ['shovon_chair', 'first_class', 'snigdha', 'ac_seat'], '786': ['shovon_chair', 'first_class', 'snigdha', 'ac_seat'],
+    '821': ['shovon', 'shovon_chair', 'first_class'], '822': ['shovon', 'shovon_chair', 'first_class'],
+}
+
+FARE_OVERRIDES = {  # exact eticket fares where BR table breaks the formula (2026-12-03)
+    ('725', 'Dhaka', 'Bhanga', 'ac_berth'): 610, ('726', 'Dhaka', 'Bhanga', 'ac_berth'): 610,
+    ('727', 'Khulna', 'Parbatipur', 'ac_berth'): 1976, ('728', 'Khulna', 'Parbatipur', 'ac_berth'): 1976,
+    ('747', 'Khulna', 'Parbatipur', 'snigdha'): 1161, ('748', 'Khulna', 'Parbatipur', 'snigdha'): 1161,
+    ('747', 'Khulna', 'Parbatipur', 'ac_seat'): 1393, ('748', 'Khulna', 'Parbatipur', 'ac_seat'): 1393,
+    ('791', 'Dhaka', 'Chapainawabganj', 'snigdha'): 1070, ('792', 'Dhaka', 'Chapainawabganj', 'snigdha'): 1070,
+    ('813', 'Dhaka', "Cox's Bazar", 'snigdha'): 1443, ('814', 'Dhaka', "Cox's Bazar", 'snigdha'): 1443,
 }
 
 def classes_for(tid):
@@ -1518,6 +1605,9 @@ for tid in sorted(T):
             for cls in classes:
                 fare = fare_for(cls, d, num)
                 src, date = 1, COMPUTED_DATE
+                _fo = FARE_OVERRIDES.get((num, nm(a), nm(b), cls)) or FARE_OVERRIDES.get((num, nm(b), nm(a), cls))
+                if _fo is not None:
+                    fare, src, date = _fo, 0, '2026-12-03'
                 if num in ('825', '826', '827', '828'):
                     pub = PUBLISHED.get((nm(a), nm(b))) or PUBLISHED.get((nm(b), nm(a)))
                     if pub and cls in pub:
