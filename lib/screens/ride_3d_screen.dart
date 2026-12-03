@@ -1000,7 +1000,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
               // Tapping empty map space clears the coach selection,
               // matching the schematic scene. A marker tap in the
               // same instant wins (guarded by _lastMarkerTapAt).
-              onTap: (_, _) {
+              onTap: (_, __) {
                 final markerTap = _lastMarkerTapAt;
                 if (markerTap != null &&
                     DateTime.now().difference(markerTap) <
