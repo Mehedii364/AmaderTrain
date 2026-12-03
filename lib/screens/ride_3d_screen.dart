@@ -1632,17 +1632,32 @@ class _RideScenePainter extends CustomPainter {
 
   void _paintSky(Canvas canvas, Size size, double horizonY) {
     final rect = Rect.fromLTWH(0, 0, size.width, horizonY + 2);
+    // Time-of-day sky (v2.1.1): dawn/dusk warmth from the real
+    // clock when in day mode; night toggle keeps the night sky.
+    final hour = DateTime.now().hour + DateTime.now().minute / 60;
+    final isDawn = !isNight && hour >= 5 && hour < 7.5;
+    final isDusk = !isNight && hour >= 17 && hour < 19.5;
     final gradient = isNight
         ? const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [Color(0xFF07142B), Color(0xFF12294D), Color(0xFF1D3A63)],
           )
-        : const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF9FD3EE), Color(0xFFCFEDF7), Color(0xFFFFF1CF)],
-          );
+        : (isDawn || isDusk)
+            ? const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFF7FA8D9),
+                  Color(0xFFF2B880),
+                  Color(0xFFFFD9A0),
+                ],
+              )
+            : const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFF9FD3EE), Color(0xFFCFEDF7), Color(0xFFFFF1CF)],
+              );
     canvas.drawRect(rect, Paint()..shader = gradient.createShader(rect));
     if (isNight) {
       _paintStars(canvas, size, horizonY);
@@ -2474,8 +2489,16 @@ class _RideScenePainter extends CustomPainter {
     _paintSideTrees(canvas, size, trackY, ppm, 0.45, 34, 0.75);
     _paintSideTrees(canvas, size, trackY, ppm, 0.85, 22, 0.42);
 
+    // Village houses (v2.1.1, parallax 0.6) + birds.
+    _paintSideHouses(canvas, size, trackY, ppm);
+    _paintBirds(canvas, size, horizonY);
+
     // Station platform when one is in view.
     _paintSideStation(canvas, size, trackY, ppm, headX);
+
+    // Level crossing (v2.1.1): barrier + flashing lights every
+    // ~900 m of travel.
+    _paintSideCrossing(canvas, size, trackY, ppm);
 
     // Ballast, sleepers, rails. Scroll uses visualDistance
     // (integrated from real speed, v2.1.0) so the track rushes
@@ -2498,9 +2521,27 @@ class _RideScenePainter extends CustomPainter {
     canvas.drawLine(Offset(0, trackY + 2), Offset(w, trackY + 2), railPaint);
     canvas.drawLine(Offset(0, trackY + 9), Offset(w, trackY + 9), railPaint);
 
-    // Poles (fast parallax, 1.0).
+    // Poles (fast parallax, 1.0) + overhead wires with sag.
     final poleSpacing = 48 * ppm;
     final poleOffset = -(scene.visualDistance * ppm) % poleSpacing;
+    final wirePaint = Paint()
+      ..color = isNight ? const Color(0xFF3D4E63) : const Color(0xFF4A4A4A)
+      ..strokeWidth = 1.3;
+    for (final wireY in [trackY - 88, trackY - 80]) {
+      final wirePath = Path();
+      for (var x = poleOffset - poleSpacing;
+          x < w + poleSpacing;
+          x += poleSpacing) {
+        wirePath.moveTo(x, wireY);
+        wirePath.quadraticBezierTo(
+          x + poleSpacing / 2,
+          wireY + 5,
+          x + poleSpacing,
+          wireY,
+        );
+      }
+      canvas.drawPath(wirePath, wirePaint);
+    }
     for (var x = poleOffset - poleSpacing; x < w + poleSpacing; x += poleSpacing) {
       canvas.drawLine(
         Offset(x, trackY + 4),
@@ -2548,6 +2589,142 @@ class _RideScenePainter extends CustomPainter {
     }
 
     if (scene.speedKmh > 55) _paintSpeedLines(canvas, size);
+  }
+
+  /// Village houses with tin roofs (v2.1.1), parallax 0.6.
+  void _paintSideHouses(Canvas canvas, Size size, double trackY, double ppm) {
+    const slotMeters = 55.0;
+    final spacing = slotMeters * ppm;
+    final offset = -(scene.visualDistance * ppm * 0.6) % spacing;
+    final baseSlot = (scene.visualDistance * 0.6 / slotMeters).floor();
+    for (var k = -1; k * spacing < size.width + spacing; k++) {
+      final hash = _hash(baseSlot + k * 7);
+      if (hash % 3 == 0) continue; // gaps between homesteads
+      final x = offset + k * spacing + (hash % 23);
+      final hw = 34.0 + (hash % 3) * 8;
+      final hh = 20.0 + (hash % 2) * 6;
+      final baseY = trackY - 6;
+      // Walls.
+      canvas.drawRect(
+        Rect.fromLTWH(x, baseY - hh, hw, hh),
+        Paint()
+          ..color = isNight
+              ? const Color(0xFF24344A)
+              : const Color(0xFFE8DCC3),
+      );
+      // Tin roof.
+      final roof = Path()
+        ..moveTo(x - 3, baseY - hh)
+        ..lineTo(x + hw / 2, baseY - hh - 10)
+        ..lineTo(x + hw + 3, baseY - hh)
+        ..close();
+      canvas.drawPath(
+        roof,
+        Paint()
+          ..color = isNight
+              ? const Color(0xFF31435C)
+              : const Color(0xFF9FB4C7),
+      );
+      // Door + window (lit at night).
+      canvas.drawRect(
+        Rect.fromLTWH(x + hw * 0.42, baseY - 12, 7, 12),
+        Paint()..color = const Color(0xFF5A4632),
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(x + hw * 0.12, baseY - hh + 6, 8, 7),
+        Paint()
+          ..color =
+              isNight ? const Color(0xFFFFD98A) : const Color(0xFFBFE3F2),
+      );
+    }
+  }
+
+  /// A few birds gliding across the sky (v2.1.1).
+  void _paintBirds(Canvas canvas, Size size, double horizonY) {
+    if (isNight) return;
+    final paint = Paint()
+      ..color = const Color(0xFF33506B)
+      ..strokeWidth = 1.6
+      ..style = PaintingStyle.stroke;
+    for (var i = 0; i < 5; i++) {
+      final drift = (scene.elapsed * (14 + i * 3) + i * 160) %
+          (size.width + 120);
+      final x = size.width + 60 - drift;
+      final y = horizonY * (0.22 + (i % 3) * 0.1) +
+          math.sin(scene.elapsed * 2 + i * 1.7) * 3;
+      final flap = math.sin(scene.elapsed * 9 + i * 2.1) * 3;
+      final path = Path()
+        ..moveTo(x - 7, y + flap)
+        ..quadraticBezierTo(x - 2, y - 2, x, y)
+        ..quadraticBezierTo(x + 2, y - 2, x + 7, y + flap);
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  /// Level crossing with lowered barrier + flashing lights
+  /// (v2.1.1), one every ~900 m of visual travel.
+  void _paintSideCrossing(Canvas canvas, Size size, double trackY, double ppm) {
+    const slotMeters = 900.0;
+    final spacing = slotMeters * ppm;
+    final offset = -(scene.visualDistance * ppm) % spacing;
+    for (var k = 0; k * spacing < size.width + spacing; k++) {
+      final x = offset + k * spacing;
+      if (x < -80 || x > size.width + 80) continue;
+      // Road crossing the track.
+      canvas.drawRect(
+        Rect.fromLTWH(x - 16, trackY - 4, 32, 22),
+        Paint()
+          ..color = isNight
+              ? const Color(0xFF2A3648)
+              : const Color(0xFF8D8578),
+      );
+      // Signal post + flashing red lights.
+      final postX = x + 22;
+      canvas.drawLine(
+        Offset(postX, trackY + 2),
+        Offset(postX, trackY - 46),
+        Paint()
+          ..color = const Color(0xFF3A3A3A)
+          ..strokeWidth = 3,
+      );
+      final flashOn = (scene.elapsed * 1.6).floor().isEven;
+      for (final (lx, on) in [(postX - 5, flashOn), (postX + 5, !flashOn)]) {
+        canvas.drawCircle(
+          Offset(lx, trackY - 50),
+          4,
+          Paint()
+            ..color = on
+                ? const Color(0xFFFF3B30)
+                : const Color(0xFF7A2A26),
+        );
+        if (on) {
+          canvas.drawCircle(
+            Offset(lx, trackY - 50),
+            9,
+            Paint()..color = const Color(0xFFFF3B30).withOpacity(0.25),
+          );
+        }
+      }
+      // Barrier arm (down while the train passes).
+      final moving = scene.speedKmh > 1;
+      final armEnd = moving
+          ? Offset(postX - 34, trackY - 34)
+          : Offset(postX - 10, trackY - 62);
+      canvas.drawLine(
+        Offset(postX, trackY - 30),
+        armEnd,
+        Paint()
+          ..color = const Color(0xFFFF3B30)
+          ..strokeWidth = 3.4,
+      );
+      canvas.drawLine(
+        Offset(postX, trackY - 30),
+        armEnd,
+        Paint()
+          ..color = Colors.white
+          ..strokeWidth = 1.4,
+      );
+    }
   }
 
   void _paintSideTrees(
@@ -2644,6 +2821,18 @@ class _RideScenePainter extends CustomPainter {
             Paint()..color = const Color(0xFFFFE9A8),
           );
         }
+      }
+      // Waiting passengers on the platform (v2.1.1).
+      final peoplePaint = Paint()
+        ..color = isNight ? const Color(0xFF0E1622) : const Color(0xFF33475B);
+      for (var pi = 0; pi < 6; pi++) {
+        final px = cx - 120 + pi * 44 + (_hash(i * 31 + pi) % 13);
+        final bob = math.sin(scene.elapsed * 2 + pi * 1.9) * 0.8;
+        canvas.drawCircle(Offset(px, trackY - 16 + bob), 3.2, peoplePaint);
+        canvas.drawRect(
+          Rect.fromLTWH(px - 2.4, trackY - 13 + bob, 4.8, 11),
+          peoplePaint,
+        );
       }
     }
   }
@@ -2910,13 +3099,36 @@ class _RideScenePainter extends CustomPainter {
           );
         }
       }
-      // Doors near both ends.
-      final doorPaint = Paint()
-        ..color = _shade(body, 0.8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4;
-      canvas.drawRect(Rect.fromLTWH(rearX + 3, bodyTop + 8, 7, bodyH - 10), doorPaint);
-      canvas.drawRect(Rect.fromLTWH(frontX - 10, bodyTop + 8, 7, bodyH - 10), doorPaint);
+      // Doors near both ends — open with a dark doorway and a
+      // step while dwelling at a station (v2.1.1).
+      final atStation = scene.motion.atStationIndex != null;
+      if (atStation) {
+        final doorwayPaint = Paint()..color = const Color(0xFF14181D);
+        canvas.drawRect(
+          Rect.fromLTWH(rearX + 3, bodyTop + 8, 8, bodyH - 8),
+          doorwayPaint,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(frontX - 11, bodyTop + 8, 8, bodyH - 8),
+          doorwayPaint,
+        );
+        final stepPaint = Paint()..color = _underColor;
+        canvas.drawRect(
+          Rect.fromLTWH(rearX + 2, bodyBottom, 10, 3),
+          stepPaint,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(frontX - 12, bodyBottom, 10, 3),
+          stepPaint,
+        );
+      } else {
+        final doorPaint = Paint()
+          ..color = _shade(body, 0.8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4;
+        canvas.drawRect(Rect.fromLTWH(rearX + 3, bodyTop + 8, 7, bodyH - 10), doorPaint);
+        canvas.drawRect(Rect.fromLTWH(frontX - 10, bodyTop + 8, 7, bodyH - 10), doorPaint);
+      }
     }
 
     // Gold stripe.
