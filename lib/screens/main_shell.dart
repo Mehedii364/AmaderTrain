@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/journey.dart';
 import '../providers/app_state.dart';
@@ -15,6 +16,7 @@ import '../services/location_service.dart';
 import '../services/push_notification_service.dart';
 import '../services/smart_alert_service.dart';
 import '../services/station_alarm_service.dart';
+import '../services/update_service.dart';
 import 'chats_list_screen.dart';
 import 'home_screen.dart';
 import 'live_trains_screen.dart';
@@ -59,7 +61,53 @@ class _MainShellState extends State<MainShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_evaluateSmartAlerts());
       unawaited(_initNotifications());
+      unawaited(_checkUpdate());
     });
+  }
+
+  /// v2.11.0: free-store builds have no store auto-update —
+  /// check the website for a newer version and prompt once.
+  Future<void> _checkUpdate() async {
+    if (!mounted) return;
+    try {
+      final service = UpdateService();
+      final update = await service.checkForUpdate();
+      if (update == null || !mounted) return;
+      final strings = context.read<AppState>().strings;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(strings.get('update_available_title')),
+          content: Text(
+            '${strings.get('update_available_body', {
+                  'new': update.latestVersion,
+                  'current': update.currentVersion,
+                })}${update.note.isEmpty ? '' : '\n\n${update.note}'}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await service.dismiss(update.latestVersion);
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: Text(strings.get('update_later')),
+            ),
+            FilledButton(
+              onPressed: () async {
+                await launchUrl(
+                  Uri.parse(update.downloadUrl),
+                  mode: LaunchMode.externalApplication,
+                );
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: Text(strings.get('update_now')),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      // Update check must never break the shell.
+    }
   }
 
   /// v2.0.9: resume a configured station alarm, route notification
