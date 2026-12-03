@@ -14,13 +14,9 @@ class StationGuideCard extends StatelessWidget {
   const StationGuideCard({
     super.key,
     required this.guide,
-    this.facilities,
   });
 
   final StationGuide guide;
-
-  /// Verified-known facilities, or null → "তথ্য যাচাই বাকি".
-  final StationFacilities? facilities;
 
   IconData _modeIcon(String modeKey) => switch (modeKey) {
         'guide_mode_rickshaw' => Icons.pedal_bike_outlined,
@@ -111,61 +107,6 @@ class StationGuideCard extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 16),
-            // Station facilities (only well-known major stations;
-            // otherwise an honest "verification pending" state).
-            Row(
-              children: [
-                Icon(Icons.meeting_room_outlined,
-                    color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  strings.get('station_facilities_title'),
-                  style: theme.textTheme.titleSmall,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (facilities == null)
-              Text(
-                strings.get('facility_unverified'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              )
-            else ...[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  if (facilities!.waitingRoom)
-                    Chip(
-                      avatar: const Icon(Icons.chair_outlined, size: 16),
-                      label: Text(strings.get('facility_waiting_room')),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  if (facilities!.toilet)
-                    Chip(
-                      avatar: const Icon(Icons.wc_outlined, size: 16),
-                      label: Text(strings.get('facility_toilet')),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  if (facilities!.foodStalls)
-                    Chip(
-                      avatar: const Icon(Icons.fastfood_outlined, size: 16),
-                      label: Text(strings.get('facility_food_stalls')),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                strings.get(facilities!.ticketCounterNoteKey),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
           ],
         ),
       ),
