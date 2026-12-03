@@ -630,7 +630,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
     String lang,
   ) {
     final remaining = remainingDistanceKm(progress);
-    final percent = (progress.progressFraction * 100).toStringAsFixed(0);
+    final percent = (progress.progressFraction * 100).round();
     final delay = progress.delayMinutes;
     final delayText = delay == null
         ? strings.get('delay_unknown')
