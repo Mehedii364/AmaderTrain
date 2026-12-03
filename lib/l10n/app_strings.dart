@@ -244,6 +244,11 @@ class AppStrings {
       'ride_now_at': 'Now at',
       'ride_km_away': 'km away',
       'ride_bridge_crossing': 'Crossing bridge',
+      'legend_live': 'Live (passenger report)',
+      'legend_stale': 'Live report over 10 min old',
+      'legend_estimated': 'Timetable estimate',
+      'legend_bridge': 'Bridge segment',
+      'legend_rail_line': 'Rail line (dim = travelled)',
       'no_live_trains': 'No trains reporting live right now',
       'no_live_trains_detail':
           'Live positions come from passengers sharing their location. Check back later, or share your own ride.',
@@ -1337,6 +1342,11 @@ class AppStrings {
       'ride_now_at': 'এখন',
       'ride_km_away': 'কিমি দূরে',
       'ride_bridge_crossing': 'ব্রিজ পার হচ্ছি',
+      'legend_live': 'লাইভ (যাত্রীর রিপোর্ট)',
+      'legend_stale': '১০ মিনিটের বেশি পুরনো রিপোর্ট',
+      'legend_estimated': 'সময়সূচি অনুমান',
+      'legend_bridge': 'ব্রিজ অংশ',
+      'legend_rail_line': 'রেললাইন (হালকা = পার হওয়া পথ)',
       'no_live_trains': 'এই মুহূর্তে কোনো ট্রেন লাইভ নেই',
       'no_live_trains_detail':
           'লাইভ অবস্থান আসে যাত্রীদের শেয়ার করা তথ্য থেকে। পরে আবার দেখুন, অথবা আপনার যাত্রা শেয়ার করুন।',
