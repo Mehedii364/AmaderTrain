@@ -108,7 +108,7 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
           const SizedBox(height: 4),
           Text(
             strings.get('last_updated',
-                {'date': DateFormat.yMd(appState.language == 'bn' ? 'bn' : 'en_US').add_Hm().format(generated)}),
+                {'date': DateFormat.yMd(context.read<AppState>().language == 'bn' ? 'bn' : 'en_US').add_Hm().format(generated)}),
             style: Theme.of(context)
                 .textTheme
                 .bodySmall
