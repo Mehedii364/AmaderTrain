@@ -18,6 +18,7 @@ import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/notification_settings_service.dart';
+import '../services/ride_sound_service.dart';
 import '../widgets/coach_info_card.dart';
 import '../widgets/coach_strip.dart';
 import '../widgets/empty_state.dart';
@@ -134,6 +135,16 @@ class _RideScene extends ChangeNotifier {
   /// rear-first order; orbit sorts by view depth.
   List<int> coachHitOrder = const [];
 
+  /// Bridge segments on this route (v2.5.0): [startM, endM]
+  /// pairs along the route where the train crosses a major
+  /// river bridge (Hardinge, Jamuna, Meghna, Teesta, Rupsa).
+  /// [onBridge] is true while the locomotive is within the
+  /// middle of one; drives bridge visuals + bridge sound.
+  List<List<double>> bridgeSegments = const [];
+  List<String> bridgeNames = const [];
+  bool onBridge = false;
+  String? bridgeName;
+
   void tick() => notifyListeners();
 }
 
@@ -180,6 +191,8 @@ class _Ride3DScreenState extends State<Ride3DScreen>
   bool _backgroundTouched = false;
 
   final _RideScene _scene = _RideScene();
+  final RideSoundService _rideSound = RideSoundService();
+  bool _announcedAtStation = false;
   final SpeedSmoother _smoother = SpeedSmoother();
   late final AnimationController _ticker;
   DateTime _lastFrame = DateTime.now();
@@ -269,6 +282,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
   void dispose() {
     _timer?.cancel();
     _gpsSub?.cancel();
+    _rideSound.dispose();
     _ticker.dispose();
     _scene.dispose();
     _satelliteMapController.dispose();
@@ -312,6 +326,46 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     _scene.speedKmh = _smoother.advance(dt, targetSpeed);
     _scene.visualDistance += _scene.speedKmh / 3.6 * dt;
     _scene.elapsed += dt;
+
+    // Bridge state (v2.5.0): locomotive inside a bridge segment.
+    _scene.onBridge = false;
+    _scene.bridgeName = null;
+    for (var bi = 0; bi < _scene.bridgeSegments.length; bi++) {
+      final seg = _scene.bridgeSegments[bi];
+      if (_scene.headDistance >= seg[0] && _scene.headDistance <= seg[1]) {
+        _scene.onBridge = true;
+        _scene.bridgeName = _scene.bridgeNames[bi];
+        break;
+      }
+    }
+
+    // Ride sound engine (v2.5.0): follows the same sound
+    // toggle as alerts; real speed drives tempo/pitch.
+    final soundOn =
+        context.read<NotificationSettingsService>().settings.soundEnabled;
+    if (soundOn != _rideSound.enabled) {
+      _rideSound.setEnabled(soundOn);
+    }
+    final dwelling = motion.phase == RidePhase.dwelling;
+    final braking = motion.phase == RidePhase.running &&
+        targetSpeed < _scene.speedKmh - 2;
+    _rideSound.update(
+      speedKmh: _scene.speedKmh,
+      visualDistance: _scene.visualDistance,
+      dwelling: dwelling,
+      onBridge: _scene.onBridge,
+      braking: braking,
+    );
+    // Arrival announcement once per station dwell.
+    if (dwelling && !_announcedAtStation) {
+      _announcedAtStation = true;
+      final at = motion.atStationIndex;
+      if (at != null && at >= 0 && at < _scene.stops.length) {
+        _rideSound.announce(_scene.stops[at].station.nameFor('bn'));
+      }
+    } else if (!dwelling) {
+      _announcedAtStation = false;
+    }
     // Smooth scene zoom toward its target (v2.2.0).
     if ((_zoomTarget - _zoom).abs() > 0.001) {
       _zoom += (_zoomTarget - _zoom) * (1 - math.exp(-dt * 7));
@@ -387,6 +441,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     _scene.stops = detail.stops;
     _scene.fractions = stopRouteFractions(detail.stops);
     _scene.routeLengthMeters = sceneRouteLengthMeters(detail.stops);
+    _computeBridgeSegments(detail.stops);
     final vehicleCount =
         formationForTrainType(detail.train.trainType).length;
     _scene.trainLengthMeters = trainLengthMeters(vehicleCount);
@@ -398,6 +453,39 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     }
     _smoother.reset();
     _lastFrame = DateTime.now();
+  }
+
+  /// Major river-bridge segments (v2.5.0) matched by station
+  /// slug pairs on consecutive stops. Only well-known bridges
+  /// are listed; the bridge occupies the middle of its segment.
+  void _computeBridgeSegments(List<TrainStop> stops) {
+    const bridges = <List<String>>[
+      ['paksey', 'bheramara', 'হার্ডিঞ্জ ব্রিজ'],
+      ['ibrahimabad', 'bhuiyapur', 'যমুনা ব্রিজ'],
+      ['bhairab', 'ashuganj', 'মেঘনা ব্রিজ'],
+      ['kaunia', 'teesta', 'তিস্তা ব্রিজ'],
+      ['khulna', 'rupsa', 'রূপসা ব্রিজ'],
+    ];
+    final segments = <List<double>>[];
+    final names = <String>[];
+    bool has(String slug, String key) => slug.toLowerCase().contains(key);
+    for (var i = 0; i + 1 < stops.length; i++) {
+      final a = stops[i].station.slug;
+      final b = stops[i + 1].station.slug;
+      for (final br in bridges) {
+        if ((has(a, br[0]) && has(b, br[1])) ||
+            (has(a, br[1]) && has(b, br[0]))) {
+          final start = _scene.fractions[i] * _scene.routeLengthMeters;
+          final end = _scene.fractions[i + 1] * _scene.routeLengthMeters;
+          final mid = (start + end) / 2;
+          final half = (end - start) * 0.22;
+          segments.add([mid - half, mid + half]);
+          names.add(br[2]);
+        }
+      }
+    }
+    _scene.bridgeSegments = segments;
+    _scene.bridgeNames = names;
   }
 
   Future<void> _tick() async {
@@ -1300,6 +1388,18 @@ class _Ride3DScreenState extends State<Ride3DScreen>
       return lang == 'bn' ? _toBnDigits(text) : text;
     }
 
+    // On a bridge (v2.5.0): name the bridge above the train.
+    if (_scene.onBridge && _scene.bridgeName != null) {
+      return _stationPill(
+        icon: Icons.waves,
+        label: strings.get('ride_bridge_crossing'),
+        name: _scene.bridgeName!,
+        detail: null,
+        big: true,
+        opacity: 1,
+      );
+    }
+
     // Dwelling at a station: name the station we are standing at.
     if (_scene.motion.phase == RidePhase.dwelling) {
       var best = -1;
@@ -1315,7 +1415,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
         return _stationPill(
           icon: Icons.train,
           label: strings.get('ride_now_at'),
-          name: stops[best].stationNameFor(lang),
+          name: stops[best].station.nameFor(lang),
           detail: null,
           big: true,
           opacity: 1,
@@ -1333,7 +1433,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     }
     if (next < 0) return const SizedBox.shrink();
     final distMeters = fractions[next] * routeLen - head;
-    final name = stops[next].stationNameFor(lang);
+    final name = stops[next].station.nameFor(lang);
     if (distMeters <= 2500) {
       // Fade/scale in between 2.5 km and 2.0 km.
       final t = ((2500 - distMeters) / 500).clamp(0.0, 1.0);
@@ -2680,6 +2780,9 @@ class _RideScenePainter extends CustomPainter {
     _paintSideHouses(canvas, size, trackY, ppm);
     _paintBirds(canvas, size, horizonY);
 
+    // Bridge (v2.5.0): river water + far truss behind the train.
+    if (scene.onBridge) _paintSideBridgeFar(canvas, size, trackY, ppm);
+
     // Station platform when one is in view.
     _paintSideStation(canvas, size, trackY, ppm, headX);
 
@@ -2882,6 +2985,83 @@ class _RideScenePainter extends CustomPainter {
     }
 
     if (scene.speedKmh > 55) _paintSpeedLines(canvas, size);
+
+    // Bridge near railing in front of the train (v2.5.0).
+    if (scene.onBridge) _paintSideBridgeNear(canvas, size, trackY, ppm);
+  }
+
+  /// Far side of a river bridge: water below, steel truss
+  /// behind the train, girder under the track (v2.5.0).
+  void _paintSideBridgeFar(
+    Canvas canvas,
+    Size size,
+    double trackY,
+    double ppm,
+  ) {
+    final w = size.width;
+    final h = size.height;
+    // River water.
+    final water = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: isNight
+            ? [const Color(0xFF14304A), const Color(0xFF0B1E30)]
+            : [const Color(0xFF5E9CC4), const Color(0xFF2F6B96)],
+      ).createShader(Rect.fromLTWH(0, trackY + 26, w, h - trackY - 26));
+    canvas.drawRect(Rect.fromLTWH(0, trackY + 26, w, h - trackY - 26), water);
+    // Moving wave sparkles.
+    final wavePaint = Paint()
+      ..color = Colors.white.withOpacity(isNight ? 0.18 : 0.4)
+      ..strokeWidth = 1.4;
+    final waveSpacing = 26.0;
+    final waveOff = -(scene.visualDistance * ppm * 0.35) % waveSpacing;
+    for (var x = waveOff; x < w; x += waveSpacing) {
+      for (var r = 0; r < 3; r++) {
+        final y = trackY + 40 + r * 22 + ((x * 7 + r * 13) % 7);
+        if (y > h - 8) continue;
+        canvas.drawLine(Offset(x, y), Offset(x + 12, y), wavePaint);
+      }
+    }
+    // Girder under track.
+    canvas.drawRect(
+      Rect.fromLTWH(0, trackY + 13, w, 12),
+      Paint()..color = isNight ? const Color(0xFF3A4656) : const Color(0xFF5B6B7C),
+    );
+    // Far truss: posts + diagonals above the train.
+    final truss = Paint()
+      ..color = (isNight ? const Color(0xFF54677E) : const Color(0xFF7A8CA0))
+          .withOpacity(0.85)
+      ..strokeWidth = 3;
+    final postSpacing = 22 * ppm;
+    final postOff = -(scene.visualDistance * ppm) % postSpacing;
+    final topY = trackY - 118;
+    canvas.drawLine(Offset(0, topY), Offset(w, topY), truss);
+    for (var x = postOff - postSpacing; x < w + postSpacing; x += postSpacing) {
+      canvas.drawLine(Offset(x, trackY + 10), Offset(x, topY), truss);
+      canvas.drawLine(Offset(x, trackY + 10), Offset(x + postSpacing, topY), truss);
+    }
+  }
+
+  /// Near railing of the bridge, drawn over the train's lower
+  /// edge so the train reads as *on* the bridge (v2.5.0).
+  void _paintSideBridgeNear(
+    Canvas canvas,
+    Size size,
+    double trackY,
+    double ppm,
+  ) {
+    final w = size.width;
+    final rail = Paint()
+      ..color = isNight ? const Color(0xFF6E8299) : const Color(0xFF93A7BC)
+      ..strokeWidth = 2.6;
+    canvas.drawLine(Offset(0, trackY - 26), Offset(w, trackY - 26), rail);
+    canvas.drawLine(Offset(0, trackY - 8), Offset(w, trackY - 8), rail);
+    final postSpacing = 11 * ppm;
+    final postOff = -(scene.visualDistance * ppm) % postSpacing;
+    for (var x = postOff; x < w + postSpacing; x += postSpacing) {
+      canvas.drawLine(Offset(x, trackY + 12), Offset(x, trackY - 26), rail);
+    }
   }
 
   /// Village houses with tin roofs (v2.1.1), parallax 0.6.
@@ -3125,6 +3305,81 @@ class _RideScenePainter extends CustomPainter {
         canvas.drawRect(
           Rect.fromLTWH(px - 2.4, trackY - 13 + bob, 4.8, 11),
           peoplePaint,
+        );
+      }
+
+      // Boarding guidance (v2.5.0): while the train stands at
+      // this station, platform-edge green lights pulse and
+      // coach-position markers show where each coach stops,
+      // with a boarding arrow toward the platform side.
+      if (isAt) {
+        final pulse = 0.55 + 0.45 * math.sin(scene.elapsed * 4);
+        for (var lx = cx - 165; lx < cx + 165; lx += 22) {
+          canvas.drawCircle(
+            Offset(lx, trackY + 4),
+            3.4,
+            Paint()
+              ..color = const Color(0xFF2EE66B).withOpacity(0.35 + 0.5 * pulse),
+          );
+          canvas.drawCircle(
+            Offset(lx, trackY + 4),
+            1.6,
+            Paint()..color = const Color(0xFFB9FFD2),
+          );
+        }
+        // Coach markers above the platform at coach centres.
+        for (var ci = 0; ci < formation.length; ci++) {
+          final unit = formation[ci];
+          final frontX = headX - ci * _vehicleLen * ppm;
+          final lenPx = (unit.kind == CoachKind.locomotive
+                  ? _locoLen
+                  : _vehicleLen) *
+              ppm;
+          final mx = frontX - lenPx / 2;
+          if (mx < cx - 175 || mx > cx + 175) continue;
+          final markerRect = Rect.fromCenter(
+            center: Offset(mx, trackY - 96),
+            width: 26,
+            height: 18,
+          );
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(markerRect, const Radius.circular(4)),
+            Paint()..color = _gold,
+          );
+          _drawText(
+            canvas,
+            unit.letter ?? (language == 'bn' ? 'ইঞ্জিন' : 'Loco'),
+            markerRect.center,
+            11,
+            const Color(0xFF1B4332),
+            bold: true,
+          );
+          canvas.drawLine(
+            Offset(mx, trackY - 86),
+            Offset(mx, trackY - 62),
+            Paint()
+              ..color = _gold.withOpacity(0.8)
+              ..strokeWidth = 1.6,
+          );
+        }
+        // Boarding arrow toward the platform (down = this side).
+        final arrowY = trackY - 112 + math.sin(scene.elapsed * 3) * 2;
+        final arrow = Path()
+          ..moveTo(cx - 9, arrowY)
+          ..lineTo(cx + 9, arrowY)
+          ..lineTo(cx, arrowY + 12)
+          ..close();
+        canvas.drawPath(
+          arrow,
+          Paint()..color = const Color(0xFF2EE66B).withOpacity(0.9),
+        );
+        _drawText(
+          canvas,
+          language == 'bn' ? 'এই দিকে উঠুন · নামুন' : 'Board / alight this side',
+          Offset(cx, arrowY - 12),
+          11,
+          Colors.white,
+          bold: true,
         );
       }
     }
