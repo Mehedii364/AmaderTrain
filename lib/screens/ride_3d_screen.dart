@@ -882,6 +882,22 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                           builder: (context, _) => _speedometer(strings),
                         ),
                       ),
+                      // Station banner (v2.4.0): next station name
+                      // floats above the train as it approaches,
+                      // with distance remaining; while dwelling it
+                      // shows the current station.
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 10,
+                        child: Center(
+                          child: AnimatedBuilder(
+                            animation: _scene,
+                            builder: (context, _) =>
+                                _stationBanner(strings, lang),
+                          ),
+                        ),
+                      ),
                       Positioned(
                         right: 8,
                         bottom: 8,
@@ -1262,6 +1278,145 @@ class _Ride3DScreenState extends State<Ride3DScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Station banner (v2.4.0): floats above the train. Within
+  /// 2.5 km of the next station it shows the station name big
+  /// with the distance remaining; while dwelling it shows the
+  /// current station; farther away only a small chip remains.
+  Widget _stationBanner(AppStrings strings, String lang) {
+    final stops = _scene.stops;
+    final fractions = _scene.fractions;
+    if (stops.isEmpty || fractions.length != stops.length) {
+      return const SizedBox.shrink();
+    }
+    final head = _scene.headDistance;
+    final routeLen = _scene.routeLengthMeters;
+    String fmtKm(double meters) {
+      final km = meters / 1000;
+      final text = km >= 10 ? km.toStringAsFixed(0) : km.toStringAsFixed(1);
+      return lang == 'bn' ? _toBnDigits(text) : text;
+    }
+
+    // Dwelling at a station: name the station we are standing at.
+    if (_scene.motion.phase == RidePhase.dwelling) {
+      var best = -1;
+      var bestDist = double.infinity;
+      for (var i = 0; i < stops.length; i++) {
+        final d = (fractions[i] * routeLen - head).abs();
+        if (d < bestDist) {
+          bestDist = d;
+          best = i;
+        }
+      }
+      if (best >= 0 && bestDist < 400) {
+        return _stationPill(
+          icon: Icons.train,
+          label: strings.get('ride_now_at'),
+          name: stops[best].stationNameFor(lang),
+          detail: null,
+          big: true,
+          opacity: 1,
+        );
+      }
+    }
+
+    // Next station ahead of the locomotive front.
+    var next = -1;
+    for (var i = 0; i < stops.length; i++) {
+      if (fractions[i] * routeLen > head + 10) {
+        next = i;
+        break;
+      }
+    }
+    if (next < 0) return const SizedBox.shrink();
+    final distMeters = fractions[next] * routeLen - head;
+    final name = stops[next].stationNameFor(lang);
+    if (distMeters <= 2500) {
+      // Fade/scale in between 2.5 km and 2.0 km.
+      final t = ((2500 - distMeters) / 500).clamp(0.0, 1.0);
+      return Transform.scale(
+        scale: 0.85 + 0.15 * t,
+        child: _stationPill(
+          icon: Icons.location_on,
+          label: strings.get('ride_next_station'),
+          name: name,
+          detail: '${fmtKm(distMeters)} ${strings.get('ride_km_away')}',
+          big: true,
+          opacity: 0.35 + 0.65 * t,
+        ),
+      );
+    }
+    return _stationPill(
+      icon: Icons.location_on,
+      label: strings.get('ride_next_station'),
+      name: name,
+      detail: '${fmtKm(distMeters)} ${strings.get('ride_km_away')}',
+      big: false,
+      opacity: 0.85,
+    );
+  }
+
+  String _toBnDigits(String s) {
+    const bn = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+    return s.replaceAllMapped(RegExp(r'[0-9]'), (m) => bn[int.parse(m[0]!)]);
+  }
+
+  Widget _stationPill({
+    required IconData icon,
+    required String label,
+    required String name,
+    required String? detail,
+    required bool big,
+    required double opacity,
+  }) {
+    return Opacity(
+      opacity: opacity,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: big ? 16 : 10,
+          vertical: big ? 8 : 4,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xE61B4332),
+          borderRadius: BorderRadius.circular(big ? 18 : 12),
+          border: Border.all(color: const Color(0xFFC9A227), width: 1.4),
+          boxShadow: const [
+            BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 3)),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: const Color(0xFFC9A227), size: big ? 20 : 14),
+            const SizedBox(width: 6),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: big ? 10 : 8,
+                    height: 1.1,
+                  ),
+                ),
+                Text(
+                  detail == null ? name : '$name · $detail',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: big ? 17 : 12,
+                    fontWeight: FontWeight.bold,
+                    height: 1.15,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
