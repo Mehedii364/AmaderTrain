@@ -150,6 +150,8 @@ class _Ride3DScreenState extends State<Ride3DScreen>
   bool _isNight = false;
   _RideCamera _camera = _RideCamera.chase;
   double _zoom = 1.0;
+  double _zoomTarget = 1.0;
+  double _scaleStartZoom = 1.0;
   _RideBackground _background = _RideBackground.schematic;
   LatLng? _trainPosition;
   int? _selectedCoach;
@@ -310,6 +312,11 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     _scene.speedKmh = _smoother.advance(dt, targetSpeed);
     _scene.visualDistance += _scene.speedKmh / 3.6 * dt;
     _scene.elapsed += dt;
+    // Smooth scene zoom toward its target (v2.2.0).
+    if ((_zoomTarget - _zoom).abs() > 0.001) {
+      _zoom += (_zoomTarget - _zoom) * (1 - math.exp(-dt * 7));
+      if (mounted) setState(() {});
+    }
 
     // Real-area camera (v2.1.0): glide toward the latest train
     // position and track its heading, so the satellite view
@@ -575,6 +582,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
   void _onScaleStart(ScaleStartDetails details) {
     _scaleStartDistance = _scene.orbitDistanceTarget;
     _scaleStartScale = 1;
+    _scaleStartZoom = _zoomTarget;
     _lastFocal = details.focalPoint;
   }
 
@@ -593,6 +601,16 @@ class _Ride3DScreenState extends State<Ride3DScreen>
 
     if (details.pointerCount >= 2) {
       if (_camera == _RideCamera.driver) return;
+      // Side/chase: pinch zooms the scene smoothly toward the
+      // train (v2.2.0) — the train stays locked on the line,
+      // only the view scale changes. Orbit: pinch dollies.
+      if (_camera == _RideCamera.side || _camera == _RideCamera.chase) {
+        _zoomTarget = (_scaleStartZoom *
+                details.scale /
+                _scaleStartScale.clamp(0.2, 5.0))
+            .clamp(0.6, 2.5);
+        return;
+      }
       final wasOrbit = _camera == _RideCamera.orbit;
       _ensureOrbit();
       if (!wasOrbit) {
@@ -1087,7 +1105,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
       return;
     }
     setState(() {
-      _zoom = (_zoom + 0.2).clamp(0.7, 1.6);
+      _zoomTarget = (_zoomTarget + 0.25).clamp(0.6, 2.5);
     });
   }
 
@@ -1108,7 +1126,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
       return;
     }
     setState(() {
-      _zoom = (_zoom - 0.2).clamp(0.7, 1.6);
+      _zoomTarget = (_zoomTarget - 0.25).clamp(0.6, 2.5);
     });
   }
 
@@ -2523,6 +2541,15 @@ class _RideScenePainter extends CustomPainter {
       Rect.fromLTWH(0, trackY - 3, w, 16),
       Paint()..color = _ballastColor,
     );
+    // Ballast bed shading: darker shoulders, lighter crown.
+    canvas.drawRect(
+      Rect.fromLTWH(0, trackY - 3, w, 3),
+      Paint()..color = Colors.white.withOpacity(isNight ? 0.05 : 0.14),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, trackY + 10, w, 3),
+      Paint()..color = Colors.black.withOpacity(0.18),
+    );
     final speckPaint = Paint()
       ..color = (isNight ? Colors.white : Colors.black).withOpacity(0.16);
     final speckLight = Paint()
@@ -2550,18 +2577,59 @@ class _RideScenePainter extends CustomPainter {
           ..color = _shade(_sleeperColor, tone)
           ..strokeWidth = 3,
       );
+      // Sleeper top face highlight (slight 3D).
+      canvas.drawLine(
+        Offset(x - 1.2, trackY - 2),
+        Offset(x - 1.2, trackY + 12),
+        Paint()
+          ..color = Colors.white.withOpacity(isNight ? 0.06 : 0.14)
+          ..strokeWidth = 0.9,
+      );
     }
-    final railPaint = Paint()
-      ..color = _railColor
-      ..strokeWidth = 2.6;
-    canvas.drawLine(Offset(0, trackY + 2), Offset(w, trackY + 2), railPaint);
-    canvas.drawLine(Offset(0, trackY + 9), Offset(w, trackY + 9), railPaint);
+    // Steel rails with profile: bright head, darker web, foot.
+    for (final ry in [trackY + 2, trackY + 9]) {
+      canvas.drawLine(
+        Offset(0, ry + 1.6),
+        Offset(w, ry + 1.6),
+        Paint()
+          ..color = _shade(_railColor, 0.62)
+          ..strokeWidth = 1.4,
+      );
+      canvas.drawLine(
+        Offset(0, ry),
+        Offset(w, ry),
+        Paint()
+          ..color = _railColor
+          ..strokeWidth = 2.4,
+      );
+    }
     // Rail-top shine (polished steel where wheels run).
     final shinePaint = Paint()
       ..color = Colors.white.withOpacity(isNight ? 0.35 : 0.65)
       ..strokeWidth = 0.9;
     canvas.drawLine(Offset(0, trackY + 1), Offset(w, trackY + 1), shinePaint);
     canvas.drawLine(Offset(0, trackY + 8), Offset(w, trackY + 8), shinePaint);
+    // Rail joints (fishplates) every ~12 m.
+    final jointSpacing = 12 * ppm;
+    final jointOffset = -(scene.visualDistance * ppm) % jointSpacing;
+    for (var x = jointOffset; x < w + jointSpacing; x += jointSpacing) {
+      for (final ry in [trackY + 2, trackY + 9]) {
+        canvas.drawRect(
+          Rect.fromCenter(center: Offset(x, ry + 0.6), width: 7, height: 3),
+          Paint()..color = _shade(_railColor, 0.5),
+        );
+        canvas.drawCircle(
+          Offset(x - 2, ry + 0.6),
+          0.7,
+          Paint()..color = _shade(_railColor, 1.2),
+        );
+        canvas.drawCircle(
+          Offset(x + 2, ry + 0.6),
+          0.7,
+          Paint()..color = _shade(_railColor, 1.2),
+        );
+      }
+    }
 
     // Poles (fast parallax, 1.0) + overhead wires with sag.
     final poleSpacing = 48 * ppm;
@@ -2926,7 +2994,7 @@ class _RideScenePainter extends CustomPainter {
     }
     final bodyH = 46.0;
     final sway = math.sin(scene.visualDistance / 8 + index * 1.1) *
-        1.15 *
+        0.8 *
         _speedFactor;
     final pitch = math.sin(scene.visualDistance / 11 + index * 0.9) *
         0.006 *
