@@ -240,6 +240,9 @@ class AppStrings {
       'speed': 'Speed',
       'reported_at': 'Reported',
       'next_stop': 'Next stop',
+      'ride_next_station': 'Next station',
+      'ride_now_at': 'Now at',
+      'ride_km_away': 'km away',
       'no_live_trains': 'No trains reporting live right now',
       'no_live_trains_detail':
           'Live positions come from passengers sharing their location. Check back later, or share your own ride.',
@@ -1329,6 +1332,9 @@ class AppStrings {
       'speed': 'গতি',
       'reported_at': 'রিপোর্ট করা হয়েছে',
       'next_stop': 'পরের স্টপ',
+      'ride_next_station': 'পরবর্তী স্টেশন',
+      'ride_now_at': 'এখন',
+      'ride_km_away': 'কিমি দূরে',
       'no_live_trains': 'এই মুহূর্তে কোনো ট্রেন লাইভ নেই',
       'no_live_trains_detail':
           'লাইভ অবস্থান আসে যাত্রীদের শেয়ার করা তথ্য থেকে। পরে আবার দেখুন, অথবা আপনার যাত্রা শেয়ার করুন।',
