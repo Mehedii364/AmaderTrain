@@ -276,6 +276,11 @@ class AppStrings {
       'ride_weather': 'Weather at train',
       'share_journey': 'Share live journey',
       'share_journey_text': 'Follow my train live: {train}',
+      'update_available_title': 'Update available',
+      'update_available_body':
+          'Version {new} is out (you have {current}). Download the new version to get the latest features.',
+      'update_now': 'Update now',
+      'update_later': 'Later',
       'no_live_trains': 'No trains reporting live right now',
       'no_live_trains_detail':
           'Live positions come from passengers sharing their location. Check back later, or share your own ride.',
@@ -1401,6 +1406,11 @@ class AppStrings {
       'ride_weather': 'ট্রেনের কাছে আবহাওয়া',
       'share_journey': 'যাত্রা লাইভ শেয়ার করুন',
       'share_journey_text': 'আমার ট্রেন লাইভ দেখুন: {train}',
+      'update_available_title': 'নতুন আপডেট এসেছে',
+      'update_available_body':
+          'নতুন সংস্করণ {new} বেরিয়েছে (আপনার আছে {current})। নতুন ফিচার পেতে আপডেট করুন।',
+      'update_now': 'এখনই আপডেট করুন',
+      'update_later': 'পরে',
       'no_live_trains': 'এই মুহূর্তে কোনো ট্রেন লাইভ নেই',
       'no_live_trains_detail':
           'লাইভ অবস্থান আসে যাত্রীদের শেয়ার করা তথ্য থেকে। পরে আবার দেখুন, অথবা আপনার যাত্রা শেয়ার করুন।',
