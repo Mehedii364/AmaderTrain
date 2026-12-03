@@ -6,6 +6,7 @@ import '../config/app_config.dart';
 import '../providers/app_state.dart';
 import '../services/auth_service.dart';
 import '../services/backup_service.dart';
+import '../services/drive_backup_service.dart';
 import '../services/favourites_service.dart';
 import '../services/local_data_service.dart';
 import '../services/local_data_wipe.dart';
@@ -222,6 +223,42 @@ class SettingsScreen extends StatelessWidget {
           Card(
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(Icons.cloud_upload),
+                  title: Text(strings.get('drive_backup')),
+                  subtitle: Text(strings.get('drive_backup_sub')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final ok = await DriveBackupService().backupNow();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(ok
+                            ? strings.get('drive_backup_done')
+                            : strings.get('backup_failed')),
+                      ),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.cloud_download),
+                  title: Text(strings.get('drive_restore')),
+                  subtitle: Text(strings.get('drive_restore_sub')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final count = await DriveBackupService().restoreNow();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(count != null && count > 0
+                            ? strings.get('backup_import_done', {
+                                'count': count.toString(),
+                              })
+                            : strings.get('backup_failed')),
+                      ),
+                    );
+                  },
+                ),
                 ListTile(
                   leading: const Icon(Icons.backup),
                   title: Text(strings.get('backup_export')),
