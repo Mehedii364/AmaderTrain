@@ -1659,6 +1659,20 @@ class _RideScenePainter extends CustomPainter {
                 colors: [Color(0xFF9FD3EE), Color(0xFFCFEDF7), Color(0xFFFFF1CF)],
               );
     canvas.drawRect(rect, Paint()..shader = gradient.createShader(rect));
+    // Atmospheric haze band near the horizon (v2.2.0).
+    final hazeRect = Rect.fromLTWH(0, horizonY - 26, size.width, 28);
+    canvas.drawRect(
+      hazeRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withOpacity(0),
+            Colors.white.withOpacity(isNight ? 0.06 : 0.30),
+          ],
+        ).createShader(hazeRect),
+    );
     if (isNight) {
       _paintStars(canvas, size, horizonY);
       // Moon.
@@ -2503,23 +2517,51 @@ class _RideScenePainter extends CustomPainter {
     // Ballast, sleepers, rails. Scroll uses visualDistance
     // (integrated from real speed, v2.1.0) so the track rushes
     // past at GPS/passenger speed, not just timetable pace.
+    // v2.2.0: ballast speckle texture + sleeper tone variation
+    // + bright rail-top shine for a realistic track bed.
     canvas.drawRect(
       Rect.fromLTWH(0, trackY - 3, w, 16),
       Paint()..color = _ballastColor,
     );
-    final sleeperPaint = Paint()
-      ..color = _sleeperColor
-      ..strokeWidth = 3;
+    final speckPaint = Paint()
+      ..color = (isNight ? Colors.white : Colors.black).withOpacity(0.16);
+    final speckLight = Paint()
+      ..color = Colors.white.withOpacity(isNight ? 0.10 : 0.28);
+    final speckSpacing = 1.1 * ppm;
+    final speckOffset = -(scene.visualDistance * ppm) % speckSpacing;
+    final speckBase = (scene.visualDistance / 1.1).floor();
+    for (var x = speckOffset, k = 0; x < w + speckSpacing; x += speckSpacing, k++) {
+      final hh = _hash(speckBase + k * 13);
+      canvas.drawCircle(
+        Offset(x + (hh % 3), trackY + 1 + (hh % 9)),
+        0.9 + (hh % 2) * 0.5,
+        hh.isEven ? speckPaint : speckLight,
+      );
+    }
     final sleeperSpacing = 4 * ppm;
     final sleeperOffset = -(scene.visualDistance * ppm) % sleeperSpacing;
-    for (var x = sleeperOffset; x < w + sleeperSpacing; x += sleeperSpacing) {
-      canvas.drawLine(Offset(x, trackY - 2), Offset(x, trackY + 12), sleeperPaint);
+    final sleeperBase = (scene.visualDistance / 4).floor();
+    for (var x = sleeperOffset, k = 0; x < w + sleeperSpacing; x += sleeperSpacing, k++) {
+      final tone = 0.85 + (_hash(sleeperBase + k * 7) % 30) / 100;
+      canvas.drawLine(
+        Offset(x, trackY - 2),
+        Offset(x, trackY + 12),
+        Paint()
+          ..color = _shade(_sleeperColor, tone)
+          ..strokeWidth = 3,
+      );
     }
     final railPaint = Paint()
       ..color = _railColor
       ..strokeWidth = 2.6;
     canvas.drawLine(Offset(0, trackY + 2), Offset(w, trackY + 2), railPaint);
     canvas.drawLine(Offset(0, trackY + 9), Offset(w, trackY + 9), railPaint);
+    // Rail-top shine (polished steel where wheels run).
+    final shinePaint = Paint()
+      ..color = Colors.white.withOpacity(isNight ? 0.35 : 0.65)
+      ..strokeWidth = 0.9;
+    canvas.drawLine(Offset(0, trackY + 1), Offset(w, trackY + 1), shinePaint);
+    canvas.drawLine(Offset(0, trackY + 8), Offset(w, trackY + 8), shinePaint);
 
     // Poles (fast parallax, 1.0) + overhead wires with sag.
     final poleSpacing = 48 * ppm;
@@ -2575,8 +2617,27 @@ class _RideScenePainter extends CustomPainter {
       _paintVehicleSide(canvas, size, trackY, ppm, headX, i);
     }
 
-    // Headlight beam at night.
-    if (isNight) {
+    // Dust kicked up at the wheels at speed (v2.2.0).
+    if (scene.speedKmh > 18) {
+      final dustBase = headX - formation.length * _vehicleLen * ppm;
+      for (var k = 0; k < 26; k++) {
+        final phase = (scene.elapsed * 2.2 + k * 0.37) % 1.0;
+        final dx = dustBase +
+            (k * 53) % (formation.length * _vehicleLen * ppm) -
+            phase * 60;
+        if (dx < -20 || dx > w + 20) continue;
+        canvas.drawCircle(
+          Offset(dx, trackY + 2 - phase * 9),
+          2.5 + phase * 7,
+          Paint()
+            ..color = (isNight ? const Color(0xFF8FA3B8) : const Color(0xFFB9A888))
+                .withOpacity(0.16 * (1 - phase)),
+        );
+      }
+    }
+
+    // Headlight beam (v2.2.0: soft cone + glow, day and night).
+    {
       final beam = Path()
         ..moveTo(headX + 2, trackY - 34)
         ..lineTo(headX + 150, trackY - 58)
@@ -2584,7 +2645,16 @@ class _RideScenePainter extends CustomPainter {
         ..close();
       canvas.drawPath(
         beam,
-        Paint()..color = const Color(0xFFFFE9A8).withOpacity(0.13),
+        Paint()
+          ..color =
+              const Color(0xFFFFE9A8).withOpacity(isNight ? 0.15 : 0.06),
+      );
+      canvas.drawCircle(
+        Offset(headX + 3, trackY - 34),
+        isNight ? 14 : 8,
+        Paint()
+          ..color =
+              const Color(0xFFFFE9A8).withOpacity(isNight ? 0.30 : 0.15),
       );
     }
 
@@ -2872,50 +2942,141 @@ class _RideScenePainter extends CustomPainter {
     canvas.rotate(pitch);
     canvas.translate(-centerX, -bodyBottom);
 
-    // Shadow.
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(centerX, trackY + 8),
-        width: lengthPx * 0.96,
-        height: 8,
-      ),
-      Paint()..color = Colors.black.withOpacity(isNight ? 0.35 : 0.18),
-    );
+    // Soft layered contact shadow (v2.2.0).
+    for (final (sw, so) in [(1.05, 0.10), (0.98, 0.14), (0.9, 0.20)]) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(centerX, trackY + 8),
+          width: lengthPx * sw,
+          height: 9,
+        ),
+        Paint()
+          ..color =
+              Colors.black.withOpacity((isNight ? so * 1.6 : so)),
+      );
+    }
 
-    // Bogies + wheels (rotating with travel).
+    // Bogies + wheels (v2.2.0: frames, coil springs, axle
+    // boxes, brake discs, flanged wheels with hub bolts).
     for (final bogieT in [0.18, 0.82]) {
       final bogieX = rearX + lengthPx * bogieT;
+      // Frame beams.
       canvas.drawRect(
         Rect.fromCenter(
-          center: Offset(bogieX, trackY - 6),
-          width: 26,
-          height: 9,
+          center: Offset(bogieX, trackY - 7),
+          width: 30,
+          height: 4,
         ),
         Paint()..color = _underColor,
       );
-      for (final wheelOff in [-8.0, 8.0]) {
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(bogieX, trackY - 3.5),
+          width: 24,
+          height: 3,
+        ),
+        Paint()..color = _shade(_underColor, 1.25),
+      );
+      // Coil springs (zigzag) above each axle box.
+      final springPaint = Paint()
+        ..color = const Color(0xFF6E7B88)
+        ..strokeWidth = 1.1
+        ..style = PaintingStyle.stroke;
+      for (final wheelOff in [-9.0, 9.0]) {
+        final sx = bogieX + wheelOff;
+        final spring = Path()..moveTo(sx - 2.5, trackY - 9);
+        for (var s = 0; s < 3; s++) {
+          spring.lineTo(sx + 2.5, trackY - 9 + s * 1.6 + 0.8);
+          spring.lineTo(sx - 2.5, trackY - 9 + (s + 1) * 1.6);
+        }
+        canvas.drawPath(spring, springPaint);
+        // Axle box.
+        canvas.drawRect(
+          Rect.fromCenter(center: Offset(sx, trackY - 1), width: 6, height: 6),
+          Paint()..color = _shade(_underColor, 1.35),
+        );
+        canvas.drawCircle(
+          Offset(sx, trackY - 1),
+          1.6,
+          Paint()..color = const Color(0xFF9AA5B1),
+        );
+      }
+      for (final wheelOff in [-9.0, 9.0]) {
         final wheelC = Offset(bogieX + wheelOff, trackY - 1);
-        canvas.drawCircle(wheelC, 6.5, Paint()..color = const Color(0xFF15181C));
+        // Tyre + flange highlight + brake disc.
+        canvas.drawCircle(wheelC, 6.8, Paint()..color = const Color(0xFF15181C));
+        canvas.drawArc(
+          Rect.fromCircle(center: wheelC, radius: 6.8),
+          -2.4,
+          1.5,
+          false,
+          Paint()
+            ..color = Colors.white.withOpacity(isNight ? 0.18 : 0.35)
+            ..strokeWidth = 1.1
+            ..style = PaintingStyle.stroke,
+        );
+        canvas.drawCircle(wheelC, 4.4, Paint()..color = const Color(0xFF3E4750));
         canvas.drawCircle(wheelC, 2.2, Paint()..color = const Color(0xFF9AA5B1));
         final angle = scene.headDistance / 0.45;
         final spokePaint = Paint()
-          ..color = const Color(0xFF5B6672)
-          ..strokeWidth = 1.4;
+          ..color = const Color(0xFF707D8A)
+          ..strokeWidth = 1.3;
         canvas.drawLine(
-          wheelC + Offset(math.cos(angle) * 5.4, math.sin(angle) * 5.4),
-          wheelC - Offset(math.cos(angle) * 5.4, math.sin(angle) * 5.4),
+          wheelC + Offset(math.cos(angle) * 5.6, math.sin(angle) * 5.6),
+          wheelC - Offset(math.cos(angle) * 5.6, math.sin(angle) * 5.6),
           spokePaint,
         );
         canvas.drawLine(
           wheelC +
-              Offset(math.cos(angle + math.pi / 2) * 5.4,
-                  math.sin(angle + math.pi / 2) * 5.4),
+              Offset(math.cos(angle + math.pi / 2) * 5.6,
+                  math.sin(angle + math.pi / 2) * 5.6),
           wheelC -
-              Offset(math.cos(angle + math.pi / 2) * 5.4,
-                  math.sin(angle + math.pi / 2) * 5.4),
+              Offset(math.cos(angle + math.pi / 2) * 5.6,
+                  math.sin(angle + math.pi / 2) * 5.6),
           spokePaint,
         );
+        // Hub bolts.
+        for (var b = 0; b < 4; b++) {
+          final ba = angle + b * math.pi / 2 + 0.4;
+          canvas.drawCircle(
+            wheelC + Offset(math.cos(ba) * 1.5, math.sin(ba) * 1.5),
+            0.55,
+            Paint()..color = const Color(0xFF39424C),
+          );
+        }
       }
+    }
+    // Underframe equipment boxes between bogies.
+    if (!isLoco) {
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(centerX - lengthPx * 0.08, trackY - 8),
+          width: lengthPx * 0.2,
+          height: 6,
+        ),
+        Paint()..color = _shade(_underColor, 1.15),
+      );
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(centerX + lengthPx * 0.14, trackY - 8),
+          width: lengthPx * 0.12,
+          height: 6,
+        ),
+        Paint()..color = _shade(_underColor, 1.05),
+      );
+    } else {
+      // Loco fuel tank.
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(centerX, trackY - 8),
+            width: lengthPx * 0.34,
+            height: 7,
+          ),
+          const Radius.circular(2),
+        ),
+        Paint()..color = _shade(_underColor, 1.2),
+      );
     }
 
     // 3D extrusion (v2.1.0): depth vector up-right; draw the
@@ -2985,7 +3146,8 @@ class _RideScenePainter extends CustomPainter {
     }
     canvas.drawPath(bodyPath, Paint()..color = body);
 
-    // Vertical light shading + lower skirt shadow (v2.1.0).
+    // Realistic body shading (v2.2.0): multi-stop gradient,
+    // panel seams, waist line, rivets and weathering grime.
     final shadeRect = Rect.fromLTRB(rearX, bodyTop, frontX, bodyBottom);
     canvas.save();
     canvas.clipPath(bodyPath);
@@ -2996,14 +3158,99 @@ class _RideScenePainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withOpacity(isNight ? 0.05 : 0.16),
+            Colors.white.withOpacity(isNight ? 0.06 : 0.20),
+            Colors.white.withOpacity(0.03),
             Colors.transparent,
-            Colors.black.withOpacity(0.22),
+            Colors.black.withOpacity(0.10),
+            Colors.black.withOpacity(0.30),
           ],
-          stops: const [0.0, 0.45, 1.0],
+          stops: const [0.0, 0.18, 0.45, 0.78, 1.0],
         ).createShader(shadeRect),
     );
+    // Horizontal waist + lower panel lines.
+    final panelPaint = Paint()
+      ..color = Colors.black.withOpacity(0.16)
+      ..strokeWidth = 1;
+    canvas.drawLine(
+      Offset(rearX, bodyTop + 25),
+      Offset(frontX, bodyTop + 25),
+      panelPaint,
+    );
+    canvas.drawLine(
+      Offset(rearX, bodyBottom - 6),
+      Offset(frontX, bodyBottom - 6),
+      panelPaint,
+    );
+    // Vertical panel seams per window bay.
+    final seamPaint = Paint()
+      ..color = Colors.black.withOpacity(0.12)
+      ..strokeWidth = 0.9;
+    const bays = 6;
+    for (var bIdx = 1; bIdx < bays; bIdx++) {
+      final sx = rearX + lengthPx * bIdx / bays;
+      canvas.drawLine(
+        Offset(sx, bodyTop + 3),
+        Offset(sx, bodyBottom - 3),
+        seamPaint,
+      );
+    }
+    // Rivets along the lower seam.
+    final rivetPaint = Paint()
+      ..color = Colors.white.withOpacity(0.22);
+    for (var rx = rearX + 6; rx < frontX - 4; rx += 7) {
+      canvas.drawCircle(Offset(rx, bodyBottom - 3.4), 0.7, rivetPaint);
+    }
+    // Weathering: grime streaks under windows + bottom edge.
+    final grimePaint = Paint()
+      ..color = Colors.black.withOpacity(0.10);
+    for (var gIdx = 0; gIdx < 5; gIdx++) {
+      final gx = rearX + 14 + gIdx * lengthPx / 5.5;
+      canvas.drawRect(
+        Rect.fromLTWH(gx, bodyTop + 23, 3.5, 9),
+        grimePaint,
+      );
+    }
+    canvas.drawRect(
+      Rect.fromLTWH(rearX, bodyBottom - 3, lengthPx, 3),
+      Paint()..color = Colors.black.withOpacity(0.18),
+    );
     canvas.restore();
+
+    // Coupler + air hose to the vehicle behind (v2.2.0).
+    if (index < formation.length - 1) {
+      final gapPx = _vehicleLen * ppm - lengthPx;
+      final cy = bodyBottom - 6;
+      canvas.drawLine(
+        Offset(rearX, cy),
+        Offset(rearX - gapPx * 0.55, cy),
+        Paint()
+          ..color = _underColor
+          ..strokeWidth = 3,
+      );
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(rearX - gapPx * 0.62, cy),
+          width: 5,
+          height: 6,
+        ),
+        Paint()..color = _shade(_underColor, 1.3),
+      );
+      final hose = Path()
+        ..moveTo(rearX - 2, cy + 2)
+        ..quadraticBezierTo(
+          rearX - gapPx * 0.5,
+          cy + 9,
+          rearX - gapPx + 2,
+          cy + 2,
+        );
+      canvas.drawPath(
+        hose,
+        Paint()
+          ..color = const Color(0xFF22262B)
+          ..strokeWidth = 1.8
+          ..style = PaintingStyle.stroke,
+      );
+    }
 
     // Roof + AC pods.
     canvas.drawRRect(
@@ -3025,8 +3272,99 @@ class _RideScenePainter extends CustomPainter {
         ),
         Paint()..color = _shade(_roofColor, 0.88),
       );
+      // Roof vents + rain gutter (v2.2.0).
+      for (final vt in [0.22, 0.5, 0.78]) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: Offset(rearX + lengthPx * vt, bodyTop - 6),
+              width: 9,
+              height: 4.5,
+            ),
+            const Radius.circular(2),
+          ),
+          Paint()..color = _shade(_roofColor, 0.8),
+        );
+      }
+      canvas.drawLine(
+        Offset(rearX + 3, bodyTop + 2.5),
+        Offset(frontX - 3, bodyTop + 2.5),
+        Paint()
+          ..color = Colors.black.withOpacity(0.20)
+          ..strokeWidth = 1,
+      );
     } else {
-      // Exhaust stack + puffs while accelerating.
+      // Side grilles (vertical slats) + handrail (v2.2.0).
+      final grillePaint = Paint()
+        ..color = Colors.black.withOpacity(0.35)
+        ..strokeWidth = 1.2;
+      for (var gx = rearX + 26; gx < rearX + 62; gx += 4) {
+        canvas.drawLine(
+          Offset(gx, bodyTop + 12),
+          Offset(gx, bodyTop + 30),
+          grillePaint,
+        );
+      }
+      canvas.drawRect(
+        Rect.fromLTRB(rearX + 24, bodyTop + 11, rearX + 64, bodyTop + 31),
+        Paint()
+          ..color = Colors.black.withOpacity(0.25)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+      // Handrail with stanchions.
+      final railY = bodyTop + 33;
+      canvas.drawLine(
+        Offset(rearX + 6, railY),
+        Offset(frontX - 14, railY),
+        Paint()
+          ..color = const Color(0xFFD8DEE6)
+          ..strokeWidth = 1.3,
+      );
+      for (var hx = rearX + 10; hx < frontX - 16; hx += 16) {
+        canvas.drawLine(
+          Offset(hx, railY),
+          Offset(hx, railY + 4),
+          Paint()
+            ..color = const Color(0xFFD8DEE6)
+            ..strokeWidth = 1,
+        );
+      }
+      // Number plate.
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(rearX + 44, bodyTop + 38),
+            width: 22,
+            height: 9,
+          ),
+          const Radius.circular(2),
+        ),
+        Paint()..color = const Color(0xFF1B4332),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(rearX + 44, bodyTop + 38),
+            width: 22,
+            height: 9,
+          ),
+          const Radius.circular(2),
+        ),
+        Paint()
+          ..color = _gold
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
+      // Cab steps.
+      for (var st = 0; st < 3; st++) {
+        canvas.drawRect(
+          Rect.fromLTWH(frontX - 30 + st * 2, bodyBottom + st * 3, 12, 2.2),
+          Paint()..color = _shade(_underColor, 1.3),
+        );
+      }
+      // Exhaust stack + speed-based smoke (v2.2.0: continuous
+      // haze at speed, darker puffs while accelerating).
       canvas.drawRect(
         Rect.fromCenter(
           center: Offset(frontX - 30, bodyTop - 8),
@@ -3035,19 +3373,31 @@ class _RideScenePainter extends CustomPainter {
         ),
         Paint()..color = _underColor,
       );
-      if (scene.motion.targetSpeedKmh > scene.speedKmh + 3) {
-        for (var k = 0; k < 5; k++) {
-          final phase = (scene.elapsed * 1.5 + k * 0.2) % 1.0;
+      final accelerating = scene.motion.targetSpeedKmh > scene.speedKmh + 3;
+      if (scene.speedKmh > 4 || accelerating) {
+        final puffCount = accelerating ? 7 : 4;
+        for (var k = 0; k < puffCount; k++) {
+          final phase = (scene.elapsed * (accelerating ? 1.6 : 1.0) + k * 0.19) % 1.0;
           canvas.drawCircle(
-            Offset(frontX - 30 - phase * 46, bodyTop - 14 - phase * 26),
-            4 + phase * 9,
+            Offset(
+              frontX - 30 - phase * (60 + scene.speedKmh * 0.6),
+              bodyTop - 14 - phase * 30,
+            ),
+            3.5 + phase * 11,
             Paint()
-              ..color = (isNight ? Colors.white : Colors.black)
-                  .withOpacity(0.28 * (1 - phase)),
+              ..color = (accelerating
+                      ? const Color(0xFF2B2F36)
+                      : const Color(0xFF9AA5B1))
+                  .withOpacity((accelerating ? 0.30 : 0.16) * (1 - phase)),
           );
         }
       }
-      // Headlight.
+      // Headlight with glow.
+      canvas.drawCircle(
+        Offset(frontX - 3, bodyTop + 26),
+        6.5,
+        Paint()..color = const Color(0xFFFFF3C4).withOpacity(0.35),
+      );
       canvas.drawCircle(
         Offset(frontX - 3, bodyTop + 26),
         3.6,
@@ -3062,20 +3412,39 @@ class _RideScenePainter extends CustomPainter {
     );
     final windowPaint = Paint()..color = _windowColor;
     if (isLoco) {
-      // Cab window.
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTRB(frontX - 34, bodyTop + 10, frontX - 24, bodyTop + 22),
-          const Radius.circular(2),
-        ),
-        windowPaint,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTRB(rearX + 8, bodyTop + 11, rearX + 20, bodyTop + 21),
-          const Radius.circular(2),
-        ),
-        windowPaint,
+      // Cab windows with glass gradient + wiper (v2.2.0).
+      for (final cabRect in [
+        Rect.fromLTRB(frontX - 34, bodyTop + 10, frontX - 24, bodyTop + 22),
+        Rect.fromLTRB(rearX + 8, bodyTop + 11, rearX + 20, bodyTop + 21),
+      ]) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(cabRect, const Radius.circular(2)),
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                _shade(_windowColor, 1.35),
+                _windowColor,
+                _shade(_windowColor, 0.7),
+              ],
+            ).createShader(cabRect),
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(cabRect, const Radius.circular(2)),
+          Paint()
+            ..color = Colors.black.withOpacity(0.4)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1,
+        );
+      }
+      // Wiper on the front cab window.
+      canvas.drawLine(
+        Offset(frontX - 29, bodyTop + 21),
+        Offset(frontX - 25.5, bodyTop + 13),
+        Paint()
+          ..color = const Color(0xFF22262B)
+          ..strokeWidth = 1.2,
       );
     } else {
       const windows = 6;
@@ -3084,20 +3453,74 @@ class _RideScenePainter extends CustomPainter {
         final wx = rearX + 11 + usable * k / windows;
         final winRect =
             Rect.fromLTWH(wx, bodyTop + 11, usable / windows * 0.62, 10);
+        final winR = RRect.fromRectAndRadius(winRect, const Radius.circular(2));
+        // Glass: sky-reflection gradient (v2.2.0).
         canvas.drawRRect(
-          RRect.fromRectAndRadius(winRect, const Radius.circular(2)),
-          windowPaint,
+          winR,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isNight
+                  ? [
+                      const Color(0xFFFFD98A),
+                      const Color(0xFFE8B96A),
+                      const Color(0xFF8A6A3A),
+                    ]
+                  : [
+                      _shade(_windowColor, 1.4),
+                      _windowColor,
+                      _shade(_windowColor, 0.65),
+                    ],
+            ).createShader(winRect),
         );
-        // Glass shine (v2.1.0).
+        // Interior: seat backs + passenger silhouettes
+        // (deterministic per coach/window, v2.2.0).
+        canvas.save();
+        canvas.clipRRect(winR);
+        final interiorPaint = Paint()
+          ..color = Colors.black.withOpacity(isNight ? 0.35 : 0.28);
+        canvas.drawRect(
+          Rect.fromLTWH(
+            winRect.left + 1,
+            winRect.bottom - 3.4,
+            winRect.width - 2,
+            3.4,
+          ),
+          interiorPaint,
+        );
+        final seed = _hash(index * 61 + k * 17);
+        if (seed % 3 != 0) {
+          final headX = winRect.left + winRect.width * (0.3 + (seed % 40) / 100);
+          canvas.drawCircle(
+            Offset(headX, winRect.bottom - 4.6),
+            2.1,
+            interiorPaint,
+          );
+          canvas.drawRect(
+            Rect.fromLTWH(headX - 2.2, winRect.bottom - 3.2, 4.4, 3.2),
+            interiorPaint,
+          );
+        }
+        // Diagonal reflection streak.
         if (!isNight) {
           canvas.drawLine(
             Offset(winRect.left + 2, winRect.bottom - 1.5),
             Offset(winRect.left + winRect.width * 0.45, winRect.top + 1.5),
             Paint()
-              ..color = Colors.white.withOpacity(0.55)
+              ..color = Colors.white.withOpacity(0.5)
               ..strokeWidth = 1.6,
           );
         }
+        canvas.restore();
+        // Rubber seal frame.
+        canvas.drawRRect(
+          winR,
+          Paint()
+            ..color = Colors.black.withOpacity(0.45)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1,
+        );
       }
       // Doors near both ends — open with a dark doorway and a
       // step while dwelling at a station (v2.1.1).
@@ -4098,10 +4521,53 @@ class _TrainOnlyPainter extends CustomPainter {
         ),
         Paint()..color = body,
       );
+      // Realistic shading + window divisions (v2.2.0).
+      final bodyRect = Rect.fromLTRB(rearX, bodyTop, frontX, bodyBottom);
+      canvas.save();
+      canvas.clipRRect(
+        RRect.fromRectAndRadius(bodyRect, const Radius.circular(3)),
+      );
+      canvas.drawRect(
+        bodyRect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.white.withOpacity(isNight ? 0.05 : 0.18),
+              Colors.transparent,
+              Colors.black.withOpacity(0.28),
+            ],
+            stops: const [0.0, 0.45, 1.0],
+          ).createShader(bodyRect),
+      );
+      canvas.restore();
       canvas.drawRect(
         Rect.fromLTRB(rearX + 1.5, bodyTop + 5, frontX - 1.5, bodyTop + 13),
         Paint()..color = isNight ? const Color(0xFFFFD98A) : Colors.white70,
       );
+      // Window mullions.
+      final mullionPaint = Paint()
+        ..color = _shade(body, 0.75)
+        ..strokeWidth = 1;
+      for (var mIdx = 1; mIdx < 4; mIdx++) {
+        final mx = rearX + vehicleW * mIdx / 4;
+        canvas.drawLine(
+          Offset(mx, bodyTop + 5),
+          Offset(mx, bodyTop + 13),
+          mullionPaint,
+        );
+      }
+      // Coupler to the vehicle behind.
+      if (i < count - 1) {
+        canvas.drawLine(
+          Offset(rearX, bodyBottom - 4),
+          Offset(rearX - 2, bodyBottom - 4),
+          Paint()
+            ..color = Colors.black87
+            ..strokeWidth = 1.6,
+        );
+      }
       canvas.drawLine(
         Offset(rearX + 1, bodyTop + 17),
         Offset(frontX - 1, bodyTop + 17),
