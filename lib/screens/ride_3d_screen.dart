@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../config/app_config.dart';
 import '../l10n/app_strings.dart';
@@ -19,6 +20,7 @@ import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/notification_settings_service.dart';
 import '../services/ride_sound_service.dart';
+import '../services/weather_service.dart';
 import '../widgets/coach_info_card.dart';
 import '../widgets/coach_strip.dart';
 import '../widgets/empty_state.dart';
@@ -65,7 +67,7 @@ class Ride3DScreen extends StatefulWidget {
   State<Ride3DScreen> createState() => _Ride3DScreenState();
 }
 
-enum _RideCamera { chase, side, driver, orbit }
+enum _RideCamera { chase, side, driver, orbit, inside }
 
 /// Background of the 3D ride: the schematic CustomPainter scene, or
 /// Esri satellite imagery with the stylised train drawn on top.
@@ -144,6 +146,12 @@ class _RideScene extends ChangeNotifier {
   List<String> bridgeNames = const [];
   bool onBridge = false;
   String? bridgeName;
+
+  /// Real weather at the train (v2.10.0, Open-Meteo WMO
+  /// code). Null = unknown: painter shows clear sky and the
+  /// HUD shows no weather chip — never invented.
+  int? weatherCode;
+  double? weatherTempC;
 
   void tick() => notifyListeners();
 }
@@ -527,8 +535,36 @@ class _Ride3DScreenState extends State<Ride3DScreen>
       if (_background == _RideBackground.satellite && position != null) {
         _satelliteMapController.move(position, _satelliteZoom);
       }
+      if (position != null) _fetchWeather(position);
     } catch (_) {
       // Offline: keep the timetable-based view.
+    }
+  }
+
+  LatLng? _weatherAt;
+
+  /// Real weather at the train's position (v2.10.0).
+  /// Refetches only after moving ~20 km; failures keep the
+  /// previous reading (or none) — weather is never invented.
+  Future<void> _fetchWeather(LatLng pos) async {
+    final last = _weatherAt;
+    if (last != null &&
+        (last.latitude - pos.latitude).abs() < 0.2 &&
+        (last.longitude - pos.longitude).abs() < 0.2) {
+      return;
+    }
+    _weatherAt = pos;
+    try {
+      final reading = await WeatherService().weatherFor(
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+      );
+      if (reading == null || !mounted) return;
+      _scene.weatherCode = reading.weatherCode;
+      _scene.weatherTempC = reading.temperatureC;
+      setState(() {});
+    } catch (_) {
+      // Offline: no weather chip, clear-sky visuals.
     }
   }
 
@@ -563,6 +599,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
         _RideCamera.side => orbitSideKeyframe,
         _RideCamera.driver => orbitFrontKeyframe,
         _RideCamera.orbit => orbitDefaultKeyframe,
+        _RideCamera.inside => orbitSideKeyframe,
       };
 
   /// Orbit focus that best matches a preset's framing, so entering
@@ -573,6 +610,8 @@ class _Ride3DScreenState extends State<Ride3DScreen>
         _selectedCoach != null ? _scene.orbitFocusTarget : null;
     return switch (camera) {
       _RideCamera.side =>
+        (_scene.sidePanTarget + 25).clamp(0.0, _scene.trainLengthMeters),
+      _RideCamera.inside =>
         (_scene.sidePanTarget + 25).clamp(0.0, _scene.trainLengthMeters),
       _RideCamera.driver => _vehicleLength / 2,
       // Chase framing centres the rear coach (train receding).
@@ -618,7 +657,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
       return;
     }
     if (_camera == _RideCamera.orbit) {
-      if (next == _RideCamera.driver) {
+      if (next == _RideCamera.driver || next == _RideCamera.inside) {
         setState(() {
           _camera = next;
           _pendingPreset = null;
@@ -851,6 +890,17 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
+                              ButtonSegment(
+                                value: _RideCamera.inside,
+                                icon: const Icon(
+                                    Icons.airline_seat_recline_normal,
+                                    size: 18),
+                                label: Text(
+                                  strings.get('ride_3d_inside'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
                             ],
                             selected: {_camera},
                             onSelectionChanged: (selected) {
@@ -1055,6 +1105,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                                   'ride_3d_drag_orbit_hint',
                                 _RideCamera.side => 'ride_3d_side_pan_hint',
                                 _RideCamera.driver => 'ride_3d_driver_hint',
+                                _RideCamera.inside => 'ride_3d_inside_hint',
                               }),
                               style: const TextStyle(
                                 color: Colors.white,
@@ -1686,6 +1737,38 @@ class _Ride3DScreenState extends State<Ride3DScreen>
             Row(
               children: [
                 Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      final url =
+                          'https://amadertrain.site.je/live-journey.php?train=${detail.train.slug}';
+                      Share.share(
+                        '${strings.get('share_journey_text', {
+                              'train':
+                                  '${detail.train.trainNumber} ${detail.train.nameFor(lang)}',
+                            })}\n$url',
+                        subject: strings.get('share_journey'),
+                      );
+                    },
+                    icon: const Icon(Icons.share),
+                    label: Text(strings.get('share_journey')),
+                  ),
+                ),
+              ],
+            ),
+            if (_scene.weatherCode != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                '${strings.get('ride_weather')}: '
+                '${strings.get(weatherConditionKey(_scene.weatherCode!))}'
+                '${_scene.weatherTempC != null ? ' · ${_scene.weatherTempC!.toStringAsFixed(0)}°C' : ''}'
+                ' · Open-Meteo',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
                   child: OutlinedButton.icon(
                     onPressed: () => Navigator.pushNamed(
                       context,
@@ -1871,8 +1954,11 @@ class _RideScenePainter extends CustomPainter {
         _paintDriver(canvas, size);
       case _RideCamera.orbit:
         _paintOrbit(canvas, size);
+      case _RideCamera.inside:
+        _paintInside(canvas, size);
     }
     canvas.restore();
+    _paintWeather(canvas, size);
     _paintVignette(canvas, size);
   }
 
@@ -2992,6 +3078,220 @@ class _RideScenePainter extends CustomPainter {
 
   /// Far side of a river bridge: water below, steel truss
   /// behind the train, girder under the track (v2.5.0).
+  /// Inside-coach window view (v2.10.0): the same living
+  /// scenery seen from a passenger seat — window frame,
+  /// glass reflection, seat backs, luggage rack and a
+  /// gentle sway that grows with speed. The train itself
+  /// is not drawn; you ARE in it.
+  void _paintInside(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final trackY = h * 0.80;
+    final horizonY = trackY - h * 0.20;
+    const ppm = 3.6;
+    final headX = w * 0.70 + scene.sidePan * ppm;
+    final sway = math.sin(scene.elapsed * 1.7) * 3.2 * _speedFactor;
+    final bob = math.sin(scene.elapsed * 9.0) * 0.8 * _speedFactor;
+
+    canvas.save();
+    canvas.translate(sway, bob);
+    _paintSky(canvas, size, horizonY);
+    _paintHills(canvas, size, horizonY, scene.headDistance * 0.05);
+    canvas.drawRect(
+      Rect.fromLTWH(0, horizonY, w, trackY - horizonY),
+      Paint()..color = isNight ? const Color(0xFF16293F) : const Color(0xFFB7CF9E),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, trackY + 10, w, h - trackY - 10),
+      Paint()..color = isNight ? const Color(0xFF101F31) : const Color(0xFF9DBE86),
+    );
+    _paintSideTrees(canvas, size, trackY, ppm, 0.45, 34, 0.75);
+    _paintSideTrees(canvas, size, trackY, ppm, 0.85, 22, 0.42);
+    _paintSideHouses(canvas, size, trackY, ppm);
+    _paintBirds(canvas, size, horizonY);
+    if (scene.onBridge) _paintSideBridgeFar(canvas, size, trackY, ppm);
+    _paintSideStation(canvas, size, trackY, ppm, headX);
+    _paintSideCrossing(canvas, size, trackY, ppm);
+    // Near track edge rushing past the window sill.
+    canvas.drawRect(
+      Rect.fromLTWH(0, trackY, w, 12),
+      Paint()..color = _ballastColor,
+    );
+    final sleeperPaint = Paint()..color = _sleeperColor;
+    final off = (scene.visualDistance * ppm) % 26;
+    for (var x = -off; x < w; x += 26) {
+      canvas.drawRect(Rect.fromLTWH(x, trackY + 3, 14, 5), sleeperPaint);
+    }
+    canvas.drawRect(
+      Rect.fromLTWH(0, trackY + 1, w, 2.5),
+      Paint()..color = _railColor,
+    );
+    if (scene.onBridge) _paintSideBridgeNear(canvas, size, trackY, ppm);
+    canvas.restore();
+
+    // Cabin frame around the window.
+    final win = RRect.fromRectAndRadius(
+      Rect.fromLTRB(w * 0.07, h * 0.09, w * 0.93, h * 0.80),
+      const Radius.circular(26),
+    );
+    final cabin = Path()
+      ..addRect(Rect.fromLTWH(0, 0, w, h))
+      ..addRRect(win)
+      ..fillType = PathFillType.evenOdd;
+    canvas.drawPath(
+      cabin,
+      Paint()
+        ..color = isNight ? const Color(0xFF14181D) : const Color(0xFF2E3A34),
+    );
+    canvas.drawRRect(
+      win,
+      Paint()
+        ..color = isNight ? const Color(0xFF3A4654) : const Color(0xFF54655B)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7,
+    );
+    // Window centre bar + glass reflection.
+    canvas.drawRect(
+      Rect.fromLTWH(w * 0.495, h * 0.09, 5, h * 0.71),
+      Paint()..color = isNight ? const Color(0xFF3A4654) : const Color(0xFF54655B),
+    );
+    canvas.save();
+    canvas.clipRRect(win);
+    final glass = Path()
+      ..moveTo(w * 0.18, h * 0.80)
+      ..lineTo(w * 0.42, h * 0.09)
+      ..lineTo(w * 0.56, h * 0.09)
+      ..lineTo(w * 0.32, h * 0.80)
+      ..close();
+    canvas.drawPath(
+      glass,
+      Paint()..color = Colors.white.withOpacity(isNight ? 0.05 : 0.13),
+    );
+    canvas.restore();
+
+    // Luggage rack with bag silhouettes (top).
+    final rackY = h * 0.045;
+    canvas.drawRect(
+      Rect.fromLTWH(w * 0.10, rackY + 16, w * 0.80, 4),
+      Paint()..color = const Color(0xFF6B7A70),
+    );
+    final bagPaint = Paint()
+      ..color = isNight ? const Color(0xFF232B33) : const Color(0xFF3E5648);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.16, rackY - 2, 46, 18),
+          const Radius.circular(5)),
+      bagPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+          Rect.fromLTWH(w * 0.62, rackY - 4, 58, 20),
+          const Radius.circular(5)),
+      Paint()
+        ..color = isNight ? const Color(0xFF2C3540) : const Color(0xFF7A5C3E),
+    );
+
+    // Seat backs (bottom) + hanging strap.
+    final seatPaint = Paint()
+      ..color = isNight ? const Color(0xFF1E2A3A) : const Color(0xFF274E63);
+    for (final sx in [w * 0.16, w * 0.58]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(sx, h * 0.84, w * 0.26, h * 0.16),
+            const Radius.circular(14)),
+        seatPaint,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(sx + w * 0.05, h * 0.815, w * 0.16, h * 0.05),
+            const Radius.circular(9)),
+        seatPaint,
+      );
+    }
+    final strapX = w * 0.50 + math.sin(scene.elapsed * 2.3) * 4 * _speedFactor;
+    canvas.drawLine(
+      Offset(w * 0.50, 0),
+      Offset(strapX, h * 0.075),
+      Paint()
+        ..color = const Color(0xFF8A97A5)
+        ..strokeWidth = 2.5,
+    );
+    canvas.drawCircle(
+      Offset(strapX, h * 0.085),
+      6,
+      Paint()
+        ..color = const Color(0xFF8A97A5)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+  }
+
+  /// Real-weather overlay (v2.10.0): rain streaks slant
+  /// with speed, fog bands drift, storm flashes rarely.
+  /// Unknown weather (null code) draws nothing.
+  void _paintWeather(Canvas canvas, Size size) {
+    final code = scene.weatherCode;
+    if (code == null) return;
+    final w = size.width;
+    final h = size.height;
+    final isRain = (code >= 51 && code <= 67) ||
+        (code >= 80 && code <= 82) ||
+        code >= 95;
+    final isFog = code == 45 || code == 48;
+    final isCloudy = code == 2 || code == 3;
+    if (isCloudy) {
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, w, h),
+        Paint()..color = const Color(0xFF5A6B7A).withOpacity(0.10),
+      );
+      final cloudPaint = Paint()
+        ..color = (isNight ? const Color(0xFF2A3648) : Colors.white)
+            .withOpacity(0.5);
+      for (var i = 0; i < 4; i++) {
+        final cx = (i * 173 + scene.elapsed * 7) % (w + 160) - 80;
+        final cy = 18.0 + i * 13;
+        canvas.drawOval(Rect.fromLTWH(cx, cy, 110, 22), cloudPaint);
+        canvas.drawOval(Rect.fromLTWH(cx + 30, cy - 8, 70, 20), cloudPaint);
+      }
+    }
+    if (isFog) {
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, w, h),
+        Paint()..color = Colors.white.withOpacity(0.16),
+      );
+      for (var i = 0; i < 4; i++) {
+        final y = h * (0.30 + i * 0.16);
+        final xoff = math.sin(scene.elapsed * 0.3 + i * 1.7) * 30;
+        canvas.drawOval(
+          Rect.fromLTWH(-60 + xoff, y, w + 120, 26),
+          Paint()..color = Colors.white.withOpacity(0.20),
+        );
+      }
+    }
+    if (isRain) {
+      final slant = -scene.speedKmh * 0.14;
+      final dropPaint = Paint()
+        ..color = const Color(0xFFBCD8F5).withOpacity(0.75)
+        ..strokeWidth = 1.6;
+      for (var i = 0; i < 90; i++) {
+        final speed = 620.0 + (i % 5) * 90;
+        final x = (i * 97.3 + scene.elapsed * (speed * 0.35)) % (w + 60) - 30;
+        final y = (i * 61.7 + scene.elapsed * speed) % (h + 30) - 15;
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(x + slant, y + 13),
+          dropPaint,
+        );
+      }
+      if (code >= 95 && (scene.elapsed % 7) < 0.12) {
+        canvas.drawRect(
+          Rect.fromLTWH(0, 0, w, h),
+          Paint()..color = Colors.white.withOpacity(0.22),
+        );
+      }
+    }
+  }
+
   void _paintSideBridgeFar(
     Canvas canvas,
     Size size,
