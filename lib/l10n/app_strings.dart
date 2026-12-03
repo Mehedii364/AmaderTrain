@@ -281,6 +281,12 @@ class AppStrings {
           'Version {new} is out (you have {current}). Download the new version to get the latest features.',
       'update_now': 'Update now',
       'update_later': 'Later',
+      'drive_backup': 'Back up to Google Drive',
+      'drive_backup_sub':
+          'One tap — your data goes to your own Drive (app folder only)',
+      'drive_backup_done': 'Drive backup complete.',
+      'drive_restore': 'Restore from Google Drive',
+      'drive_restore_sub': 'Bring back your data on a new phone',
       'no_live_trains': 'No trains reporting live right now',
       'no_live_trains_detail':
           'Live positions come from passengers sharing their location. Check back later, or share your own ride.',
@@ -1411,6 +1417,12 @@ class AppStrings {
           'নতুন সংস্করণ {new} বেরিয়েছে (আপনার আছে {current})। নতুন ফিচার পেতে আপডেট করুন।',
       'update_now': 'এখনই আপডেট করুন',
       'update_later': 'পরে',
+      'drive_backup': 'Google Drive-এ ব্যাকআপ করুন',
+      'drive_backup_sub':
+          'এক ট্যাপ — আপনার ডেটা আপনার নিজের Drive-এ যাবে (শুধু অ্যাপের ফোল্ডারে)',
+      'drive_backup_done': 'Drive ব্যাকআপ হয়ে গেছে।',
+      'drive_restore': 'Google Drive থেকে ফেরত আনুন',
+      'drive_restore_sub': 'নতুন ফোনে আপনার ডেটা ফিরিয়ে আনুন',
       'no_live_trains': 'এই মুহূর্তে কোনো ট্রেন লাইভ নেই',
       'no_live_trains_detail':
           'লাইভ অবস্থান আসে যাত্রীদের শেয়ার করা তথ্য থেকে। পরে আবার দেখুন, অথবা আপনার যাত্রা শেয়ার করুন।',
