@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 import '../providers/app_state.dart';
 import '../services/auth_service.dart';
+import '../services/backup_service.dart';
 import '../services/favourites_service.dart';
 import '../services/local_data_service.dart';
 import '../services/local_data_wipe.dart';
@@ -214,6 +215,54 @@ class SettingsScreen extends StatelessWidget {
                     case final train?)
                   train,
             ],
+          ),
+          const SizedBox(height: 16),
+          // v2.9.0: user-data backup — export to Drive/share,
+          // restore from file. Secrets never leave the phone.
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.backup),
+                  title: Text(strings.get('backup_export')),
+                  subtitle: Text(strings.get('backup_export_sub')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final count = await BackupService.exportAndShare();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(count >= 0
+                            ? strings.get('backup_export_done', {
+                                'count': count.toString(),
+                              })
+                            : strings.get('backup_failed')),
+                      ),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.restore),
+                  title: Text(strings.get('backup_import')),
+                  subtitle: Text(strings.get('backup_import_sub')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () async {
+                    final count = await BackupService.importFromFile();
+                    if (!context.mounted) return;
+                    if (count == 0) return; // cancelled
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(count > 0
+                            ? strings.get('backup_import_done', {
+                                'count': count.toString(),
+                              })
+                            : strings.get('backup_failed')),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           FutureBuilder(
