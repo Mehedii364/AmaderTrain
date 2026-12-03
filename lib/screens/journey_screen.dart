@@ -293,7 +293,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
       progress.nextStopIndex,
     );
     final remaining = remainingDistanceKm(progress);
-    final percent = (progress.progressFraction * 100).toStringAsFixed(0);
+    final percent = (progress.progressFraction * 100).round();
 
     return Card(
       child: Padding(
