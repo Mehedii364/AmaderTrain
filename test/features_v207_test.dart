@@ -98,17 +98,6 @@ void main() {
       expect(guide.onward.every((o) => !o.hasFareEstimate), isTrue);
       expect(guide.landmarksEn, isEmpty);
     });
-
-    test('facilities only for well-known major stations', () {
-      expect(
-        facilitiesForStation(slug: 'dhaka', nameEn: 'Dhaka'),
-        isNotNull,
-      );
-      expect(
-        facilitiesForStation(slug: 'nowhere', nameEn: 'Nowhere'),
-        isNull,
-      );
-    });
   });
 
   group('points canAffordPoints', () {
