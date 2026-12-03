@@ -775,6 +775,10 @@ class _Ride3DScreenState extends State<Ride3DScreen>
         }
       case _RideCamera.driver:
         break;
+      case _RideCamera.inside:
+        // Inside the coach: drag looks around the window view.
+        _ensureOrbit();
+        _applyOrbitDrag(delta);
     }
   }
 
