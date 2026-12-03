@@ -85,6 +85,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   int _tileErrors = 0;
   bool _tilesFailed = false;
   int _mapKey = 0;
+  double _mapZoom = AppConfig.defaultMapZoom;
 
   static const int _tileErrorThreshold = 3;
 
@@ -330,58 +331,248 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     required bool estimated,
     required bool facingEast,
     required VoidCallback onTap,
+    bool stale = false,
   }) {
+    // Marker clarity (v2.6.0): larger train image on a white
+    // halo with shadow so it reads on satellite + street
+    // tiles, a direction arrow, a pulsing ring for live
+    // reports, and zoom-aware scaling with a minimum size.
+    final scale = (_mapZoom / 10).clamp(0.75, 1.35);
+    final effectiveColor = estimated
+        ? Colors.grey.shade700
+        : stale
+            ? const Color(0xFFD35400)
+            : const Color(0xFF1E8E3E);
     final trainImage = Image.asset(
       facingEast
           ? 'assets/images/train_marker.png'
           : 'assets/images/train_marker_left.png',
-      width: 76,
-      height: 28,
+      width: 104 * scale,
+      height: 38 * scale,
       fit: BoxFit.contain,
       errorBuilder: (context, error, stackTrace) => Icon(
         Icons.train,
-        color: estimated ? Colors.grey.shade600 : color,
-        size: 26,
+        color: effectiveColor,
+        size: 34 * scale,
       ),
     );
     return Marker(
       point: point,
-      width: 170,
-      height: 62,
+      width: 190 * scale,
+      height: 84 * scale,
       alignment: Alignment.bottomCenter,
       child: GestureDetector(
         onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: Stack(
+          alignment: Alignment.bottomCenter,
           children: [
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: estimated ? Colors.grey.shade700 : color,
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: Colors.white, width: 1.5),
+            if (!estimated)
+              Positioned(
+                bottom: 2,
+                child: _PulseRing(color: effectiveColor, size: 54 * scale),
               ),
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: effectiveColor,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.white, width: 2),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black38,
+                        blurRadius: 5,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        facingEast
+                            ? Icons.arrow_forward
+                            : Icons.arrow_back,
+                        color: Colors.white,
+                        size: 13,
+                      ),
+                      const SizedBox(width: 3),
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5 * scale,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 2),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.88),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: effectiveColor, width: 2),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black45,
+                        blurRadius: 6,
+                        offset: Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: estimated
+                      ? ColorFiltered(
+                          colorFilter:
+                              const ColorFilter.matrix(_greyMatrix),
+                          child: trainImage,
+                        )
+                      : trainImage,
+                ),
+              ],
             ),
-            const SizedBox(height: 2),
-            if (estimated)
-              ColorFiltered(
-                colorFilter: const ColorFilter.matrix(_greyMatrix),
-                child: trainImage,
-              )
-            else
-              trainImage,
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _legendRow(Color color, String label) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 1.5),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(label, style: const TextStyle(fontSize: 11.5)),
+        ],
+      ),
+    );
+  }
+
+  /// Train markers with low-zoom clustering (v2.6.0). Below
+  /// zoom 9, trains within a 0.35° grid cell collapse into a
+  /// count bubble; tapping it zooms to the group.
+  List<Marker> _clusteredTrainMarkers(AppStrings strings, String lang) {
+    final entries = <({LatLng point, Marker marker})>[];
+    final now = DateTime.now();
+    for (final report in _reports) {
+      final point = _displayPositions[report.train.slug] ??
+          LatLng(report.position.lat, report.position.lng);
+      final stale = report.position.reportedAt != null &&
+          now.difference(report.position.reportedAt!).inMinutes > 10;
+      entries.add((
+        point: point,
+        marker: _trainMarker(
+          point: point,
+          label:
+              '${report.train.trainNumber} ${report.train.nameFor(lang)}',
+          color: const Color(0xFF1E8E3E),
+          estimated: false,
+          stale: stale,
+          facingEast: _facingEast[report.train.slug] ?? true,
+          onTap: () => _selectLive(report),
+        ),
+      ));
+    }
+    for (final est in _estimated) {
+      final point = _displayPositions[est.train.slug] ?? est.position;
+      entries.add((
+        point: point,
+        marker: _trainMarker(
+          point: point,
+          label:
+              '${est.train.trainNumber} ${est.train.nameFor(lang)} • ${strings.get('estimated')}',
+          color: Colors.grey.shade600,
+          estimated: true,
+          facingEast: _facingEast[est.train.slug] ?? true,
+          onTap: () => _selectEstimated(est),
+        ),
+      ));
+    }
+    if (_mapZoom >= 9 || entries.length < 4) {
+      return entries.map((e) => e.marker).toList();
+    }
+    const cell = 0.35;
+    final groups = <String, List<({LatLng point, Marker marker})>>{};
+    for (final e in entries) {
+      final key =
+          '${(e.point.latitude / cell).floor()}_${(e.point.longitude / cell).floor()}';
+      groups.putIfAbsent(key, () => []).add(e);
+    }
+    final out = <Marker>[];
+    for (final group in groups.values) {
+      if (group.length == 1) {
+        out.add(group.first.marker);
+      } else {
+        final pts = group.map((e) => e.point).toList();
+        final center = LatLng(
+          pts.map((p) => p.latitude).reduce((a, b) => a + b) / pts.length,
+          pts.map((p) => p.longitude).reduce((a, b) => a + b) / pts.length,
+        );
+        out.add(_clusterMarker(center, group.length, pts));
+      }
+    }
+    return out;
+  }
+
+  /// Cluster marker (v2.6.0) for low zooms: a count bubble
+  /// that zooms in when tapped.
+  Marker _clusterMarker(LatLng point, int count, List<LatLng> members) {
+    return Marker(
+      point: point,
+      width: 64,
+      height: 64,
+      child: GestureDetector(
+        onTap: () {
+          _mapController.fitCamera(
+            CameraFit.bounds(
+              bounds: LatLngBounds.fromPoints(members),
+              padding: const EdgeInsets.all(60),
+            ),
+          );
+        },
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF1B4332),
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 2.5),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black45,
+                blurRadius: 6,
+                offset: Offset(0, 3),
+              ),
+            ],
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            '$count',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
         ),
       ),
     );
@@ -413,12 +604,18 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
           FlutterMap(
             key: ValueKey(_mapKey),
             mapController: _mapController,
-            options: const MapOptions(
-              initialCenter: LatLng(
+            options: MapOptions(
+              initialCenter: const LatLng(
                 AppConfig.defaultMapLat,
                 AppConfig.defaultMapLng,
               ),
               initialZoom: AppConfig.defaultMapZoom,
+              onMapEvent: (event) {
+                final z = event.camera.zoom;
+                if ((z - _mapZoom).abs() > 0.4) {
+                  setState(() => _mapZoom = z);
+                }
+              },
             ),
             children: [
               if (!_tilesFailed) ...[
@@ -450,37 +647,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                 ),
               MarkerLayer(
                 markers: [
-                  ..._reports.map((report) {
-                    final point =
-                        _displayPositions[report.train.slug] ??
-                            LatLng(
-                              report.position.lat,
-                              report.position.lng,
-                            );
-                    return _trainMarker(
-                      point: point,
-                      label:
-                          '${report.train.nameFor(lang)} ${report.train.trainNumber}',
-                      color: appState.trainColor,
-                      estimated: false,
-                      facingEast:
-                          _facingEast[report.train.slug] ?? true,
-                      onTap: () => _selectLive(report),
-                    );
-                  }),
-                  ..._estimated.map((est) {
-                    final point = _displayPositions[est.train.slug] ??
-                        est.position;
-                    return _trainMarker(
-                      point: point,
-                      label:
-                          '${est.train.nameFor(lang)} ${est.train.trainNumber} • ${strings.get('estimated')}',
-                      color: Colors.grey.shade600,
-                      estimated: true,
-                      facingEast: _facingEast[est.train.slug] ?? true,
-                      onTap: () => _selectEstimated(est),
-                    );
-                  }),
+                  ..._clusteredTrainMarkers(strings, lang),
                   // The user's own position (if they are sharing now)
                   // uses a distinct icon — other users see only the
                   // train marker; this one is visible only to the
@@ -548,6 +715,29 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                 ],
               ),
             ],
+          ),
+          // Marker legend (v2.6.0): what each colour means.
+          Positioned(
+            left: 12,
+            bottom: 12,
+            child: Card(
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _legendRow(const Color(0xFF1E8E3E),
+                        strings.get('legend_live')),
+                    _legendRow(const Color(0xFFD35400),
+                        strings.get('legend_stale')),
+                    _legendRow(Colors.grey.shade600,
+                        strings.get('legend_estimated')),
+                  ],
+                ),
+              ),
+            ),
           ),
           // Map-type switcher (standard / satellite / hybrid / terrain).
           Positioned(
@@ -863,6 +1053,54 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Pulsing ring behind a live train marker (v2.6.0) so live
+/// trains stand out at a glance on any tile style.
+class _PulseRing extends StatefulWidget {
+  const _PulseRing({required this.color, required this.size});
+
+  final Color color;
+  final double size;
+
+  @override
+  State<_PulseRing> createState() => _PulseRingState();
+}
+
+class _PulseRingState extends State<_PulseRing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = _controller.value;
+        final s = widget.size * (0.55 + 0.45 * t);
+        return Container(
+          width: s,
+          height: s,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: widget.color.withOpacity(0.75 * (1 - t)),
+              width: 3,
+            ),
+          ),
+        );
+      },
     );
   }
 }
