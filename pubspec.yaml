@@ -1,7 +1,7 @@
 name: train_tracker_bd
 description: "আমাদের ট্রেন (Amader Train) — community train search, timetables, station boards, user-reported live map, journey progress, station alerts, coach/platform votes and a travel-gear catalogue for Bangladesh Railway."
 publish_to: "none"
-version: 2.10.0+22
+version: 2.11.0+23
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -27,6 +27,7 @@ dependencies:
   flutter_tts: ^4.2.0
   share_plus: ^11.0.0
   file_picker: ^8.1.2
+  package_info_plus: ^8.0.0
   speech_to_text: ^7.0.0
   url_launcher: ^6.3.1
   pdf: ^3.11.1
