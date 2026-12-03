@@ -86,7 +86,9 @@ class AppStrings {
       'no_reports': 'No reports yet.',
       'no_ratings': 'No ratings yet.',
       'ratings': 'Ratings',
-      'ratings_count': '{count} ratings',
+      // No {count} placeholder: the only call site (rating_card)
+      // prefixes the number itself ('5 ratings').
+      'ratings_count': 'ratings',
       'rate_journey': 'Rate this journey',
       'update_rating': 'Update rating',
       'rating_saved': 'Thank you — your rating is saved.',
@@ -833,6 +835,267 @@ class AppStrings {
       'weather_rain_showers': 'Rain showers',
       'weather_thunderstorm': 'Thunderstorm',
       'all': 'All',
+      // v2.0.9 (feature I fill): home-screen widget, notification
+      // channels, and the settings distance-alert toggle label.
+      'alert_distance_toggle': 'When the train is a set distance away',
+      'widget_app_label': 'Amader Train',
+      'widget_pick_station': 'Pick a station in the app',
+      'widget_schedule_label': 'Scheduled time — timetable, not live',
+      'widget_no_train': 'No upcoming train',
+      'widget_tomorrow': 'Tomorrow',
+      'widget_updated_at': 'Updated {time}',
+      'widget_card_title': 'Home-screen widget',
+      'widget_card_intro':
+          'Show the next scheduled train from your station on your home screen.',
+      'widget_no_station': 'No station picked yet',
+      'widget_station_label': 'Widget station',
+      'widget_pick_station_action': 'Pick station',
+      'widget_change_station': 'Change station',
+      'widget_next_preview': 'Next train on the widget',
+      'widget_update_action': 'Update widget',
+      'widget_updated_snack': 'Widget updated',
+      'widget_schedule_note':
+          'The widget shows scheduled timetable times, not live status. Android refreshes widgets at most every 30 minutes and may delay further — check the updated time on the widget.',
+      'widget_how_to_add':
+          'To add it: long-press your home screen, tap Widgets, and choose Amader Train.',
+      'widget_search_station_hint': 'Search station',
+      'notif_channel_station_alarm': 'Station alarms',
+      'notif_channel_station_alarm_desc':
+          'Alerts when your train is near your station',
+      'notif_channel_delay_alerts': 'Train delay alerts',
+      'notif_channel_delay_alerts_desc':
+          'Departure reminders and passenger-reported delay alerts',
+      // v2.0.9 (feature I fill): station alarm, push alerts, delay
+      // prediction, timetable PDF and journey share card.
+      'meters_short': 'm',
+      'station_alarm_fg_title': 'Station alarm is on',
+      'station_alarm_fg_text':
+          'Watching for {station} — we will alert you nearby',
+      'station_alarm_notif_title': 'Near {station}',
+      'station_alarm_notif_body':
+          'Your train is about {distance} from {station}. Get ready to get off.',
+      'push_delay_title': 'Train delay alert',
+      'push_departure_title': 'Departure reminder',
+      'push_departure_body':
+          '{train} departs {station} at {time} — get ready!',
+      'delay_prediction_title': 'Usual delay (from reports)',
+      'delay_prediction_late':
+          'Usually about {minutes} min late (based on {count} passenger reports)',
+      'delay_prediction_early':
+          'Usually about {minutes} min early (based on {count} passenger reports)',
+      'delay_prediction_on_time':
+          'Usually on time (based on {count} passenger reports)',
+      'delay_prediction_insufficient':
+          'Not enough reports yet ({count} of {min} needed)',
+      'delay_prediction_note':
+          'Based on past passenger reports — history, not a live status. Check the live map for today.',
+      'pdf_title': 'Train timetable',
+      'pdf_timetable': 'Timetable PDF',
+      'pdf_share': 'Share PDF',
+      'pdf_print': 'Print PDF',
+      'pdf_generating': 'Making PDF…',
+      'pdf_failed': 'Could not make the PDF. Please try again.',
+      'pdf_page': 'Page {page} of {total}',
+      'pdf_tt54_note':
+          'Timetable: Bangladesh Railway Time Table No. 54 (effective 10 March 2025)',
+      'pdf_credit_by': 'Amader Train — by MD. MEHEDI HASAN (Mehedi364)',
+      'pdf_generated_on': 'Generated on {date}',
+      'pdf_day': 'Day',
+      'pdf_no_fares': 'No fare data for this train yet.',
+      'pdf_source': 'Source',
+      'share_journey_card': 'Share journey card',
+      'share_card_title': 'Journey card',
+      'share_card_text':
+          'My journey: {name} ({number}), {from} → {to}, {date} — via Amader Train',
+      'share_card_note':
+          'Scheduled timetable times — check the app for live status.',
+      'share_card_share': 'Share',
+      'share_card_generating': 'Making card…',
+      'share_card_failed': 'Could not share the card. Please try again.',
+      'share_class_fare': 'Class & fare',
+      'share_no_fare_for_leg': 'No fare data for this leg yet.',
+      'share_no_fare_option': 'No fare on card',
+      'share_day_offset': 'day +{n}',
+      // v2.0.9 (feature I fill): coach info, verified facilities,
+      // station alarm, passenger photo reports, push settings.
+      'coach_typical_seats': 'Typically {n} seats',
+      'facilities_verified_badge': 'Verified info',
+      'facilities_pending_title': 'Verification pending',
+      'facilities_sources_title': 'Sources',
+      'facilities_checked_on': 'checked {date}',
+      'facility_not_available': 'not available',
+      'facility_ticket_counter': 'Ticket counter',
+      'facility_food': 'Food',
+      'facility_prayer_room': 'Prayer room',
+      'facility_atm': 'ATM',
+      'facility_parking': 'Parking',
+      'open_settings': 'Open settings',
+      'open_location_settings': 'Open location settings',
+      'station_alarm_title': 'Station alarm',
+      'station_alarm_subtitle':
+          'Get an alert when your train nears your station, using your phone GPS.',
+      'station_alarm_no_stations':
+          'No stations available to choose from.',
+      'station_alarm_destination': 'Your station',
+      'station_alarm_no_coordinates_short': 'no verified location',
+      'station_alarm_no_coordinates':
+          'This station has no verified coordinates yet, so the alarm cannot watch for it. The alarm never guesses a position.',
+      'station_alarm_radius': 'Alert distance',
+      'station_alarm_start': 'Start alarm',
+      'station_alarm_stop': 'Stop alarm',
+      'station_alarm_dismiss': 'Dismiss',
+      'station_alarm_background_note':
+          'While the alarm runs, a notification stays visible and your GPS is watched in the background until you stop it. Distance is straight-line GPS distance.',
+      'station_alarm_waiting_gps': 'Waiting for GPS position…',
+      'station_alarm_distance': '{station} is about {distance} away',
+      'station_alarm_notif_off':
+          'Notifications are off for this app, so the alarm cannot alert you. Turn notifications on in settings.',
+      'station_alarm_triggered':
+          'You are near {station} — get ready to get off.',
+      'station_alarm_permission_denied':
+          'Location permission was not given, so the alarm cannot run. Allow location to use the station alarm.',
+      'station_alarm_permission_denied_forever':
+          'Location permission is blocked for this app. Allow location in the app settings to use the station alarm.',
+      'station_alarm_location_off':
+          'Location (GPS) is turned off on this phone. Turn it on to use the station alarm.',
+      'station_alarm_error':
+          'The station alarm hit a problem. Please try again.',
+      'station_alarm_last_destination':
+          'Last alarm: {station} ({distance})',
+      'station_alarm_select_destination':
+          'Pick your station above to start the alarm.',
+      'photo_reports_title': 'Passenger photo reports',
+      'photo_reports_subtitle':
+          'Photos from passengers on this train, checked by a moderator. They show the time reported — not live status.',
+      'photo_reports_load_failed': 'Photo reports could not be loaded.',
+      'photo_reports_empty': 'No approved photo reports yet.',
+      'photo_report_button': 'Report with photo',
+      'photo_my_reports': 'My photo reports',
+      'photo_passenger_submitted': 'Passenger-submitted',
+      'photo_retry_upload': 'Retry upload',
+      'photo_delete_local': 'Delete from phone',
+      'photo_report_title': 'Photo report',
+      'photo_kind_crowding': 'Crowding',
+      'photo_kind_cleanliness': 'Cleanliness',
+      'photo_cleanliness_score': 'Cleanliness score',
+      'photo_cleanliness_dirty': 'Dirty',
+      'photo_cleanliness_clean': 'Clean',
+      'photo_cleanliness_value': 'Cleanliness {score}/5',
+      'photo_take_photo': 'Take photo',
+      'photo_choose_gallery': 'Choose photo',
+      'photo_privacy_note':
+          'Do not include faces, phone numbers or documents in your photo.',
+      'photo_moderation_note':
+          'Photos are checked by a moderator before other passengers can see them.',
+      'photo_sign_in_note':
+          'Uploading needs sign-in. Without it, your report stays saved on this phone.',
+      'photo_submit_report': 'Send report',
+      'photo_status_queued': 'Waiting to upload',
+      'photo_status_pending_moderation': 'Waiting for moderator check',
+      'photo_status_approved': 'Approved',
+      'photo_status_rejected': 'Not approved',
+      'photo_upload_reason_sign_in':
+          'Not uploaded yet — sign in to send it.',
+      'photo_upload_reason_offline':
+          'Not uploaded yet — no connection. It will retry when you are back online.',
+      'photo_upload_reason_missing':
+          'The photo file is missing on this phone, so it cannot be uploaded.',
+      'photo_upload_reason_failed': 'Upload failed. Please try again.',
+      'photo_report_submitted_pending':
+          'Report sent — waiting for moderator check.',
+      'photo_report_queued_sign_in':
+          'Saved on this phone — sign in to send it.',
+      'photo_report_queued_offline':
+          'Saved on this phone — it will send when you are back online.',
+      'photo_report_failed':
+          'Could not send the report. Please try again.',
+      'photo_need_photo': 'Please add a photo.',
+      'photo_need_level': 'Please pick how crowded the coach is.',
+      'photo_need_score': 'Please pick a cleanliness score.',
+      'push_title': 'Push notifications',
+      'push_subtitle':
+          'Get departure and delay alerts for trains you follow, even when the app is closed.',
+      'push_enable': 'Push alerts',
+      'push_polling_note':
+          'Push is not active yet, so alerts are checked while the app is open instead.',
+      'push_delay_note':
+          'Delay alerts come from passenger reports — they are estimates, not official.',
+      'push_trains_title': 'Trains to follow',
+      'push_trains_note':
+          'You will get alerts only for the trains you turn on here.',
+      'push_no_trains':
+          'No favourite trains yet. Add a train to favourites to follow it here.',
+      'push_device_token': 'Device token',
+      'push_copy_token': 'Copy token',
+      'push_token_copied': 'Token copied',
+      'push_status_ready': 'Push is active',
+      'push_status_off': 'Push is off',
+      'push_status_not_configured': 'Push is not set up in this build',
+      'push_not_configured_note':
+          'Your choices are saved and will take effect once push is set up in a later build.',
+      'push_status_denied': 'Notification permission is off',
+      'push_denied_note':
+          'Allow notifications for this app in the phone settings to receive push alerts.',
+      'push_status_unavailable': 'Push is unavailable on this device',
+      'push_status_checking': 'Checking push status…',
+      // v2.0.9 (feature I fill): Eid special screen + card.
+      'eid_trains_count': '{count} special trains announced',
+      'eid_view_details': 'View details',
+      'eid_today': 'Eid is today',
+      'eid_countdown_days': '{days} days to Eid',
+      'eid_countdown_hours': '{hours}h {mins}m to Eid',
+      'eid_empty_title': 'No Eid announcement yet',
+      'eid_empty_message':
+          'Eid dates and special trains will appear here once Bangladesh Railway announces them. Nothing is shown until an official notice arrives.',
+      'eid_countdown_title': 'Countdown to Eid',
+      'eid_date_announced': 'Eid date (announced): {date}',
+      'eid_announced_on': 'Announced on {date}',
+      'eid_trains_title': 'Eid special trains',
+      'eid_trains_from_notice':
+          'From the official railway notice — check the notice for ticket sale dates.',
+      'eid_no_trains_yet': 'No special trains in the notice yet.',
+      // v2.0.9 (feature I fill): 3D ride orbit camera.
+      'ride_3d_orbit': 'Orbit view',
+      'ride_3d_orbit_hint': 'Drag to orbit · pinch to zoom',
+      'ride_3d_drag_orbit_hint': 'Drag to orbit around the train',
+      'ride_3d_side_pan_hint': 'Drag to pan along the train',
+      'ride_3d_driver_hint': 'Driver view from the cab',
+      'ride_3d_reset_view': 'Reset view',
+      'error_unexpected_response': 'Unexpected response from server.',
+      'error_server_error': 'Server error ({code}).',
+      'error_secure_session':
+          'Could not start a secure session. Please try again.',
+      'error_sign_in_first': 'Please sign in first.',
+      'error_train_not_found': 'Train not found.',
+      'error_station_not_found': 'Station not found.',
+      'share_error_unknown_train': 'Unknown train.',
+      'share_error_not_running_today': 'This train does not run today.',
+      'share_error_out_of_range': 'Location is outside Bangladesh.',
+      'share_error_implausible_speed': 'Reported speed is not plausible.',
+      'share_error_stale_report': 'Report is too old.',
+      'admin_actor_you_local': 'you (local)',
+      'admin_rejected_hidden': 'rejected (hidden)',
+      'admin_rules_updated': 'rules updated',
+      'weekday_monday': 'Monday',
+      'weekday_tuesday': 'Tuesday',
+      'weekday_wednesday': 'Wednesday',
+      'weekday_thursday': 'Thursday',
+      'weekday_friday': 'Friday',
+      'weekday_saturday': 'Saturday',
+      'weekday_sunday': 'Sunday',
+      'chat_passenger_nickname': 'Passenger #{n}',
+      'kids_story1_title': 'The Little Green Train',
+      'kids_story1_body':
+          "Once there was a little green train. Every morning he woke up and said, 'Choo-choo! Today I will go far, far away!' He raced past hills, across rivers, and beside tea gardens. Birds sang for him along the way, and the trees waved and said, 'Stay well, green train!' In the evening he returned to the station and fell asleep smiling, because he knew a new journey would begin again tomorrow.",
+      'kids_story2_title': 'The Train Window',
+      'kids_story2_body':
+          "Mimi rode a train for the first time. Sitting by the window, she saw green fields rushing past, river water sparkling, and hills standing far away. Mother said, 'Look, Mimi, how beautiful our country is!' Mimi smiled and said, 'You can see the whole country through a train window!' From that day, the train window became her favourite place.",
+      'kids_story3_title': 'The Coach Friends',
+      'kids_story3_body':
+          "A train had five coaches — Ka, Kha, Ga, Gha and Uma (ক, খ, গ, ঘ আর ঙ). Coach Ka was at the front and showed the way. Coach Ga in the middle sang songs. And Coach Uma at the very back looked after everyone. One day rain made the train go slowly, but because the coach friends stayed together, nobody was afraid. They learned — the journey is easy when you stay together.",
+      'kids_story4_title': 'The Station Bell',
+      'kids_story4_body':
+          "A small station had an old bell. Before a train arrived, the bell rang — tong, tong, tong! Little Rafi ran to watch the trains every day when he heard it. One day the station master told him, 'When you grow up, you can drive a train too.' Rafi's eyes sparkled. From that day, he began to study with all his heart.",
     },
     'bn': {
       // NOTE: initial translations — for native-speaker review before release.
@@ -912,7 +1175,7 @@ class AppStrings {
       'no_reports': 'এখনো কোনো রিপোর্ট নেই।',
       'no_ratings': 'এখনো কোনো রেটিং নেই।',
       'ratings': 'রেটিং',
-      'ratings_count': '{count}টি রেটিং',
+      'ratings_count': 'রেটিং',
       'rate_journey': 'এই যাত্রার রেটিং দিন',
       'update_rating': 'রেটিং আপডেট করুন',
       'rating_saved': 'ধন্যবাদ — আপনার রেটিং সংরক্ষিত হয়েছে।',
@@ -1003,7 +1266,7 @@ class AppStrings {
       'theme': 'থিম',
       'train_color': 'ট্রেনের রং',
       'train_color_hint':
-          'ম্যাপে, 3D রাইডে আর যাত্রার পর্দায় তোমার ট্রেনের রং বেছে নাও।',
+          'ম্যাপে, 3D রাইডে আর যাত্রার পর্দায় আপনার ট্রেনের রং বেছে নিন।',
       'theme_light': 'হালকা',
       'theme_dark': 'গাঢ়',
       'theme_system': 'সিস্টেম',
@@ -1188,7 +1451,7 @@ class AppStrings {
           'ভাড়া বাংলাদেশ রেলওয়ের সরকারি কিলোমিটার হার ও সরকারি ভাড়ার দূরত্ব অনুযায়ী (বর্তমান নিয়ম: ৪ মে ২০২৪ থেকে দূরত্ব ছাড় প্রত্যাহার; সেতুর পন্টেজসহ)। এসি ভাড়ায় ১৫% ভ্যাটসহ; অনলাইনে বুকিংয়ে আসনপ্রতি ২০ টাকা অতিরিক্ত। যাত্রার আগে eticket.railway.gov.bd-তে যাচাই করুন।',
       'not_official_note':
           'এই অ্যাপটি সরকারি নয় এবং বাংলাদেশ রেলওয়ে বা বাংলাদেশ সরকারের সাথে সংযুক্ত নয়। লাইভ অবস্থান যাত্রীদের দেওয়া তথ্য, এগুলো অনুমান।',
-      'developed_by': 'Developed by Mehedi364 (Md. Mehedi Hasan)',
+      'developed_by': 'তৈরি করেছেন Mehedi364 (Md. Mehedi Hasan)',
       'clock_format': 'ঘড়ির ফরম্যাট',
       'clock_12': '১২ ঘণ্টা',
       'clock_24': '২৪ ঘণ্টা',
@@ -1210,7 +1473,7 @@ class AppStrings {
       'alert_pre_departure': 'ছাড়ার আগের রিমাইন্ডার',
       'alert_minutes_before': 'ছাড়ার {n} মিনিট আগে',
       'alert_fired_pre_departure':
-          'আপনার ট্রেন {minutes} এর মধ্যে {station} ছাড়বে',
+          '{station} থেকে আপনার ট্রেন {minutes} পরে ছাড়বে',
       'custom_minutes': 'নিজের মিনিট',
       'minutes_before_label': 'ছাড়ার কত মিনিট আগে',
       // ---- community features (chat / 3D ride / lost & found /
@@ -1274,7 +1537,8 @@ class AppStrings {
       'safety_l3_dont':
           'চলন্ত ট্রেন ধরতে দৌড়াবেন না, চলন্ত ট্রেন থেকে নামবেন না।',
       'safety_l4_title': 'দরজা থেকে ঝুঁকবেন না',
-      'safety_l4_do': 'দরজার ভেতরে বসুন বা হাতল ধরে দাঁড়ান।',
+      'safety_l4_do':
+          'ভেতরে বসুন, অথবা দরজা থেকে দূরে হাতল ধরে দাঁড়ান।',
       'safety_l4_dont': 'দরজা থেকে শরীর ঝুঁকিয়ে বাইরে তাকাবেন না।',
       'safety_l5_title': 'জানালা দিয়ে হাত-মাথা বের করবেন না',
       'safety_l5_do': 'জানালা দিয়ে বাইরের দৃশ্য ভেতর থেকে দেখুন।',
@@ -1561,7 +1825,8 @@ class AppStrings {
       'seat_typical_note': 'সাধারণ লেআউট — কোচভেদে বদলাতে পারে',
       'budget_title': 'যাত্রার বাজেট হিসাব',
       'budget_ticket': 'টিকিট (জনপ্রতি)',
-      'budget_no_fare': 'এই ট্রেনের ভাড়ার তথ্য এখনো নেই',
+      'budget_no_fare':
+          'এই ট্রেনের ভাড়ার তথ্য এখনো নেই — নিচে নিজের আনুমানিক হিসাব যোগ করুন',
       'budget_fare_date': 'ভাড়ার তথ্যের তারিখ: {date}',
       'budget_fare_computed':
           'সরকারি কিলোমিটার হারে হিসাবকৃত — eticket-এ যাচাই করুন',
@@ -1647,6 +1912,267 @@ class AppStrings {
       'weather_rain_showers': 'ঝিরঝিরে বৃষ্টি',
       'weather_thunderstorm': 'বজ্রবৃষ্টি',
       'all': 'সব',
+      // v2.0.9 (feature I fill): home-screen widget, notification
+      // channels, and the settings distance-alert toggle label.
+      'alert_distance_toggle': 'ট্রেন নির্দিষ্ট দূরত্বে এলে',
+      'widget_app_label': 'আমাদের ট্রেন',
+      'widget_pick_station': 'অ্যাপে স্টেশন বেছে নিন',
+      'widget_schedule_label':
+          'নির্ধারিত সময় — সময়সূচি অনুযায়ী, লাইভ নয়',
+      'widget_no_train': 'সামনে কোনো ট্রেন নেই',
+      'widget_tomorrow': 'আগামীকাল',
+      'widget_updated_at': 'হালনাগাদ {time}',
+      'widget_card_title': 'হোম স্ক্রিন উইজেট',
+      'widget_card_intro':
+          'আপনার স্টেশন থেকে পরের নির্ধারিত ট্রেন হোম স্ক্রিনে দেখুন।',
+      'widget_no_station': 'এখনো স্টেশন বেছে নেওয়া হয়নি',
+      'widget_station_label': 'উইজেটের স্টেশন',
+      'widget_pick_station_action': 'স্টেশন বেছে নিন',
+      'widget_change_station': 'স্টেশন বদলান',
+      'widget_next_preview': 'উইজেটে পরের ট্রেন',
+      'widget_update_action': 'উইজেট আপডেট করুন',
+      'widget_updated_snack': 'উইজেট আপডেট হয়েছে',
+      'widget_schedule_note':
+          'উইজেটে নির্ধারিত সময়সূচির সময় দেখায়, লাইভ অবস্থা নয়। অ্যান্ড্রয়েড সর্বোচ্চ প্রতি ৩০ মিনিটে উইজেট রিফ্রেশ করে, আরও দেরিও হতে পারে — উইজেটের হালনাগাদ সময় দেখুন।',
+      'widget_how_to_add':
+          'যোগ করতে: হোম স্ক্রিনে চেপে ধরে Widgets-এ ট্যাপ করে আমাদের ট্রেন বেছে নিন।',
+      'widget_search_station_hint': 'স্টেশন খুঁজুন',
+      'notif_channel_station_alarm': 'স্টেশন অ্যালার্ম',
+      'notif_channel_station_alarm_desc':
+          'আপনার ট্রেন স্টেশনের কাছে এলে সতর্কবার্তা',
+      'notif_channel_delay_alerts': 'ট্রেন বিলম্বের সতর্কবার্তা',
+      'notif_channel_delay_alerts_desc':
+          'ছাড়ার রিমাইন্ডার ও যাত্রীদের জানানো বিলম্বের সতর্কবার্তা',
+      // v2.0.9 (feature I fill): station alarm, push alerts, delay
+      // prediction, timetable PDF and journey share card.
+      'meters_short': 'মি',
+      'station_alarm_fg_title': 'স্টেশন অ্যালার্ম চালু আছে',
+      'station_alarm_fg_text':
+          '{station}-এর জন্য নজর রাখা হচ্ছে — কাছে এলে জানানো হবে',
+      'station_alarm_notif_title': '{station}-এর কাছে',
+      'station_alarm_notif_body':
+          'আপনার ট্রেন {station} থেকে প্রায় {distance} দূরে। নামার প্রস্তুতি নিন।',
+      'push_delay_title': 'ট্রেন বিলম্বের সতর্কবার্তা',
+      'push_departure_title': 'ছাড়ার রিমাইন্ডার',
+      'push_departure_body':
+          '{train} {station} থেকে {time}-এ ছাড়বে — প্রস্তুত হোন!',
+      'delay_prediction_title': 'সাধারণ বিলম্ব (রিপোর্ট অনুযায়ী)',
+      'delay_prediction_late':
+          'সাধারণত প্রায় {minutes} মিনিট বিলম্বে চলে ({count}টি যাত্রী রিপোর্ট অনুযায়ী)',
+      'delay_prediction_early':
+          'সাধারণত প্রায় {minutes} মিনিট এগিয়ে চলে ({count}টি যাত্রী রিপোর্ট অনুযায়ী)',
+      'delay_prediction_on_time':
+          'সাধারণত সময়মতো চলে ({count}টি যাত্রী রিপোর্ট অনুযায়ী)',
+      'delay_prediction_insufficient':
+          'এখনো পর্যাপ্ত রিপোর্ট নেই ({min}টির মধ্যে {count}টি পাওয়া গেছে)',
+      'delay_prediction_note':
+          'অতীতের যাত্রী রিপোর্ট অনুযায়ী — এটি ইতিহাস, লাইভ অবস্থা নয়। আজকের অবস্থার জন্য লাইভ ম্যাপ দেখুন।',
+      'pdf_title': 'ট্রেনের সময়সূচি',
+      'pdf_timetable': 'সময়সূচির PDF',
+      'pdf_share': 'PDF শেয়ার করুন',
+      'pdf_print': 'PDF প্রিন্ট করুন',
+      'pdf_generating': 'PDF তৈরি হচ্ছে…',
+      'pdf_failed': 'PDF তৈরি করা যায়নি। আবার চেষ্টা করুন।',
+      'pdf_page': 'পৃষ্ঠা {page} / {total}',
+      'pdf_tt54_note':
+          'সময়সূচি: বাংলাদেশ রেলওয়ে টাইম টেবিল নং ৫৪ (১০ মার্চ ২০২৫ থেকে কার্যকর)',
+      'pdf_credit_by':
+          'আমাদের ট্রেন — তৈরি করেছেন MD. MEHEDI HASAN (Mehedi364)',
+      'pdf_generated_on': 'তৈরি: {date}',
+      'pdf_day': 'দিন',
+      'pdf_no_fares': 'এই ট্রেনের ভাড়ার তথ্য এখনো নেই।',
+      'pdf_source': 'উৎস',
+      'share_journey_card': 'যাত্রার কার্ড শেয়ার করুন',
+      'share_card_title': 'যাত্রার কার্ড',
+      'share_card_text':
+          'আমার যাত্রা: {name} ({number}), {from} → {to}, {date} — আমাদের ট্রেন থেকে',
+      'share_card_note':
+          'নির্ধারিত সময়সূচির সময় — লাইভ অবস্থার জন্য অ্যাপ দেখুন।',
+      'share_card_share': 'শেয়ার করুন',
+      'share_card_generating': 'কার্ড তৈরি হচ্ছে…',
+      'share_card_failed': 'কার্ড শেয়ার করা যায়নি। আবার চেষ্টা করুন।',
+      'share_class_fare': 'শ্রেণি ও ভাড়া',
+      'share_no_fare_for_leg': 'এই অংশের ভাড়ার তথ্য এখনো নেই।',
+      'share_no_fare_option': 'কার্ডে ভাড়া নয়',
+      'share_day_offset': 'দিন +{n}',
+      // v2.0.9 (feature I fill): coach info, verified facilities,
+      // station alarm, passenger photo reports, push settings.
+      'coach_typical_seats': 'সাধারণত {n}টি সিট',
+      'facilities_verified_badge': 'যাচাইকৃত তথ্য',
+      'facilities_pending_title': 'যাচাই বাকি',
+      'facilities_sources_title': 'সূত্র',
+      'facilities_checked_on': 'যাচাই: {date}',
+      'facility_not_available': 'নেই',
+      'facility_ticket_counter': 'টিকিট কাউন্টার',
+      'facility_food': 'খাবার',
+      'facility_prayer_room': 'নামাজের ঘর',
+      'facility_atm': 'এটিএম',
+      'facility_parking': 'পার্কিং',
+      'open_settings': 'সেটিংস খুলুন',
+      'open_location_settings': 'অবস্থানের সেটিংস খুলুন',
+      'station_alarm_title': 'স্টেশন অ্যালার্ম',
+      'station_alarm_subtitle':
+          'আপনার ফোনের GPS ব্যবহার করে ট্রেন আপনার স্টেশনের কাছে এলে সতর্কবার্তা পান।',
+      'station_alarm_no_stations': 'বেছে নেওয়ার মতো কোনো স্টেশন নেই।',
+      'station_alarm_destination': 'আপনার স্টেশন',
+      'station_alarm_no_coordinates_short': 'যাচাইকৃত অবস্থান নেই',
+      'station_alarm_no_coordinates':
+          'এই স্টেশনের যাচাইকৃত অবস্থান এখনো নেই, তাই অ্যালার্ম এটির জন্য নজর রাখতে পারবে না। অ্যালার্ম কখনো অবস্থান অনুমান করে না।',
+      'station_alarm_radius': 'সতর্কবার্তার দূরত্ব',
+      'station_alarm_start': 'অ্যালার্ম চালু করুন',
+      'station_alarm_stop': 'অ্যালার্ম বন্ধ করুন',
+      'station_alarm_dismiss': 'বুঝেছি',
+      'station_alarm_background_note':
+          'অ্যালার্ম চলার সময় একটি বিজ্ঞপ্তি দেখা যাবে এবং বন্ধ না করা পর্যন্ত পেছনে GPS নজর রাখা হবে। দূরত্ব সরলরেখায় GPS দূরত্ব।',
+      'station_alarm_waiting_gps': 'GPS অবস্থানের অপেক্ষায়…',
+      'station_alarm_distance': '{station} প্রায় {distance} দূরে',
+      'station_alarm_notif_off':
+          'এই অ্যাপের বিজ্ঞপ্তি বন্ধ আছে, তাই অ্যালার্ম আপনাকে জানাতে পারবে না। সেটিংসে বিজ্ঞপ্তি চালু করুন।',
+      'station_alarm_triggered':
+          'আপনি {station}-এর কাছে — নামার প্রস্তুতি নিন।',
+      'station_alarm_permission_denied':
+          'অবস্থানের অনুমতি দেওয়া হয়নি, তাই অ্যালার্ম চলতে পারবে না। স্টেশন অ্যালার্ম ব্যবহার করতে অবস্থানের অনুমতি দিন।',
+      'station_alarm_permission_denied_forever':
+          'এই অ্যাপের জন্য অবস্থানের অনুমতি বন্ধ করা আছে। স্টেশন অ্যালার্ম ব্যবহার করতে অ্যাপ সেটিংসে অবস্থানের অনুমতি দিন।',
+      'station_alarm_location_off':
+          'এই ফোনে অবস্থান (GPS) বন্ধ আছে। স্টেশন অ্যালার্ম ব্যবহার করতে এটি চালু করুন।',
+      'station_alarm_error':
+          'স্টেশন অ্যালার্মে সমস্যা হয়েছে। আবার চেষ্টা করুন।',
+      'station_alarm_last_destination':
+          'শেষ অ্যালার্ম: {station} ({distance})',
+      'station_alarm_select_destination':
+          'অ্যালার্ম চালু করতে উপরে আপনার স্টেশন বেছে নিন।',
+      'photo_reports_title': 'যাত্রীদের ছবি রিপোর্ট',
+      'photo_reports_subtitle':
+          'এই ট্রেনের যাত্রীদের ছবি, মডারেটর যাচাই করা। এগুলো রিপোর্টের সময় দেখায় — লাইভ অবস্থা নয়।',
+      'photo_reports_load_failed': 'ছবি রিপোর্ট লোড করা যায়নি।',
+      'photo_reports_empty': 'এখনো অনুমোদিত ছবি রিপোর্ট নেই।',
+      'photo_report_button': 'ছবি দিয়ে রিপোর্ট করুন',
+      'photo_my_reports': 'আমার ছবি রিপোর্ট',
+      'photo_passenger_submitted': 'যাত্রীর দেওয়া',
+      'photo_retry_upload': 'আবার আপলোড করুন',
+      'photo_delete_local': 'ফোন থেকে মুছুন',
+      'photo_report_title': 'ছবি রিপোর্ট',
+      'photo_kind_crowding': 'ভিড়',
+      'photo_kind_cleanliness': 'পরিচ্ছন্নতা',
+      'photo_cleanliness_score': 'পরিচ্ছন্নতার স্কোর',
+      'photo_cleanliness_dirty': 'নোংরা',
+      'photo_cleanliness_clean': 'পরিষ্কার',
+      'photo_cleanliness_value': 'পরিচ্ছন্নতা {score}/৫',
+      'photo_take_photo': 'ছবি তুলুন',
+      'photo_choose_gallery': 'ছবি বেছে নিন',
+      'photo_privacy_note':
+          'ছবিতে মুখ, ফোন নম্বর বা কাগজপত্র রাখবেন না।',
+      'photo_moderation_note':
+          'অন্য যাত্রীরা দেখার আগে মডারেটর ছবি যাচাই করেন।',
+      'photo_sign_in_note':
+          'আপলোড করতে সাইন-ইন লাগবে। সাইন-ইন ছাড়া রিপোর্টটি এই ফোনে সংরক্ষিত থাকবে।',
+      'photo_submit_report': 'রিপোর্ট পাঠান',
+      'photo_status_queued': 'আপলোডের অপেক্ষায়',
+      'photo_status_pending_moderation': 'মডারেটর যাচাইয়ের অপেক্ষায়',
+      'photo_status_approved': 'অনুমোদিত',
+      'photo_status_rejected': 'অনুমোদিত নয়',
+      'photo_upload_reason_sign_in':
+          'এখনো আপলোড হয়নি — পাঠাতে সাইন-ইন করুন।',
+      'photo_upload_reason_offline':
+          'এখনো আপলোড হয়নি — সংযোগ নেই। অনলাইনে ফিরলে আবার চেষ্টা হবে।',
+      'photo_upload_reason_missing':
+          'এই ফোনে ছবির ফাইলটি পাওয়া যাচ্ছে না, তাই আপলোড করা যাবে না।',
+      'photo_upload_reason_failed':
+          'আপলোড ব্যর্থ হয়েছে। আবার চেষ্টা করুন।',
+      'photo_report_submitted_pending':
+          'রিপোর্ট পাঠানো হয়েছে — মডারেটর যাচাইয়ের অপেক্ষায়।',
+      'photo_report_queued_sign_in':
+          'এই ফোনে সংরক্ষিত — পাঠাতে সাইন-ইন করুন।',
+      'photo_report_queued_offline':
+          'এই ফোনে সংরক্ষিত — অনলাইনে ফিরলে পাঠানো হবে।',
+      'photo_report_failed': 'রিপোর্ট পাঠানো যায়নি। আবার চেষ্টা করুন।',
+      'photo_need_photo': 'অনুগ্রহ করে ছবি যোগ করুন।',
+      'photo_need_level': 'বগিতে কতটা ভিড় তা বেছে নিন।',
+      'photo_need_score': 'পরিচ্ছন্নতার স্কোর বেছে নিন।',
+      'push_title': 'পুশ বিজ্ঞপ্তি',
+      'push_subtitle':
+          'অ্যাপ বন্ধ থাকলেও আপনার অনুসরণ করা ট্রেনের ছাড়া ও বিলম্বের সতর্কবার্তা পান।',
+      'push_enable': 'পুশ সতর্কবার্তা',
+      'push_polling_note':
+          'পুশ এখনো চালু নয়, তাই অ্যাপ খোলা থাকলে সতর্কবার্তা যাচাই করা হয়।',
+      'push_delay_note':
+          'বিলম্বের সতর্কবার্তা যাত্রীদের রিপোর্ট থেকে আসে — এগুলো অনুমান, সরকারি তথ্য নয়।',
+      'push_trains_title': 'অনুসরণের ট্রেন',
+      'push_trains_note':
+          'শুধু এখানে চালু করা ট্রেনের জন্যই সতর্কবার্তা পাবেন।',
+      'push_no_trains':
+          'এখনো প্রিয় ট্রেন নেই। এখানে অনুসরণ করতে ট্রেন প্রিয় তালিকায় যোগ করুন।',
+      'push_device_token': 'ডিভাইস টোকেন',
+      'push_copy_token': 'টোকেন কপি করুন',
+      'push_token_copied': 'টোকেন কপি হয়েছে',
+      'push_status_ready': 'পুশ চালু আছে',
+      'push_status_off': 'পুশ বন্ধ আছে',
+      'push_status_not_configured': 'এই সংস্করণে পুশ সেটআপ করা নেই',
+      'push_not_configured_note':
+          'আপনার পছন্দ সংরক্ষিত থাকবে; পরের সংস্করণে পুশ সেটআপ হলে তা কার্যকর হবে।',
+      'push_status_denied': 'বিজ্ঞপ্তির অনুমতি বন্ধ',
+      'push_denied_note':
+          'পুশ সতর্কবার্তা পেতে ফোনের সেটিংসে এই অ্যাপের বিজ্ঞপ্তি চালু করুন।',
+      'push_status_unavailable': 'এই ফোনে পুশ পাওয়া যাচ্ছে না',
+      'push_status_checking': 'পুশের অবস্থা যাচাই হচ্ছে…',
+      // v2.0.9 (feature I fill): Eid special screen + card.
+      'eid_trains_count': '{count}টি স্পেশাল ট্রেন ঘোষণা হয়েছে',
+      'eid_view_details': 'বিস্তারিত দেখুন',
+      'eid_today': 'আজ ঈদ',
+      'eid_countdown_days': 'ঈদের আর {days} দিন',
+      'eid_countdown_hours': 'ঈদের আর {hours} ঘণ্টা {mins} মিনিট',
+      'eid_empty_title': 'এখনো ঈদের ঘোষণা নেই',
+      'eid_empty_message':
+          'বাংলাদেশ রেলওয়ে ঘোষণা করলেই ঈদের তারিখ ও স্পেশাল ট্রেন এখানে দেখা যাবে। অফিসিয়াল ঘোষণা না আসা পর্যন্ত কিছু দেখানো হয় না।',
+      'eid_countdown_title': 'ঈদের কাউন্টডাউন',
+      'eid_date_announced': 'ঈদের তারিখ (ঘোষিত): {date}',
+      'eid_announced_on': 'ঘোষণার তারিখ: {date}',
+      'eid_trains_title': 'ঈদ স্পেশাল ট্রেন',
+      'eid_trains_from_notice':
+          'রেলওয়ের অফিসিয়াল ঘোষণা থেকে — টিকিট বিক্রির তারিখের জন্য ঘোষণাটি দেখুন।',
+      'eid_no_trains_yet': 'ঘোষণায় এখনো কোনো স্পেশাল ট্রেন নেই।',
+      // v2.0.9 (feature I fill): 3D ride orbit camera.
+      'ride_3d_orbit': 'অরবিট ভিউ',
+      'ride_3d_orbit_hint': 'টেনে ঘোরান · পিঞ্চ করে জুম করুন',
+      'ride_3d_drag_orbit_hint': 'টেনে ট্রেনের চারদিকে ঘোরান',
+      'ride_3d_side_pan_hint': 'টেনে ট্রেনের পাশ দিয়ে দেখুন',
+      'ride_3d_driver_hint': 'ক্যাব থেকে চালকের ভিউ',
+      'ride_3d_reset_view': 'ভিউ রিসেট করুন',
+      'error_unexpected_response': 'সার্ভার থেকে অপ্রত্যাশিত উত্তর এসেছে।',
+      'error_server_error': 'সার্ভারের ত্রুটি ({code})।',
+      'error_secure_session': 'নিরাপদ সেশন শুরু করা যায়নি। আবার চেষ্টা করুন।',
+      'error_sign_in_first': 'আগে সাইন-ইন করুন।',
+      'error_train_not_found': 'ট্রেন পাওয়া যায়নি।',
+      'error_station_not_found': 'স্টেশন পাওয়া যায়নি।',
+      'share_error_unknown_train': 'অজানা ট্রেন।',
+      'share_error_not_running_today': 'এই ট্রেন আজ চলে না।',
+      'share_error_out_of_range': 'অবস্থান বাংলাদেশের বাইরে।',
+      'share_error_implausible_speed': 'জানানো গতি বাস্তবসম্মত নয়।',
+      'share_error_stale_report': 'রিপোর্টটি অনেক পুরনো।',
+      'admin_actor_you_local': 'আপনি (স্থানীয়)',
+      'admin_rejected_hidden': 'প্রত্যাখ্যাত (লুকানো)',
+      'admin_rules_updated': 'নিয়ম আপডেট হয়েছে',
+      'weekday_monday': 'সোমবার',
+      'weekday_tuesday': 'মঙ্গলবার',
+      'weekday_wednesday': 'বুধবার',
+      'weekday_thursday': 'বৃহস্পতিবার',
+      'weekday_friday': 'শুক্রবার',
+      'weekday_saturday': 'শনিবার',
+      'weekday_sunday': 'রবিবার',
+      'chat_passenger_nickname': 'যাত্রী #{n}',
+      'kids_story1_title': 'ছোট্ট সবুজ ট্রেন',
+      'kids_story1_body':
+          'এক ছিল ছোট্ট সবুজ ট্রেন। প্রতিদিন ভোরে সে ঘুম থেকে উঠে বলত, "চু-চু! আজ আমি অনেক দূর যাব!" সে পাহাড় পেরিয়ে, নদী পেরিয়ে, চা-বাগানের পাশ দিয়ে ছুটে যেত। পথে পাখিরা তাকে গান শোনাত, আর গাছেরা হাত নেড়ে বলত, "ভালো থেকো, সবুজ ট্রেন!" সন্ধ্যায় স্টেশনে ফিরে সে হাসিমুখে ঘুমিয়ে পড়ত। কারণ সে জানত, কাল আবার নতুন যাত্রা শুরু হবে।',
+      'kids_story2_title': 'ট্রেনের জানালা',
+      'kids_story2_body':
+          'মিমি প্রথমবার ট্রেনে উঠল। জানালার পাশে বসে সে দেখল—সবুজ মাঠ ছুটে যাচ্ছে, নদীর পানি ঝিলমিল করছে, দূরে পাহাড় দাঁড়িয়ে আছে। মা বললেন, "দেখো মিমি, আমাদের দেশটা কত সুন্দর!" মিমি হেসে বলল, "ট্রেনের জানালা দিয়ে পুরো দেশ দেখা যায়!" সেদিন থেকে ট্রেনের জানালা তার সবচেয়ে প্রিয় জায়গা।',
+      'kids_story3_title': 'বগি বন্ধুরা',
+      'kids_story3_body':
+          'একটা ট্রেনে ছিল পাঁচটা বগি—ক, খ, গ, ঘ আর ঙ। ক বগি ছিল সবার আগে, সে পথ দেখাত। মাঝখানের গ বগি গান গাইত। আর সবার পেছনের ঙ বগি সবাইকে আগলে রাখত। একদিন বৃষ্টিতে ট্রেন ধীরে চলল, কিন্তু বগি বন্ধুরা একসঙ্গে থাকল বলে কেউ ভয় পেল না। তারা শিখল—একসঙ্গে থাকলেই পথ সহজ হয়।',
+      'kids_story4_title': 'স্টেশনের ঘণ্টা',
+      'kids_story4_body':
+          'ছোট্ট স্টেশনে একটা পুরনো ঘণ্টা ছিল। ট্রেন আসার আগে ঘণ্টা বাজত—টং টং টং! ছোট্ট রাফি প্রতিদিন ঘণ্টার শব্দ শুনে দৌড়ে আসত ট্রেন দেখতে। একদিন স্টেশন মাস্টার তাকে বললেন, "বড় হয়ে তুমিও ট্রেন চালাতে পারো।" রাফির চোখ জ্বলজ্বল করে উঠল। সেদিন থেকে সে মন দিয়ে পড়াশোনা শুরু করল।',
     },
   };
 
@@ -1661,6 +2187,16 @@ class AppStrings {
       }
     }
     return value;
+  }
+
+
+  /// Localized weekday name for a dataset off-day value
+  /// ('Monday'..'Sunday'); returns the raw value when unknown.
+  String weekdayLabel(String? datasetWeekday) {
+    if (datasetWeekday == null || datasetWeekday.isEmpty) return '';
+    final key = 'weekday_${datasetWeekday.toLowerCase()}';
+    final value = get(key);
+    return value == key ? datasetWeekday : value;
   }
 
   // Convenience getters for the most-used strings.
