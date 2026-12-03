@@ -653,7 +653,11 @@ class AppStrings {
       'show_full_route': 'Whole route',
       'exit_full_route': 'Exit whole route',
       'ride_3d_schematic': '3D schematic',
-      'ride_3d_satellite': 'Satellite',
+      'ride_3d_satellite': 'Real area (satellite)',
+      'ride_speed_gps': 'GPS speed',
+      'ride_speed_passenger': 'Passenger report',
+      'ride_speed_estimate': 'Estimate',
+      'ride_speed_kmh': 'km/h',
       'ride_3d_satellite_note':
           'Stylised 3D train drawn on a satellite image — not a real 3D satellite engine.',
       'ride_3d_no_position':
@@ -1729,7 +1733,11 @@ class AppStrings {
       'show_full_route': 'পুরো রুট',
       'exit_full_route': 'পুরো রুট বন্ধ করুন',
       'ride_3d_schematic': '3D স্কিম্যাটিক',
-      'ride_3d_satellite': 'স্যাটেলাইট',
+      'ride_3d_satellite': 'আসল এলাকা (স্যাটেলাইট)',
+      'ride_speed_gps': 'GPS গতি',
+      'ride_speed_passenger': 'যাত্রীর রিপোর্ট',
+      'ride_speed_estimate': 'অনুমান',
+      'ride_speed_kmh': 'কিমি/ঘণ্টা',
       'ride_3d_satellite_note':
           'স্টাইলাইজড 3D ট্রেন স্যাটেলাইট ছবির উপর আঁকা — আসল 3D স্যাটেলাইট ইঞ্জিন নয়।',
       'ride_3d_no_position':
