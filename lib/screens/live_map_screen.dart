@@ -52,6 +52,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
 
   List<LiveReport> _reports = [];
   List<_EstimatedTrain> _estimated = [];
+  Map<String, List<TrainStop>> _liveStops = {};
   bool _loading = true;
   String? _error;
   Timer? _refreshTimer;
@@ -221,9 +222,16 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
             LatLng(report.position.lat, report.position.lng),
     };
     _liveAnimStart = DateTime.now();
+    // Rail-line stops for live trains too (v2.7.0): the map
+    // draws every running train's line, not only the selected.
+    final liveStops = <String, List<TrainStop>>{};
+    for (final rt in running) {
+      liveStops[rt.detail.train.slug] = rt.detail.stops;
+    }
     setState(() {
       _reports = reports;
       _estimated = estimated;
+      _liveStops = liveStops;
       _loading = false;
       // Only a hard error when nothing at all can be shown.
       _error = (reports.isEmpty && estimated.isEmpty) ? error : null;
@@ -447,6 +455,169 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     );
   }
 
+  static const _bridgePairs = <List<String>>[
+    ['paksey', 'bheramara'],
+    ['ibrahimabad', 'bhuiyapur'],
+    ['bhairab', 'ashuganj'],
+    ['kaunia', 'teesta'],
+    ['khulna', 'rupsa'],
+  ];
+
+  bool _isBridgeSegment(String a, String b) {
+    bool has(String s, String k) => s.toLowerCase().contains(k);
+    for (final p in _bridgePairs) {
+      if ((has(a, p[0]) && has(b, p[1])) || (has(a, p[1]) && has(b, p[0]))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Bold rail lines for all running trains (v2.7.0).
+  List<Polyline> _railPolylines() {
+    final lines = <Polyline>[];
+    final seen = <String>{};
+    void addRoute(List<TrainStop> stops, LatLng? trainPos) {
+      final pts = <LatLng>[];
+      final slugs = <String>[];
+      for (final s in stops) {
+        if (s.station.hasCoordinates) {
+          pts.add(LatLng(s.station.lat!, s.station.lng!));
+          slugs.add(s.station.slug);
+        }
+      }
+      if (pts.length < 2) return;
+      final key = '${pts.first.latitude}_${pts.last.latitude}_${pts.length}';
+      // White casing under every line.
+      lines.add(Polyline(
+        points: pts,
+        color: Colors.white.withOpacity(0.85),
+        strokeWidth: 5.5,
+      ));
+      lines.add(Polyline(
+        points: pts,
+        color: const Color(0xFF1B4332),
+        strokeWidth: 3.2,
+      ));
+      // Bridge segments in gold on top.
+      for (var i = 0; i + 1 < pts.length; i++) {
+        if (_isBridgeSegment(slugs[i], slugs[i + 1])) {
+          lines.add(Polyline(
+            points: [pts[i], pts[i + 1]],
+            color: const Color(0xFFC9A227),
+            strokeWidth: 4.5,
+          ));
+        }
+      }
+      // Travelled portion dimmed: stops before the nearest
+      // stop to the train position.
+      if (trainPos != null && seen.add(key)) {
+        var nearest = 0;
+        var best = double.infinity;
+        for (var i = 0; i < pts.length; i++) {
+          final d = (pts[i].latitude - trainPos.latitude).abs() +
+              (pts[i].longitude - trainPos.longitude).abs();
+          if (d < best) {
+            best = d;
+            nearest = i;
+          }
+        }
+        if (nearest > 0) {
+          lines.add(Polyline(
+            points: pts.sublist(0, nearest + 1),
+            color: Colors.grey.withOpacity(0.55),
+            strokeWidth: 3.2,
+          ));
+        }
+      }
+    }
+
+    for (final est in _estimated) {
+      addRoute(est.stops, _displayPositions[est.train.slug] ?? est.position);
+    }
+    for (final report in _reports) {
+      final stops = _liveStops[report.train.slug];
+      if (stops != null) {
+        addRoute(
+          stops,
+          _displayPositions[report.train.slug] ??
+              LatLng(report.position.lat, report.position.lng),
+        );
+      }
+    }
+    return lines;
+  }
+
+  /// Station dots + names along the drawn lines (v2.7.0).
+  List<Marker> _stationDotMarkers(String lang) {
+    final out = <Marker>[];
+    final seen = <String>{};
+    void addStops(List<TrainStop> stops) {
+      for (final s in stops) {
+        if (!s.station.hasCoordinates) continue;
+        if (!seen.add(s.station.slug)) continue;
+        final point = LatLng(s.station.lat!, s.station.lng!);
+        out.add(Marker(
+          point: point,
+          width: _mapZoom >= 10 ? 110 : 14,
+          height: _mapZoom >= 10 ? 30 : 14,
+          child: _mapZoom >= 10
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.9),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(
+                            color: const Color(0xFF1B4332), width: 1),
+                      ),
+                      child: Text(
+                        s.station.nameFor(lang),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1B4332),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                            color: const Color(0xFF1B4332), width: 2),
+                      ),
+                    ),
+                  ],
+                )
+              : Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        color: const Color(0xFF1B4332), width: 2),
+                  ),
+                ),
+        ));
+      }
+    }
+
+    for (final est in _estimated) {
+      addStops(est.stops);
+    }
+    for (final stops in _liveStops.values) {
+      addStops(stops);
+    }
+    return out;
+  }
+
   Widget _legendRow(Color color, String label) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
@@ -635,6 +806,11 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                   ),
               ] else
                 Container(color: const Color(0xFFF8F7F2)),
+              // Rail lines (v2.7.0): every running train's route
+              // drawn bold — white casing + deep-green core so
+              // the line is unmistakable on any tile style;
+              // bridge segments in gold; travelled part dimmed.
+              PolylineLayer(polylines: _railPolylines()),
               if (_routePoints.length > 1)
                 PolylineLayer(
                   polylines: [
@@ -645,6 +821,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                     ),
                   ],
                 ),
+              if (_mapZoom >= 8.5)
+                MarkerLayer(markers: _stationDotMarkers(lang)),
               MarkerLayer(
                 markers: [
                   ..._clusteredTrainMarkers(strings, lang),
@@ -734,6 +912,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                         strings.get('legend_stale')),
                     _legendRow(Colors.grey.shade600,
                         strings.get('legend_estimated')),
+                    _legendRow(const Color(0xFFC9A227),
+                        strings.get('legend_bridge')),
+                    _legendRow(const Color(0xFF1B4332),
+                        strings.get('legend_rail_line')),
                   ],
                 ),
               ),
