@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "569279299146",
+    "project_id": "amader-train",
+    "storage_bucket": "amader-train.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:569279299146:android:3e74665e570f7b6c81b0b3",
+        "android_client_info": {
+          "package_name": "com.mehedi364.traintracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCNtbBkfX1U39p_uNe0ec-bp0LN0ho8mrE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
