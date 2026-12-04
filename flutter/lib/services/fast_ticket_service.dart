@@ -8,7 +8,7 @@ import '../models/fast_ticket.dart';
 import 'local_notification_service.dart';
 
 /// Fast Ticket (দ্রুত টিকিট) storage, official-site links and
-/// seat-opening alerts — v2.16.0.
+/// seat-opening alerts — v2.16.1.
 ///
 /// Privacy contract (also stated in the UI): passenger profiles
 /// are stored ONLY in this device's app-private storage. Nothing
@@ -37,11 +37,13 @@ class FastTicketService {
   /// Builds the official search link for a preset.
   ///
   /// The eTicket search route accepts `fromcity`, `tocity`, `doj`
-  /// (yyyy-MM-dd) and `class` parameters. If the official site
-  /// ever changes this, the in-app copy-helper still carries the
-  /// user through the form — the UI says so honestly.
+  /// (DD-Mon-YYYY, e.g. 10-Dec-2026) and `class` parameters.
+  /// Without login the official site redirects this route to its
+  /// login page; after login the form may be prefilled. If it is
+  /// not, the in-app copy-helper still carries the user through
+  /// the form — the UI says so honestly.
   static Uri searchUri(RoutePreset preset, DateTime journeyDate) {
-    final doj = _formatDate(journeyDate);
+    final doj = _formatEticketDate(journeyDate);
     return Uri.https('eticket.railway.gov.bd', '/booking/train/search', {
       'fromcity': eticketStationName(preset.fromNameEn),
       'tocity': eticketStationName(preset.toNameEn),
@@ -50,17 +52,38 @@ class FastTicketService {
     });
   }
 
-  /// eTicket expects uppercase station names. A few dataset names
-  /// differ from the eTicket list; map the known ones.
+  /// Returns the eTicket site's city name for a dataset station.
+  ///
+  /// The alias follows the Druto Ticket extension station map
+  /// (notably Dhaka Airport → Airport); the search query value is
+  /// uppercase, matching the official site's city parameters.
   static String eticketStationName(String nameEn) {
-    const known = {
-      'Dhaka': 'DHAKA',
-      'Chattogram': 'CHATTOGRAM',
-      "Cox's Bazar": "COX'S BAZAR",
-      'Biman Bandar': 'DHAKA AIRPORT',
-      'Dhaka Airport': 'DHAKA AIRPORT',
+    const aliases = {
+      'Dhaka Airport': 'Airport',
+      'Biman Bandar': 'Airport',
     };
-    return known[nameEn] ?? nameEn.toUpperCase();
+    return (aliases[nameEn] ?? nameEn).toUpperCase();
+  }
+
+  /// Formats a date for the eTicket `doj` query parameter:
+  /// DD-Mon-YYYY (for example, 10-Dec-2026).
+  static String _formatEticketDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final day = date.day.toString().padLeft(2, '0');
+    return '$day-${months[date.month - 1]}-${date.year}';
   }
 
   static String _formatDate(DateTime date) {

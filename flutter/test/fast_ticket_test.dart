@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:train_tracker_bd/models/fast_ticket.dart';
 import 'package:train_tracker_bd/services/fast_ticket_service.dart';
 
-/// Fast Ticket (v2.16.0) logic tests: sale-window maths, input
+/// Fast Ticket (v2.16.1) logic tests: sale-window maths, input
 /// validation, official search-link building and JSON round-trips.
 void main() {
   group('SaleWindow', () {
@@ -102,8 +102,30 @@ void main() {
       expect(uri.path, '/booking/train/search');
       expect(uri.queryParameters['fromcity'], 'DHAKA');
       expect(uri.queryParameters['tocity'], 'CHATMOHAR');
-      expect(uri.queryParameters['doj'], '2026-12-24');
+      expect(uri.queryParameters['doj'], '24-Dec-2026');
       expect(uri.queryParameters['class'], 'S_CHAIR');
+    });
+
+    test('uses DD-Mon-YYYY and the eTicket station alias', () {
+      const gaibandhaPreset = RoutePreset(
+        id: 'p2',
+        fromStationId: 123,
+        fromNameEn: 'Dhaka',
+        fromNameBn: 'ঢাকা',
+        toStationId: 148,
+        toNameEn: 'Gaibandha',
+        toNameBn: 'গাইবান্ধা',
+        ticketClass: TicketClass.shovanChair,
+        journeyDate: '2026-12-10',
+      );
+      final uri =
+          FastTicketService.searchUri(gaibandhaPreset, DateTime(2026, 12, 10));
+      expect(
+        uri.toString(),
+        'https://eticket.railway.gov.bd/booking/train/search?'
+        'fromcity=DHAKA&tocity=GAIBANDHA&doj=10-Dec-2026&class=S_CHAIR',
+      );
+      expect(FastTicketService.eticketStationName('Dhaka Airport'), 'AIRPORT');
     });
 
     test('JSON round-trips', () {
