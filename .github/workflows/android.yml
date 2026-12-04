@@ -3,6 +3,7 @@ name: Android APK
 on:
   push:
     branches: ["main", "master"]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -75,3 +76,51 @@ jobs:
         with:
           name: Amader-Train-release-armv7
           path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download arm64 APK
+        uses: actions/download-artifact@v4
+        with:
+          name: Amader-Train-release-arm64
+          path: dist/arm64
+
+      - name: Download armv7 APK
+        uses: actions/download-artifact@v4
+        with:
+          name: Amader-Train-release-armv7
+          path: dist/armv7
+
+      - name: Create release with APKs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          cp dist/arm64/app-arm64-v8a-release.apk "Amader-Train-${TAG}-arm64.apk"
+          cp dist/armv7/app-armeabi-v7a-release.apk "Amader-Train-${TAG}-armv7.apk"
+          cat > release-notes.md <<'EOF'
+          ## আমাদের ট্রেন v2.16.2 — ভাড়া সংশোধন
+
+          এই সংস্করণে বাংলাদেশ রেলওয়ের সরকারি কিলোমিটার-ভিত্তিক ভাড়া হিসাব অনুযায়ী কয়েকটি রুটের ভাড়া সংশোধন করা হয়েছে:
+
+          - **ঢাকা–কক্সবাজার (813/814/815/816 ও 721/722):** ভাড়া-দূরত্ব 583 কিমি ধরে সংশোধন। ননস্টপ ট্রেনে শোভন চেয়ার ৳754, স্নিগ্ধা ৳1,443, এসি সিট ৳1,728, এসি বার্থ ৳2,644; মহানগর এক্সপ্রেসে ৳685 / ৳1,311 / ৳1,570 / ৳2,408।
+          - **চট্টগ্রাম–জামালপুর (785/786 বিজয় এক্সপ্রেস):** ভাড়া-দূরত্ব 464 কিমি; শোভন ৳455, শোভন চেয়ার ৳545, ফার্স্ট সিট ৳725, স্নিগ্ধা ৳1,041, এসি সিট ৳1,254, এসি বার্থ ৳1,925।
+          - **ঢাকা–তারাকান্দি (735/736 অগ্নিবীণা ও 745/746):** 212 কিমি ধরে পুনঃহিসাব — ৳210 / ৳250 / ৳478 / ৳575 / ৳907 (অগ্নিবীণা) ও ৳210 / ৳250 / ৳335 (745/746)।
+
+          ভাড়াগুলো সরকারি প্রতি-কিলোমিটার সূত্রে হিসাব করা। লাইভ ই-টিকেটে ভাড়া ভিন্ন হলে ই-টিকেটের ভাড়াই প্রযোজ্য হবে।
+
+          ইনস্টল: বেশিরভাগ ফোনের জন্য **arm64** APK ডাউনলোড করুন; পুরনো ফোনের জন্য armv7।
+          EOF
+          gh release create "$TAG" \
+            "Amader-Train-${TAG}-arm64.apk" \
+            "Amader-Train-${TAG}-armv7.apk" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "আমাদের ট্রেন ${TAG}" \
+            --notes-file release-notes.md \
+            --latest

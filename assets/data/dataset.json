@@ -1,17 +1,18 @@
 {
  "source": "Bangladesh Railway Time Table No. 54 (effective 10 March 2025)",
- "generated": "2026-12-04",
+ "generated": "2026-12-05",
  "trains": 309,
  "stations": 527,
  "stations_with_coordinates": 405,
  "stops": 4258,
- "fares": 163518,
+ "fares": 164992,
  "trains_with_fares": 301,
  "fare_updated_dates_present": [
   "2024-12-24",
   "2025-12-20",
   "2026-12-03",
-  "2026-12-04"
+  "2026-12-04",
+  "2026-12-05"
  ],
  "notes": [
   "Station coordinates verified from OpenStreetMap for 405 of 527 stations; the remaining 122 are never placed on the real map (যাচাই বাকি).",
@@ -21,6 +22,7 @@
   "schedules distance_km is cumulative physical km (OpenStreetMap track distances); null where unverifiable.",
   "International trains (Maitree/Bandhan/Mitali) are suspended since 18 Jul 2024 and are not in this dataset.",
   "Live positions are user-reported estimates, never official railway data.",
-  "807 Pabna Godhuli Express / 808 Pabna Provati Express launched 20 Nov 2026: activated 2026-12-04 with computed fares validated against BR-published stop fares and eticket (Dhaka-Chatmohar 360). Joydebpur/Ishwardi stop times unpublished - shown as time unverified."
+  "807 Pabna Godhuli Express / 808 Pabna Provati Express launched 20 Nov 2026: activated 2026-12-04 with computed fares validated against BR-published stop fares and eticket (Dhaka-Chatmohar 360). Joydebpur/Ishwardi stop times unpublished - shown as time unverified.",
+  "Fare corrections 2026-12-05 (v2.16.2): Dhaka-Cox's Bazar fare distance 583 km (813-816 nonstop 754/1443/1728/2644; 721/722 685/1311/1570/2408; Shovon class removed from 813-816, AC Seat/Berth aligned by direction); Chattogram-Jamalpur 464 km (785/786: 455/545/725/1041/1254/1925); Dhaka-Tarakandi line re-anchored to 212 km (735/736 and 745/746: 210/250/478/575/907 and 210/250/335); Dhaka-Dewanganj 216 km (743/744: 255/489/587/924). Fares computed by the official per-km formula; live e-ticket fares prevail where they differ."
  ]
 }
