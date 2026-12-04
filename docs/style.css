@@ -15,6 +15,25 @@ header{position:sticky;top:0;background:rgba(11,61,46,.96);color:#fff;z-index:10
 .hero h1{margin:18px 0 4px;font-size:42px;line-height:1.2}
 .hero .en{color:#cfe6d8;font-size:17px;margin:0}
 .hero p.lead{max-width:680px;margin:16px auto 0;color:#e6f3ec;font-size:18px}
+.newpill{display:inline-block;margin-top:16px;background:var(--gold);color:#241a04;font-weight:700;font-size:14.5px;padding:6px 16px;border-radius:999px}
+.btn.green{background:var(--green2);color:#fff}
+.btn.line{border-color:var(--green2);color:var(--green2);background:#fff}
+.steps{counter-reset:st;margin:18px 0 6px;padding:0;list-style:none}
+.steps li{counter-increment:st;position:relative;padding:10px 0 10px 52px;border-bottom:1px dashed var(--line);color:var(--ink);font-size:16px}
+.steps li:last-child{border-bottom:none}
+.steps li::before{content:counter(st);position:absolute;left:0;top:8px;width:36px;height:36px;border-radius:50%;background:var(--green);color:#ffd98a;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:16px}
+.steps code{background:#eef4ef;border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-size:14px}
+.split{display:grid;grid-template-columns:1.15fr .85fr;gap:26px;align-items:start}
+.split .shotimg{width:100%;max-width:300px;border-radius:20px;border:1px solid var(--line);box-shadow:0 8px 24px rgba(11,61,46,.14);display:block;margin:0 auto}
+.extshots{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;margin-top:22px}
+.extshots figure{margin:0;text-align:center}
+.extshots img{height:330px;border-radius:16px;border:1px solid var(--line);box-shadow:0 6px 18px rgba(11,61,46,.12)}
+.extshots figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+.notebox{background:#eef6f0;border:1px solid #cfe3d4;border-radius:16px;padding:18px 22px;margin-top:18px}
+.notebox h3{margin:0 0 8px;color:var(--green)}
+.notebox p{margin:0;color:var(--ink)}
+.dlrow{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+@media(max-width:760px){.split{grid-template-columns:1fr}.extshots img{height:260px}}
 .dl{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:26px}
 .btn{display:inline-block;padding:13px 24px;border-radius:999px;font-weight:600;font-size:16px;border:2px solid transparent}
 .btn.gold{background:var(--gold);color:#241a04}
