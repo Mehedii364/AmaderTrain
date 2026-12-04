@@ -64,7 +64,7 @@ class PremiumButton extends StatelessWidget {
           ),
           child: Container(
             constraints: const BoxConstraints(minHeight: 54),
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             alignment: Alignment.center,
             child: loading
                 ? SizedBox(
@@ -90,7 +90,7 @@ class PremiumButton extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 15.5,
+                            fontSize: 14.5,
                             fontWeight: FontWeight.w700,
                             color: fg,
                           ),
