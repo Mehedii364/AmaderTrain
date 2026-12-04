@@ -12,6 +12,7 @@ import 'anonymous_id.dart';
 import '../models/admin.dart';
 import '../models/announcement.dart';
 import '../models/crowding.dart';
+import '../models/experience.dart';
 import '../models/journey.dart';
 import '../models/live_report.dart';
 import '../models/passenger_photo_report.dart';
@@ -1141,6 +1142,120 @@ class ApiService {
               .toList();
         },
       );
+
+  // ---- Feedback, experiences & social links (v2.13.3) ---------------------
+
+  /// POST /api/v1/feedback — rating (0–5) + message; guests allowed.
+  Future<void> submitFeedback({
+    required String type,
+    required String message,
+    int rating = 0,
+  }) async {
+    await _post<dynamic>(
+      '/api/v1/feedback',
+      (data) => data,
+      body: {
+        'type': type,
+        'message': message,
+        'rating': rating,
+        'app_version': AppConfig.appVersion,
+      },
+    );
+  }
+
+  /// GET /api/v1/social — official social + store links.
+  Future<SocialLinks> getSocialLinks() => _get<SocialLinks>(
+        '/api/v1/social',
+        (data) {
+          final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+          return SocialLinks.fromJson(map);
+        },
+      );
+
+  String experiencePhotoUrl(int serverId) =>
+      '$_baseUrl/api/v1/experiences/photo/$serverId';
+
+  /// GET /api/v1/experiences — approved experiences only.
+  Future<List<JourneyExperience>> getExperiences({
+    String? trainSlug,
+    String? stationSlug,
+  }) {
+    final params = <String>[
+      if (trainSlug != null && trainSlug.isNotEmpty) 'train=$trainSlug',
+      if (stationSlug != null && stationSlug.isNotEmpty)
+        'station=$stationSlug',
+    ];
+    final path = params.isEmpty
+        ? '/api/v1/experiences'
+        : '/api/v1/experiences?${params.join('&')}';
+    return _get<List<JourneyExperience>>(
+      path,
+      (data) {
+        final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+        final rows = map['experiences'] as List<dynamic>? ?? const [];
+        return rows
+            .whereType<Map<String, dynamic>>()
+            .map((row) =>
+                JourneyExperience.fromServerJson(row, baseUrl: _baseUrl))
+            .where((e) => e.isApproved)
+            .toList();
+      },
+    );
+  }
+
+  /// GET /api/v1/experiences/mine — own experiences, all states.
+  Future<List<JourneyExperience>> getMyExperiences() =>
+      _get<List<JourneyExperience>>(
+        '/api/v1/experiences/mine',
+        (data) {
+          final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+          final rows = map['experiences'] as List<dynamic>? ?? const [];
+          return rows
+              .whereType<Map<String, dynamic>>()
+              .map((row) =>
+                  JourneyExperience.fromServerJson(row, baseUrl: _baseUrl))
+              .toList();
+        },
+      );
+
+  /// POST /api/v1/experiences (auth + CSRF, multipart, photo
+  /// optional). The server stores it PENDING for moderation.
+  Future<JourneyExperience> submitExperience({
+    required String title,
+    required String body,
+    required int rating,
+    String trainNumber = '',
+    String stationSlug = '',
+    String stationName = '',
+    String? photoPath,
+  }) {
+    return _postMultipart<JourneyExperience>(
+      '/api/v1/experiences',
+      (data) {
+        final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+        final row = map['experience'] as Map<String, dynamic>? ?? map;
+        return JourneyExperience.fromServerJson(row, baseUrl: _baseUrl);
+      },
+      buildFormData: () async {
+        final fields = <String, dynamic>{
+          'title': title,
+          'body': body,
+          'rating': '$rating',
+          if (trainNumber.isNotEmpty) 'train_number': trainNumber,
+          if (stationSlug.isNotEmpty) 'station_slug': stationSlug,
+          if (stationName.isNotEmpty) 'station_name': stationName,
+        };
+        if (photoPath != null && photoPath.isNotEmpty) {
+          fields['photo'] = await MultipartFile.fromFile(
+            photoPath,
+            filename: photoFilenameForPath(photoPath),
+            contentType: DioMediaType.parse(photoContentTypeForPath(photoPath)),
+          );
+        }
+        return FormData.fromMap(fields);
+      },
+    );
+  }
 
   // ---- Delay observations (server) ---------------------------------------
   //

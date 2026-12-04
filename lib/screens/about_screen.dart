@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/app_config.dart';
+import '../models/experience.dart';
 import '../providers/app_state.dart';
+import '../services/api_service.dart';
+import '../widgets/social_share.dart';
 
 /// About this app — disclaimers, data sources and credits.
 ///
@@ -65,6 +68,8 @@ class AboutScreen extends StatelessWidget {
             'train or station it is symbolic, not that exact service.',
           ),
           const SizedBox(height: 16),
+          const _SocialLinksCard(),
+          const SizedBox(height: 16),
           Center(
             child: Text(
               strings.get('developed_by'),
@@ -89,6 +94,85 @@ class AboutScreen extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(body),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Official social + store links (admin-set; hidden when unset)
+/// and one-tap app sharing (v2.13.3).
+class _SocialLinksCard extends StatefulWidget {
+  const _SocialLinksCard();
+
+  @override
+  State<_SocialLinksCard> createState() => _SocialLinksCardState();
+}
+
+class _SocialLinksCardState extends State<_SocialLinksCard> {
+  SocialLinks _links = const SocialLinks();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final links = await context.read<ApiService>().getSocialLinks();
+      if (mounted) setState(() => _links = links);
+    } catch (_) {
+      // Offline: only the share row shows.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.watch<AppState>().strings;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              strings.get('follow_us'),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            if (_links.hasSocial)
+              Row(
+                children: [
+                  if (_links.facebookUrl.isNotEmpty)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            SocialShare.openLink(_links.facebookUrl),
+                        icon: const Icon(Icons.thumb_up_alt_outlined),
+                        label: const Text('Facebook'),
+                      ),
+                    ),
+                  if (_links.facebookUrl.isNotEmpty &&
+                      _links.whatsappUrl.isNotEmpty)
+                    const SizedBox(width: 8),
+                  if (_links.whatsappUrl.isNotEmpty)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            SocialShare.openLink(_links.whatsappUrl),
+                        icon: const Icon(Icons.chat_bubble_outline),
+                        label: const Text('WhatsApp'),
+                      ),
+                    ),
+                ],
+              ),
+            if (_links.hasSocial) const SizedBox(height: 12),
+            SocialShareRow(
+              text: strings.get('share_app_text'),
+              strings: strings,
+            ),
           ],
         ),
       ),

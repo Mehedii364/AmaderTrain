@@ -91,7 +91,7 @@ Future<void> main() async {
       points.setUnlimited(auth.user?.hasUnlimitedPoints ?? false);
   auth.addListener(syncPointsUnlimited);
   syncPointsUnlimited();
-  final feedback = FeedbackService(prefs: prefs);
+  final feedback = FeedbackService(prefs: prefs, api: repository);
   await feedback.load();
   final announcements = AnnouncementService(prefs: prefs);
   await announcements.load();

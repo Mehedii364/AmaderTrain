@@ -257,6 +257,16 @@ class HomeScreen extends StatelessWidget {
                   onTap: () => Navigator.pushNamed(context, '/lost-found'),
                 ),
                 _PremiumLink(
+                  icon: Icons.menu_book_outlined,
+                  label: strings.get('experiences'),
+                  onTap: () => Navigator.pushNamed(context, '/experiences'),
+                ),
+                _PremiumLink(
+                  icon: Icons.star_outline_rounded,
+                  label: strings.get('feedback'),
+                  onTap: () => Navigator.pushNamed(context, '/feedback'),
+                ),
+                _PremiumLink(
                   icon: Icons.person,
                   label: strings.get('profile'),
                   onTap: () => Navigator.pushNamed(context, '/profile'),

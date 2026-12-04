@@ -24,6 +24,7 @@ class FeedbackItem {
     required this.text,
     required this.createdAt,
     this.status = 'sent',
+    this.rating = 0,
   });
 
   final String id;
@@ -31,8 +32,11 @@ class FeedbackItem {
   final String text;
   final DateTime createdAt;
 
-  /// 'sent' in v1 (local only). Server values: 'open' | 'answered' |
-  /// 'closed'.
+  /// Star rating 0–5 (0 = not rated).
+  final int rating;
+
+  /// 'sent' = posted to the server; 'queued' = stored on-device
+  /// only (server unreachable — never presented as delivered).
   final String status;
 
   Map<String, dynamic> toJson() => {
@@ -41,6 +45,7 @@ class FeedbackItem {
         'text': text,
         'created_at': createdAt.toIso8601String(),
         'status': status,
+        'rating': rating,
       };
 
   factory FeedbackItem.fromJson(Map<String, dynamic> json) => FeedbackItem(
@@ -51,5 +56,6 @@ class FeedbackItem {
             DateTime.tryParse(json['created_at'] as String? ?? '') ??
                 DateTime.fromMillisecondsSinceEpoch(0),
         status: json['status'] as String? ?? 'sent',
+        rating: (json['rating'] as num?)?.toInt() ?? 0,
       );
 }
