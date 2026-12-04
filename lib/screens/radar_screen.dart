@@ -540,6 +540,19 @@ class _RadarPainter extends CustomPainter {
       if (diff < 0) diff += 2 * math.pi;
       final glow = diff < 1.2 ? 1 - diff / 1.2 : 0.0;
       final color = colorFor(b.row);
+      // Live (passenger-reported) trains emit an expanding pulse
+      // ring synced to the sweep; estimates stay static.
+      if (b.row.isLive) {
+        final phase = (sweepAngle / (2 * math.pi)) % 1.0;
+        canvas.drawCircle(
+          p,
+          10 + phase * 16,
+          Paint()
+            ..color = color.withOpacity((1 - phase) * 0.45)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2,
+        );
+      }
       canvas.drawCircle(
         p,
         10 + glow * 6,

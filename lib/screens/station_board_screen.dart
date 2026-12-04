@@ -13,6 +13,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/platform_diagram.dart';
 import '../widgets/station_facilities_card.dart';
+import '../widgets/live_widgets.dart';
 import '../widgets/station_guide_card.dart';
 
 /// Station board: trains due at a station in the next hour.
@@ -90,10 +91,13 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          board.station.nameFor(lang),
-          style: Theme.of(context).textTheme.headlineSmall,
+        PhotoHeader(
+          imageAsset: BrPhotos.forStation(board.station.slug),
+          title: board.station.nameFor(lang),
+          caption: strings.get('photo_symbolic_caption'),
+          height: 170,
         ),
+        const SizedBox(height: 12),
         if (board.station.statusStringKey != null) ...[
           const SizedBox(height: 4),
           Text(

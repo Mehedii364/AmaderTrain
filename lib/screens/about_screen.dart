@@ -49,6 +49,21 @@ class AboutScreen extends StatelessWidget {
             strings.get('live_map'),
             strings.get('user_reported_estimate'),
           ),
+          _section(
+            context,
+            strings.get('photo_credits_title'),
+            'Subarna Express — Ifthekhar Omer (CC BY-SA 4.0)\n'
+            'Train on Hardinge Bridge — Shariful Islam (Masum) (CC BY-SA 4.0)\n'
+            'Kamalapur Railway Station — S.M.M.Musabbir Uddin (CC BY 4.0)\n'
+            'Ekota Express and Drutajan crossing — Wiki_Ruhan (CC0)\n'
+            'Rajshahi Railway Station — Nahid.rajbd (CC BY-SA 4.0)\n'
+            'Dinajpur station platform at night — Salim_Khandoker (CC BY-SA 4.0)\n'
+            'Domar railway — Nasif05 (CC BY-SA 4.0)\n'
+            'Munshiganj station tracks — Kabir1122 (CC BY 4.0)\n\n'
+            'Source: Wikimedia Commons. Photos are real Bangladesh '
+            'Railway scenes; where a photo illustrates a specific '
+            'train or station it is symbolic, not that exact service.',
+          ),
           const SizedBox(height: 16),
           Center(
             child: Text(

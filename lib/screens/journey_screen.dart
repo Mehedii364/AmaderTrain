@@ -19,6 +19,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/journey_share_button.dart';
 import '../widgets/live_badge.dart';
+import '../widgets/live_widgets.dart';
 import '../widgets/scenic_spots_card.dart';
 import '../widgets/station_alarm_card.dart';
 import '../widgets/timetable_pdf_button.dart';
@@ -218,9 +219,16 @@ class _JourneyScreenState extends State<JourneyScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                    child: Text(
-                      '${train.nameFor(lang)} (${train.trainNumber})',
-                      style: Theme.of(context).textTheme.headlineSmall,
+                    child: PhotoHeader(
+                      imageAsset: BrPhotos.heroHardinge,
+                      title: '${train.nameFor(lang)} (${train.trainNumber})',
+                      subtitle: (train.origin != null &&
+                              train.destination != null)
+                          ? '${train.origin!.nameFor(lang)} → ${train.destination!.nameFor(lang)}'
+                          : null,
+                      caption: strings.get('photo_symbolic_caption'),
+                      height: 170,
+                      trailing: hasLive ? const LiveBadge() : null,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -331,9 +339,10 @@ class _JourneyScreenState extends State<JourneyScreen> {
               ],
             ),
             const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: progress.progressFraction,
+            AnimatedProgressTrain(
+              fraction: progress.progressFraction,
               color: context.watch<AppState>().trainColor,
+              live: hasLive,
             ),
             const SizedBox(height: 16),
             Row(

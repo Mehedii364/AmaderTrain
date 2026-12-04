@@ -10,6 +10,9 @@ import '../widgets/eid_special_card.dart';
 import '../widgets/live_stats_card.dart';
 import '../widgets/nearest_station_card.dart';
 import '../widgets/prayer_times_card.dart';
+import '../services/api_service.dart';
+import '../services/local_data_service.dart';
+import '../widgets/live_widgets.dart';
 import '../widgets/premium.dart';
 
 /// Premium home (v2.13.0): illustrated hero with overlapping
@@ -364,7 +367,7 @@ class HomeScreen extends StatelessWidget {
 
 /// Illustrated hero banner with the search pill overlapping its
 /// lower edge.
-class _HeroSection extends StatelessWidget {
+class _HeroSection extends StatefulWidget {
   const _HeroSection({
     required this.tagline,
     required this.searchHint,
@@ -380,7 +383,45 @@ class _HeroSection extends StatelessWidget {
   final VoidCallback onMic;
 
   @override
+  State<_HeroSection> createState() => _HeroSectionState();
+}
+
+class _HeroSectionState extends State<_HeroSection> {
+  int? _runningCount;
+  int? _liveCount;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCounts();
+  }
+
+  Future<void> _loadCounts() async {
+    try {
+      final running =
+          await context.read<LocalDataService>().trainsRunningNow();
+      var live = 0;
+      try {
+        final reports = await context.read<ApiService>().getAllLive();
+        live = reports.where((r) => r.isActiveAt(DateTime.now())).length;
+      } catch (_) {
+        // Live count stays 0 offline; running count is local.
+      }
+      if (mounted) {
+        setState(() {
+          _runningCount = running.length;
+          _liveCount = live;
+        });
+      }
+    } catch (_) {
+      // Hero still renders with photos + tagline.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final strings = context.watch<AppState>().strings;
+    final fmt = context.read<AppState>().formatNumber;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -399,12 +440,7 @@ class _HeroSection extends StatelessWidget {
             borderRadius: BorderRadius.circular(24),
             child: Stack(
               children: [
-                Image.asset(
-                  'assets/images/premium/hero_train.jpg',
-                  height: 200,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                ),
+                const PhotoCarousel(images: BrPhotos.heroes, height: 216),
                 Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -413,9 +449,9 @@ class _HeroSection extends StatelessWidget {
                         end: Alignment.bottomCenter,
                         colors: [
                           Colors.transparent,
-                          AppColors.green900.withValues(alpha: 0.55),
+                          AppColors.green900.withValues(alpha: 0.62),
                         ],
-                        stops: const [0.45, 1],
+                        stops: const [0.4, 1],
                       ),
                     ),
                   ),
@@ -423,17 +459,49 @@ class _HeroSection extends StatelessWidget {
                 Positioned(
                   left: 18,
                   right: 18,
-                  bottom: 44,
-                  child: Text(
-                    tagline,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                      shadows: [
-                        Shadow(color: Colors.black54, blurRadius: 8),
-                      ],
-                    ),
+                  bottom: 46,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.tagline,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                          shadows: [
+                            Shadow(color: Colors.black54, blurRadius: 8),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          if (_runningCount != null)
+                            _heroChip(
+                              icon: Icons.train,
+                              label:
+                                  '${fmt(_runningCount!)} ${strings.get('trains_running_now')}',
+                            ),
+                          if (_liveCount != null && _liveCount! > 0)
+                            _heroChip(
+                              pulse: true,
+                              label:
+                                  '${fmt(_liveCount!)} ${strings.get('live_reports_now')}',
+                            ),
+                          _heroChip(
+                            icon: Icons.map_outlined,
+                            label: strings.get('live_map'),
+                            gold: true,
+                            onTap: () =>
+                                Navigator.pushNamed(context, '/live-map'),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -445,15 +513,60 @@ class _HeroSection extends StatelessWidget {
           right: 14,
           bottom: -24,
           child: PremiumSearchField(
-            hint: searchHint,
-            onTap: onSearch,
-            onMicTap: onMic,
-            micTooltip: micTooltip,
+            hint: widget.searchHint,
+            onTap: widget.onSearch,
+            onMicTap: widget.onMic,
+            micTooltip: widget.micTooltip,
           ),
         ),
-        const SizedBox(height: 224),
+        const SizedBox(height: 240),
       ],
     );
+  }
+
+  Widget _heroChip({
+    IconData? icon,
+    required String label,
+    bool pulse = false,
+    bool gold = false,
+    VoidCallback? onTap,
+  }) {
+    final chip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        gradient: gold ? AppColors.goldGradient : null,
+        color: gold ? null : AppColors.green900.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: gold
+              ? AppColors.gold300
+              : Colors.white.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (pulse)
+            const LivePulseDot(size: 7)
+          else if (icon != null)
+            Icon(
+              icon,
+              size: 15,
+              color: gold ? AppColors.green900 : AppColors.gold300,
+            ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: gold ? AppColors.green900 : Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+    return onTap == null ? chip : InkWell(onTap: onTap, child: chip);
   }
 }
 

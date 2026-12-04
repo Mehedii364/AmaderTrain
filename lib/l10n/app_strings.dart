@@ -317,6 +317,10 @@ class AppStrings {
       'ob_next': 'Next',
       'ob_start': 'Start journey',
       'more_features': 'More features',
+      'photo_credits_title': 'Photo credits',
+      'photo_symbolic_caption': 'Photo: Bangladesh Railway (symbolic) · Wikimedia Commons',
+      'trains_running_now': 'trains running now',
+      'live_reports_now': 'live passenger reports',
       'no_live_trains': 'No trains reporting live right now',
       'no_live_trains_detail':
           'Live positions come from passengers sharing their location. Check back later, or share your own ride.',
@@ -1483,6 +1487,10 @@ class AppStrings {
       'ob_next': 'পরের',
       'ob_start': 'যাত্রা শুরু করুন',
       'more_features': 'আরও ফিচার',
+      'photo_credits_title': 'ছবির কৃতজ্ঞতা',
+      'photo_symbolic_caption': 'ছবি: বাংলাদেশ রেলওয়ে (প্রতীকী) · Wikimedia Commons',
+      'trains_running_now': 'টি ট্রেন এখন চলছে',
+      'live_reports_now': 'টি লাইভ যাত্রী রিপোর্ট',
       'no_live_trains': 'এই মুহূর্তে কোনো ট্রেন লাইভ নেই',
       'no_live_trains_detail':
           'লাইভ অবস্থান আসে যাত্রীদের শেয়ার করা তথ্য থেকে। পরে আবার দেখুন, অথবা আপনার যাত্রা শেয়ার করুন।',

@@ -20,6 +20,7 @@ import '../services/api_service.dart';
 import '../services/live_report_store.dart';
 import '../services/local_data_service.dart';
 import '../widgets/live_badge.dart';
+import '../widgets/live_widgets.dart';
 
 /// Live map of trains with real map tiles.
 ///
@@ -962,6 +963,48 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                     );
                   }).toList(),
                 ),
+              ),
+            ),
+          ),
+          // Live-count glass chip (v2.13.1): live passenger reports
+          // vs timetable estimates, always labelled separately.
+          Positioned(
+            top: 64,
+            left: 12,
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0B3D26).withValues(alpha: 0.88),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: const Color(0xFFC9A227)),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Colors.black38,
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_reports
+                      .any((r) => r.isActiveAt(DateTime.now())))
+                    const LivePulseDot(size: 8)
+                  else
+                    const Icon(Icons.schedule,
+                        size: 16, color: Color(0xFFE3B341)),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${context.read<AppState>().formatNumber(_reports.where((r) => r.isActiveAt(DateTime.now())).length)} ${strings.get('live_reports_now')} · ${context.read<AppState>().formatNumber(_estimated.length)} ${strings.get('legend_estimated')}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

@@ -38,6 +38,8 @@ import '../widgets/seat_map_card.dart';
 import '../widgets/train_history_card.dart';
 import '../widgets/trip_budget_card.dart';
 import '../widgets/vote_card.dart';
+import '../widgets/live_badge.dart';
+import '../widgets/live_widgets.dart';
 import '../widgets/weather_card.dart';
 import 'diary_screen.dart';
 
@@ -226,15 +228,21 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                PhotoHeader(
+                  imageAsset: BrPhotos.forTrainType(train.trainType),
+                  title: '${train.nameFor(lang)} (${train.trainNumber})',
+                  subtitle: (origin != null && destination != null)
+                      ? '$origin → $destination'
+                      : null,
+                  caption: strings.get('photo_symbolic_caption'),
+                  height: 200,
+                  trailing: hasLive ? const LiveBadge() : null,
+                ),
+                const SizedBox(height: 16),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        '${train.nameFor(lang)} (${train.trainNumber})',
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                    ),
+                    const Spacer(),
                     IconButton(
                       icon: const Icon(Icons.share),
                       tooltip: strings.get('share_trip'),
