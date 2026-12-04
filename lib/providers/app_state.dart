@@ -25,10 +25,12 @@ class AppState extends ChangeNotifier {
       state._language = 'bn';
     }
     final theme = prefs.getString(_themeKey);
+    // Concept design (v2.14.0): dark premium is the default for
+    // new installs; an explicit stored choice always wins.
     state._themeMode = switch (theme) {
       'light' => ThemeMode.light,
-      'dark' => ThemeMode.dark,
-      _ => ThemeMode.system,
+      'system' => ThemeMode.system,
+      _ => ThemeMode.dark,
     };
     final clock = prefs.getString(_clockKey);
     state._clockFormat = clock == '24' ? '24' : '12';

@@ -1044,16 +1044,18 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                             ),
                           ),
                         ),
-                      // Speedometer HUD (v2.1.0): big live speed
-                      // with its source labelled — GPS when the
-                      // user is riding, passenger report, or
-                      // timetable estimate.
+                      // Concept glass HUD (v2.14.0): speedometer
+                      // gauge + honest source label + position
+                      // line in one bottom glass bar, like the
+                      // approved concept design.
                       Positioned(
-                        right: 8,
-                        top: 8,
+                        left: 8,
+                        right: 64,
+                        bottom: 8,
                         child: AnimatedBuilder(
                           animation: _scene,
-                          builder: (context, _) => _speedometer(strings),
+                          builder: (context, _) =>
+                              _glassHud(strings, lang),
                         ),
                       ),
                       // Station banner (v2.4.0): next station name
@@ -1156,7 +1158,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                       Positioned(
                         left: 8,
                         right: 64,
-                        bottom: 44,
+                        bottom: 140,
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 250),
                           switchInCurve: Curves.easeOut,
@@ -1610,6 +1612,82 @@ class _Ride3DScreenState extends State<Ride3DScreen>
     );
   }
 
+  /// Concept glass HUD (v2.14.0): arc speedometer + big km/h +
+  /// honest source label + position line (nearest passed
+  /// station and km covered), in one deep-green glass bar.
+  Widget _glassHud(AppStrings strings, String lang) {
+    final stops = _scene.stops;
+    final fractions = _scene.fractions;
+    final head = _scene.headDistance;
+    final routeLen = _scene.routeLengthMeters;
+    String positionLine = '';
+    if (stops.isNotEmpty && fractions.length == stops.length && routeLen > 0) {
+      var passed = -1;
+      for (var i = 0; i < stops.length; i++) {
+        if (fractions[i] * routeLen <= head + 10) passed = i;
+      }
+      final coveredKm = head / 1000;
+      final coveredText = coveredKm >= 10
+          ? coveredKm.toStringAsFixed(0)
+          : coveredKm.toStringAsFixed(1);
+      final covered = lang == 'bn' ? _toBnDigits(coveredText) : coveredText;
+      if (passed >= 0) {
+        positionLine =
+            '${strings.get('position')}: ${stops[passed].station.nameFor(lang)} · $covered ${strings.get('ride_km_covered')}';
+      } else {
+        positionLine = '$covered ${strings.get('ride_km_covered')}';
+      }
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xE60B3D26),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFC9A227), width: 1.2),
+        boxShadow: const [
+          BoxShadow(color: Colors.black45, blurRadius: 14, offset: Offset(0, 5)),
+        ],
+      ),
+      child: Row(
+        children: [
+          _speedometer(strings),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _hasLive
+                      ? strings.get('ride_3d_live')
+                      : strings.get('ride_3d_estimate'),
+                  style: const TextStyle(
+                    color: Color(0xFFE3B341),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (positionLine.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    positionLine,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Speedometer HUD (v2.1.0): arc gauge + big km/h readout +
   /// honest source label (GPS / passenger report / estimate).
   Widget _speedometer(AppStrings strings) {
@@ -1626,14 +1704,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
       sourceLabel = strings.get('ride_speed_estimate');
       sourceColor = Colors.white70;
     }
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.55),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white24),
-      ),
-      child: Column(
+    return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
@@ -1673,7 +1744,6 @@ class _Ride3DScreenState extends State<Ride3DScreen>
             ),
           ),
         ],
-      ),
     );
   }
 

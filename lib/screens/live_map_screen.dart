@@ -489,10 +489,16 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
       }
       if (pts.length < 2) return;
       final key = '${pts.first.latitude}_${pts.last.latitude}_${pts.length}';
-      // White casing under every line.
+      // Concept glow (v2.14.0): soft green halo + gold casing so
+      // routes glow on the dark basemap, deep-green core on top.
       lines.add(Polyline(
         points: pts,
-        color: Colors.white.withOpacity(0.85),
+        color: const Color(0xFF2ECC71).withOpacity(0.22),
+        strokeWidth: 11,
+      ));
+      lines.add(Polyline(
+        points: pts,
+        color: const Color(0xFFC9A227).withOpacity(0.85),
         strokeWidth: 5.5,
       ));
       lines.add(Polyline(
@@ -1137,9 +1143,118 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                 ),
               ),
             ),
+          // Concept top banner (v2.14.0): next station glass pill.
+          if (hasSelection) _nextStationBanner(context, strings, lang),
           // Selected-train detail card.
           if (hasSelection) _selectedCard(context, strings, lang),
         ],
+      ),
+    );
+  }
+
+  /// Nearest stop (with verified coordinates) to [pos] among
+  /// [stops], with distance in km and compass direction from the
+  /// station to the train. Null when no stop has coordinates.
+  ({TrainStop stop, double km, String direction})? _nearestStop(
+    List<TrainStop> stops,
+    LatLng pos,
+    String lang,
+  ) {
+    const distance = Distance();
+    TrainStop? best;
+    var bestKm = double.infinity;
+    for (final s in stops) {
+      if (!s.station.hasCoordinates) continue;
+      final km = distance.as(
+        LengthUnit.Kilometer,
+        LatLng(s.station.lat!, s.station.lng!),
+        pos,
+      );
+      if (km < bestKm) {
+        bestKm = km;
+        best = s;
+      }
+    }
+    if (best == null) return null;
+    final bearing = distance.bearing(
+      LatLng(best.station.lat!, best.station.lng!),
+      pos,
+    );
+    const dirsEn = [
+      'north', 'north-east', 'east', 'south-east',
+      'south', 'south-west', 'west', 'north-west',
+    ];
+    const dirsBn = [
+      'উত্তরে', 'উত্তর-পূর্বে', 'পূর্বে', 'দক্ষিণ-পূর্বে',
+      'দক্ষিণে', 'দক্ষিণ-পশ্চিমে', 'পশ্চিমে', 'উত্তর-পশ্চিমে',
+    ];
+    final idx = (((bearing + 360) % 360) / 45).round() % 8;
+    return (
+      stop: best,
+      km: bestKm,
+      direction: lang == 'bn' ? dirsBn[idx] : dirsEn[idx],
+    );
+  }
+
+  /// Concept top glass banner: "পরবর্তী স্টেশন: X" for the
+  /// selected train (estimated next stop, or nearest station
+  /// ahead for a live report).
+  Widget _nextStationBanner(
+    BuildContext context,
+    AppStrings strings,
+    String lang,
+  ) {
+    final live = _selectedLive;
+    final est = _selectedEstimated;
+    String? nextName;
+    if (est?.nextStop != null) {
+      nextName = est!.nextStop!.station.nameFor(lang);
+    } else if (live != null) {
+      final stops = _liveStops[live.train.slug] ?? const <TrainStop>[];
+      final pos = _displayPositions[live.train.slug] ??
+          LatLng(live.position.lat, live.position.lng);
+      final nearest = _nearestStop(stops, pos, lang);
+      nextName = nearest?.stop.station.nameFor(lang);
+    }
+    if (nextName == null) return const SizedBox.shrink();
+    return Positioned(
+      top: 112,
+      left: 16,
+      right: 16,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xE60B3D26),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFC9A227), width: 1.2),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black38,
+              blurRadius: 10,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.location_on,
+              color: Color(0xFFE3B341),
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '${strings.get('next_stop')}: $nextName',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1156,29 +1271,58 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         ? DateFormat.Hm().format(live!.position.reportedAt!.toLocal())
         : null;
 
+    // Concept glass detail card (v2.14.0): deep-green glass,
+    // gold hairline, position + status lines like the concept.
+    final stops = est?.stops ?? _liveStops[train.slug] ?? const <TrainStop>[];
+    final pos = _displayPositions[train.slug] ??
+        (live != null
+            ? LatLng(live.position.lat, live.position.lng)
+            : est?.position);
+    final nearest =
+        pos != null ? _nearestStop(stops, pos, lang) : null;
+    final fmtNum = context.read<AppState>().formatNumber;
+
     return Positioned(
       left: 12,
       right: 12,
       bottom: 12,
-      child: Card(
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xF20B3D26),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0xFFC9A227), width: 1.2),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black45,
+              blurRadius: 16,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(
+          child: DefaultTextStyle(
+            style: const TextStyle(color: Colors.white),
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  const Icon(Icons.train),
+                  const Icon(Icons.train, color: Color(0xFFE3B341)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       '${train.nameFor(lang)} ${train.trainNumber}',
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(Icons.close, color: Colors.white70),
                     tooltip: strings.get('close'),
                     onPressed: _clearSelection,
                   ),
@@ -1194,25 +1338,33 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade200,
+                    color: Colors.white.withOpacity(0.12),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey.shade500),
+                    border: Border.all(color: Colors.white38),
                   ),
                   child: Text(
                     strings.get('estimated_schedule'),
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade800,
+                      color: Colors.white,
                     ),
                   ),
                 ),
               const SizedBox(height: 8),
+              if (nearest != null)
+                Text(
+                  '${strings.get('position')}: '
+                  '${nearest.stop.station.nameFor(lang)} '
+                  '${strings.get('from_here')} '
+                  '${fmtNum(nearest.km.round())} ${strings.get('km')} '
+                  '${nearest.direction}',
+                ),
               if (live != null) ...[
                 if (live.position.speedKmh != null)
                   Text(
                     '${strings.get('speed')}: '
-                    '${live.position.speedKmh!.toStringAsFixed(0)} '
+                    '${fmtNum(live.position.speedKmh!.round())} '
                     '${strings.get('kmh')}',
                   ),
                 if (reported != null)
@@ -1226,7 +1378,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                   ),
                 Text(
                   strings.get('estimated_marker_note'),
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
                 ),
               ],
               const SizedBox(height: 12),
@@ -1245,6 +1397,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Color(0xFFC9A227)),
+                      ),
                       onPressed: () => Navigator.pushNamed(
                         context,
                         '/train',
@@ -1260,6 +1416,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Color(0xFFC9A227)),
+                    ),
                     onPressed: _fullRouteMode ? _exitFullRoute : _showFullRoute,
                     icon: Icon(
                       _fullRouteMode ? Icons.close : Icons.route,
@@ -1275,6 +1435,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                 ),
               ],
             ],
+            ),
           ),
         ),
       ),

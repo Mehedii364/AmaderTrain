@@ -87,6 +87,8 @@ class PremiumButton extends StatelessWidget {
                         child: Text(
                           label,
                           textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w700,

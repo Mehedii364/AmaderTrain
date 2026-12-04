@@ -58,19 +58,19 @@ void main() {
       expect(MapType.terrain.labelKey, 'map_terrain');
     });
 
-    test('all four styles have distinct templates and labels', () {
-      expect(MapType.values.length, 4);
+    test('all five styles have distinct templates and labels', () {
+      expect(MapType.values.length, 5);
       expect(
         MapType.values.map((t) => t.tileUrlTemplate).toSet().length,
-        3, // hybrid shares the satellite base layer
+        4, // hybrid shares the satellite base layer
       );
       expect(
         MapType.values.map((t) => t.labelKey).toSet().length,
-        4,
+        5,
       );
       expect(
         MapType.values.map((t) => t.storageKey).toSet().length,
-        4,
+        5,
       );
     });
   });
@@ -82,18 +82,23 @@ void main() {
       }
     });
 
-    test('unknown or missing values fall back to standard', () {
-      expect(MapType.fromStorage(null), MapType.standard);
-      expect(MapType.fromStorage(''), MapType.standard);
-      expect(MapType.fromStorage('nasa'), MapType.standard);
+    test('unknown or missing values fall back to dark (concept default)',
+        () {
+      expect(MapType.fromStorage(null), MapType.dark);
+      expect(MapType.fromStorage(''), MapType.dark);
+      expect(MapType.fromStorage('nasa'), MapType.dark);
+      expect(MapType.fromStorage('standard'), MapType.standard);
+      expect(MapType.dark.attributionKey, 'carto_attribution');
+      expect(MapType.dark.labelKey, 'map_dark');
+      expect(MapType.dark.subdomains, const ['a', 'b', 'c', 'd']);
     });
   });
 
   group('AppState map-type preference', () {
-    test('default map type is standard', () async {
+    test('default map type is dark (concept design)', () async {
       SharedPreferences.setMockInitialValues({});
       final state = await AppState.load();
-      expect(state.mapType, MapType.standard);
+      expect(state.mapType, MapType.dark);
     });
 
     test('setMapType persists and survives reload', () async {

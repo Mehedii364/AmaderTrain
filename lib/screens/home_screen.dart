@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
+import '../map/estimated_position.dart';
+import '../models/journey.dart';
+import '../models/live_report.dart';
 import '../providers/app_state.dart';
 import '../services/announcement_service.dart';
 import '../services/auth_service.dart';
@@ -134,6 +139,8 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
+          const AnimatedEntrance(index: 1, child: _FeaturedTrainCard()),
+          const SizedBox(height: 20),
           AnimatedEntrance(
             index: 1,
             child: SectionHeader(title: strings.get('quick_links')),
@@ -621,6 +628,267 @@ class _PremiumLink extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Concept featured-train card (v2.14.0): the most relevant train
+/// running right now — live passenger report first, otherwise a
+/// timetable estimate clearly labelled অনুমান. Progress, next
+/// stop and remaining journey come from [JourneyProgress]; no
+/// number is invented when the timetable lacks it.
+class _FeaturedTrainCard extends StatefulWidget {
+  const _FeaturedTrainCard();
+
+  @override
+  State<_FeaturedTrainCard> createState() => _FeaturedTrainCardState();
+}
+
+class _FeaturedTrainCardState extends State<_FeaturedTrainCard> {
+  RunningTrain? _running;
+  LiveReport? _live;
+  JourneyProgress? _progress;
+  int _runningCount = 0;
+  var _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final local = context.read<LocalDataService>();
+      final running = await local.trainsRunningNow();
+      List<LiveReport> live = const [];
+      try {
+        live = await context.read<ApiService>().getAllLive();
+      } catch (_) {
+        live = const [];
+      }
+      final active = live.where((r) => r.isActiveAt(DateTime.now())).toList();
+      RunningTrain? pick;
+      LiveReport? pickLive;
+      for (final r in active) {
+        for (final rt in running) {
+          if (rt.detail.train.slug == r.train.slug) {
+            pick = rt;
+            pickLive = r;
+            break;
+          }
+        }
+        if (pick != null) break;
+      }
+      pick ??= running.isEmpty ? null : running.first;
+      JourneyProgress? progress;
+      if (pick != null) {
+        progress = JourneyProgress.compute(
+          stops: pick.detail.stops,
+          journeyDate: pick.journeyDate,
+          now: DateTime.now(),
+          live: pickLive?.position,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _running = pick;
+        _live = pickLive;
+        _progress = progress;
+        _runningCount = running.length;
+        _loaded = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loaded = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_loaded || _running == null || _progress == null) {
+      return const SizedBox.shrink();
+    }
+    final appState = context.watch<AppState>();
+    final strings = appState.strings;
+    final lang = appState.language;
+    final fmt = appState.formatNumber;
+    final train = _running!.detail.train;
+    final progress = _progress!;
+    final stops = _running!.detail.stops;
+    final origin = stops.isEmpty ? '' : stops.first.station.nameFor(lang);
+    final dest = stops.isEmpty ? '' : stops.last.station.nameFor(lang);
+    final next = progress.nextStop;
+    final expected = progress.expectedArrivalNextStop;
+    final nextTime = expected ??
+        (next == null
+            ? null
+            : stopDateTime(next, _running!.journeyDate));
+    final minsToNext = nextTime == null
+        ? null
+        : nextTime.difference(DateTime.now()).inMinutes;
+    final remainingStops = progress.nextStopIndex == null
+        ? 0
+        : stops.length - progress.nextStopIndex!;
+    final remainingKm = (progress.totalDistanceKm != null &&
+            progress.distanceCoveredKm != null)
+        ? (progress.totalDistanceKm! - progress.distanceCoveredKm!)
+        : null;
+    final isLive = _live != null;
+
+    return Column(
+      children: [
+        PremiumCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: isLive
+                          ? const Color(0xFFD32F2F)
+                          : AppColors.green700,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isLive) const LivePulseDot(size: 7),
+                        if (isLive) const SizedBox(width: 5),
+                        Text(
+                          isLive
+                              ? strings.get('live_now')
+                              : strings.get('estimated_schedule'),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    int.tryParse(train.trainNumber) != null
+                        ? fmt(int.parse(train.trainNumber))
+                        : train.trainNumber,
+                    style: TextStyle(
+                      color: AppColors.gold600,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                train.nameFor(lang),
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '$origin → $dest',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 14),
+              AnimatedProgressTrain(
+                fraction: progress.progressFraction,
+                color: appState.trainColor,
+                live: isLive,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: PremiumButton(
+                      label: strings.get('track_now'),
+                      icon: Icons.my_location,
+                      gold: true,
+                      onPressed: () => Navigator.pushNamed(
+                        context,
+                        '/journey',
+                        arguments: train.slug,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: PremiumButton(
+                      label: strings.get('book_ticket'),
+                      icon: Icons.confirmation_number_outlined,
+                      onPressed: () => launchUrl(
+                        Uri.parse('https://eticket.railway.gov.bd'),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: PremiumCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.get('next_stop'),
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      next?.station.nameFor(lang) ?? '—',
+                      style: Theme.of(context).textTheme.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      minsToNext == null
+                          ? strings.get('time_unknown')
+                          : '${fmt(minsToNext < 0 ? 0 : minsToNext)} ${strings.get('minutes_away')}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: PremiumCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.get('todays_journey'),
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${fmt(remainingStops)} ${strings.get('stops_left')}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      remainingKm != null
+                          ? '${fmt(remainingKm.round())} ${strings.get('km')} ${strings.get('remaining')}'
+                          : '${fmt(_runningCount)} ${strings.get('trains_running_now')}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
