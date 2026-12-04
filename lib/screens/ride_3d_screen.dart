@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart' hide Path;
@@ -177,6 +179,33 @@ class _Ride3DScreenState extends State<Ride3DScreen>
   final MapController _satelliteMapController = MapController();
   double _satelliteZoom = 14.5;
 
+  /// Realistic train sprites (v2.13.2): BR Class 2900-style loco +
+  /// LHB-style coach, decoded once for the painters.
+  ui.Image? _locoSprite;
+  ui.Image? _coachSprite;
+
+  Future<ui.Image> _decodeAsset(String path) async {
+    final data = await rootBundle.load(path);
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    final frame = await codec.getNextFrame();
+    return frame.image;
+  }
+
+  Future<void> _loadSprites() async {
+    try {
+      final loco = await _decodeAsset('assets/images/sprites/loco.png');
+      final coach = await _decodeAsset('assets/images/sprites/coach.png');
+      if (mounted) {
+        setState(() {
+          _locoSprite = loco;
+          _coachSprite = coach;
+        });
+      }
+    } catch (_) {
+      // Painters fall back to vector drawing without sprites.
+    }
+  }
+
   /// Own-device GPS speed (v2.1.0): when the user is riding the
   /// train, the phone's GPS speed is the real speed. Used only
   /// while fresh and actually moving (or just stopped after
@@ -226,6 +255,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
   @override
   void initState() {
     super.initState();
+    _loadSprites();
     _future = context.read<ApiService>().getTrainDetail(widget.slug);
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
     _ticker = AnimationController(
@@ -1006,6 +1036,8 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                                   isNight: _isNight,
                                   camera: _camera,
                                   selectedCoach: _selectedCoach,
+                                  locoSprite: _locoSprite,
+                                  coachSprite: _coachSprite,
                                 ),
                                 size: Size.infinite,
                               ),
@@ -1375,6 +1407,8 @@ class _Ride3DScreenState extends State<Ride3DScreen>
                             trainColor: appState.trainColor,
                             isNight: _isNight,
                             selectedCoach: _selectedCoach,
+                            locoSprite: _locoSprite,
+                            coachSprite: _coachSprite,
                           ),
                           size: const Size(280, 110),
                         ),
@@ -1905,6 +1939,8 @@ class _RideScenePainter extends CustomPainter {
     required this.isNight,
     required this.camera,
     required this.selectedCoach,
+    this.locoSprite,
+    this.coachSprite,
   }) : super(repaint: scene);
 
   final _RideScene scene;
@@ -1914,6 +1950,8 @@ class _RideScenePainter extends CustomPainter {
   final bool isNight;
   final _RideCamera camera;
   final int? selectedCoach;
+  final ui.Image? locoSprite;
+  final ui.Image? coachSprite;
 
   AppStrings get _strings => AppStrings(language);
 
@@ -2653,6 +2691,40 @@ class _RideScenePainter extends CustomPainter {
             lerpPt(t0, bandBotRear, bandBotFront).dy - 0.12 * rearPpm)
         ..close();
       canvas.drawPath(win, windowPaint);
+    }
+
+    // BR livery skirt (v2.13.2): green lower band on coaches,
+    // red skirt + roundel on the locomotive — real BR colours.
+    final skirt = Path()
+      ..moveTo(rearSideX, rearBottom - 0.55 * rearPpm)
+      ..lineTo(frontSideX, frontBottom - 0.55 * frontPpm)
+      ..lineTo(frontSideX, frontBottom)
+      ..lineTo(rearSideX, rearBottom)
+      ..close();
+    canvas.drawPath(
+      skirt,
+      Paint()
+        ..color = isLoco
+            ? const Color(0xFFB3232A)
+            : const Color(0xFF0E7A3E),
+    );
+    if (isLoco) {
+      final roundelC = Offset(
+        rearSideX + (frontSideX - rearSideX) * 0.42,
+        rearTop + 1.3 * rearPpm,
+      );
+      final rr = math.max(2.0, 0.34 * rearPpm);
+      canvas.drawCircle(roundelC, rr, Paint()..color = Colors.white);
+      canvas.drawCircle(
+        roundelC,
+        rr * 0.82,
+        Paint()..color = const Color(0xFFC8102E),
+      );
+      canvas.drawCircle(
+        roundelC,
+        rr * 0.4,
+        Paint()..color = Colors.white,
+      );
     }
 
     // Gold stripe along the side.
@@ -3736,6 +3808,71 @@ class _RideScenePainter extends CustomPainter {
           ..color =
               Colors.black.withOpacity((isNight ? so * 1.6 : so)),
       );
+    }
+
+    // Realistic sprite (v2.13.2): photo-art BR loco / LHB coach
+    // replaces the vector vehicle in the side view.
+    final sprite = isLoco ? locoSprite : coachSprite;
+    if (sprite != null) {
+      final dst = Rect.fromLTRB(
+        rearX,
+        bodyTop - 16,
+        frontX,
+        trackY + 2,
+      );
+      canvas.drawImageRect(
+        sprite,
+        Rect.fromLTWH(
+          0,
+          0,
+          sprite.width.toDouble(),
+          sprite.height.toDouble(),
+        ),
+        dst,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      // Night: warm window glow strip over the sprite.
+      if (isNight && !isLoco) {
+        canvas.drawRect(
+          Rect.fromLTRB(
+            rearX + lengthPx * 0.12,
+            bodyTop + 2,
+            frontX - lengthPx * 0.12,
+            bodyTop + 16,
+          ),
+          Paint()..color = const Color(0xFFFFD98A).withOpacity(0.18),
+        );
+      }
+      if (selected) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(dst.inflate(3), const Radius.circular(10)),
+          Paint()
+            ..color = _gold.withOpacity(0.35)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 5
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(dst, const Radius.circular(8)),
+          Paint()
+            ..color = _gold
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4,
+        );
+      }
+      if (unit.letter != null) {
+        _drawText(
+          canvas,
+          unit.letter!,
+          Offset(centerX, bodyTop + 26),
+          13,
+          Colors.white,
+          bold: true,
+        );
+      }
+      scene.coachRects[index] = dst;
+      canvas.restore();
+      return;
     }
 
     // Bogies + wheels (v2.2.0: frames, coil springs, axle
@@ -5232,7 +5369,9 @@ class _RideScenePainter extends CustomPainter {
       oldDelegate.camera != camera ||
       oldDelegate.selectedCoach != selectedCoach ||
       oldDelegate.formation != formation ||
-      oldDelegate.language != language;
+      oldDelegate.language != language ||
+      oldDelegate.locoSprite != locoSprite ||
+      oldDelegate.coachSprite != coachSprite;
 }
 
 /// The stylised train for the satellite background: locomotive +
@@ -5243,12 +5382,16 @@ class _TrainOnlyPainter extends CustomPainter {
     required this.trainColor,
     required this.isNight,
     required this.selectedCoach,
+    this.locoSprite,
+    this.coachSprite,
   });
 
   final List<CoachUnit> formation;
   final Color trainColor;
   final bool isNight;
   final int? selectedCoach;
+  final ui.Image? locoSprite;
+  final ui.Image? coachSprite;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -5312,6 +5455,56 @@ class _TrainOnlyPainter extends CustomPainter {
         ),
         Paint()..color = Colors.black.withOpacity(0.30),
       );
+      // Realistic sprite (v2.13.2): BR loco / LHB coach photo-art
+      // replaces the vector body when decoded.
+      final sprite = isLoco ? locoSprite : coachSprite;
+      if (sprite != null) {
+        final dst = Rect.fromLTRB(
+          rearX - 1,
+          bodyTop - 9,
+          frontX + 1,
+          bodyBottom + 6,
+        );
+        canvas.drawImageRect(
+          sprite,
+          Rect.fromLTWH(
+            0,
+            0,
+            sprite.width.toDouble(),
+            sprite.height.toDouble(),
+          ),
+          dst,
+          Paint()..filterQuality = FilterQuality.medium,
+        );
+        if (selected) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(dst, const Radius.circular(4)),
+            Paint()
+              ..color = _gold
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2,
+          );
+        }
+        if (unit.letter != null) {
+          final tp = TextPainter(
+            text: TextSpan(
+              text: unit.letter,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9,
+                fontWeight: FontWeight.w800,
+                shadows: [Shadow(color: Colors.black87, blurRadius: 3)],
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          tp.paint(
+            canvas,
+            Offset((rearX + frontX) / 2 - tp.width / 2, bodyTop + 10),
+          );
+        }
+        continue;
+      }
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTRB(rearX + 4, bodyTop - 4, frontX + 4, bodyBottom - 4),
@@ -5430,5 +5623,7 @@ class _TrainOnlyPainter extends CustomPainter {
       oldDelegate.trainColor != trainColor ||
       oldDelegate.isNight != isNight ||
       oldDelegate.selectedCoach != selectedCoach ||
-      oldDelegate.formation != formation;
+      oldDelegate.formation != formation ||
+      oldDelegate.locoSprite != locoSprite ||
+      oldDelegate.coachSprite != coachSprite;
 }

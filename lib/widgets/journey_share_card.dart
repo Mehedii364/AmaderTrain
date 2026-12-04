@@ -70,7 +70,20 @@ class JourneyShareCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: _gold, width: 1.5),
       ),
-      child: Padding(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          children: [
+            // Real BR photo backdrop (v2.13.2), darkened for text.
+            Positioned.fill(
+              child: Image.asset(
+                'assets/images/photos/hero_hardinge.jpg',
+                fit: BoxFit.cover,
+                color: _greenDark.withValues(alpha: 0.62),
+                colorBlendMode: BlendMode.darken,
+              ),
+            ),
+            Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -148,6 +161,9 @@ class JourneyShareCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ],
+            ),
             ),
           ],
         ),

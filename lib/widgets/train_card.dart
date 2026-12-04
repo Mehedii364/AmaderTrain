@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../theme/app_theme.dart';
+import 'live_widgets.dart';
 import 'premium.dart';
 
 /// A train summary card used in search results and station boards.
@@ -32,11 +33,11 @@ class TrainCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Real BR photo thumbnail with number badge (v2.13.2).
             Container(
-              width: 54,
-              height: 54,
+              width: 72,
+              height: 62,
               decoration: BoxDecoration(
-                gradient: AppColors.heroGradient,
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
@@ -46,19 +47,35 @@ class TrainCard extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.train, size: 20, color: AppColors.gold300),
-                  Text(
-                    train.trainNumber,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.asset(
+                      BrPhotos.forTrainType(train.trainType),
+                      fit: BoxFit.cover,
                     ),
-                  ),
-                ],
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        color: AppColors.green900.withValues(alpha: 0.72),
+                        child: Text(
+                          train.trainNumber,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.gold300,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: 14),

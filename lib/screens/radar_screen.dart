@@ -14,6 +14,7 @@ import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/live_trains_service.dart';
 import '../services/local_data_service.dart';
+import '../widgets/live_widgets.dart';
 
 /// আশেপাশের ট্রেন রাডার (v2.8.0) — trains near YOU.
 ///
@@ -343,15 +344,40 @@ class _RadarScreenState extends State<RadarScreen>
                   for (final b in blips)
                     Card(
                       child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: _colorFor(b.row),
-                          child: Transform.rotate(
-                            angle: (b.row.bearingDegrees ?? 0) *
-                                math.pi /
-                                180,
-                            child: const Icon(Icons.navigation,
-                                color: Colors.white, size: 18),
-                          ),
+                        leading: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.asset(
+                                BrPhotos.forTrainType(
+                                    b.row.train.trainType),
+                                width: 52,
+                                height: 52,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            Positioned(
+                              right: -5,
+                              bottom: -5,
+                              child: Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: _colorFor(b.row),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                      color: Colors.white, width: 1.5),
+                                ),
+                                child: Transform.rotate(
+                                  angle: (b.row.bearingDegrees ?? 0) *
+                                      math.pi /
+                                      180,
+                                  child: const Icon(Icons.navigation,
+                                      color: Colors.white, size: 13),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         title: Text(
                             '${b.row.train.trainNumber} ${b.row.train.nameFor(lang)}'),
