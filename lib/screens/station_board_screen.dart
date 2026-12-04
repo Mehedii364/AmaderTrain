@@ -7,6 +7,7 @@ import '../models/coach_formation.dart';
 import '../models/station_guide.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
+import '../theme/app_theme.dart';
 import '../services/api_service.dart';
 import '../widgets/coach_strip.dart';
 import '../widgets/empty_state.dart';
@@ -137,6 +138,37 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
         // unknown categories stay "verification pending").
         StationFacilitiesCard(slug: board.station.slug),
         const SizedBox(height: 16),
+        if (board.trainsDue.isNotEmpty) ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  const Icon(Icons.schedule_rounded,
+                      color: AppColors.green700),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      strings.get('station_today_summary', {
+                        'count': context
+                            .read<AppState>()
+                            .formatNumber(board.trainsDue.length),
+                        'first': board.trainsDue.first.departureTime ??
+                            board.trainsDue.first.arrivalTime ??
+                            '—',
+                        'last': board.trainsDue.last.departureTime ??
+                            board.trainsDue.last.arrivalTime ??
+                            '—',
+                      }),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         Text(
           strings.get('trains_due'),
           style: Theme.of(context).textTheme.titleMedium,

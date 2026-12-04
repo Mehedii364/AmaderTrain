@@ -67,6 +67,33 @@ class _SeatMapCardState extends State<SeatMapCard> {
               ],
             ),
             const SizedBox(height: 12),
+            // Seat Map 2.0 (v2.15.0): travel direction + legend.
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.arrow_upward_rounded, size: 16),
+                const SizedBox(width: 4),
+                Text(strings.get('seat_travel_direction'),
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(fontWeight: FontWeight.w600)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                _legendDot(context, theme.colorScheme.primaryContainer,
+                    strings.get('seat_window')),
+                _legendDot(context, theme.colorScheme.secondaryContainer,
+                    strings.get('seat_aisle')),
+                _legendDot(context, theme.colorScheme.surfaceContainerHighest,
+                    strings.get('seat_middle')),
+                _legendDot(context, const Color(0xFFC9A227),
+                    strings.get('seat_selected')),
+              ],
+            ),
+            const SizedBox(height: 12),
             // Coach ends: toilets typically at both ends.
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -150,6 +177,22 @@ class _SeatMapCardState extends State<SeatMapCard> {
     );
   }
 
+  Widget _legendDot(BuildContext context, Color color, String label) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+              color: color, borderRadius: BorderRadius.circular(3)),
+        ),
+        const SizedBox(width: 4),
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+
   Widget _endLabel(BuildContext context, IconData icon, String label) {
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -179,7 +222,9 @@ class _SeatMapCardState extends State<SeatMapCard> {
               ? const Color(0xFFC9A227)
               : isWindow
                   ? theme.colorScheme.primaryContainer
-                  : theme.colorScheme.surfaceContainerHighest,
+                  : position == SeatPosition.aisle
+                      ? theme.colorScheme.secondaryContainer
+                      : theme.colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
             color: selected

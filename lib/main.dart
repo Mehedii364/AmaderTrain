@@ -18,6 +18,7 @@ import 'services/chat_service.dart';
 import 'services/connectivity_service.dart';
 import 'services/crowding_service.dart';
 import 'services/diary_service.dart';
+import 'services/favourite_alerts_service.dart';
 import 'services/favourites_service.dart';
 import 'services/feedback_service.dart';
 import 'services/history_service.dart';
@@ -156,6 +157,12 @@ Future<void> main() async {
         ChangeNotifierProvider<AlertService>.value(value: alerts),
         ChangeNotifierProvider<VoteService>.value(value: votes),
         ChangeNotifierProvider<FavouritesService>.value(value: favourites),
+        Provider<FavouriteAlertsService>.value(
+          value: FavouriteAlertsService(
+              notifications: localNotifications,
+              favourites: favourites,
+              data: local),
+        ),
         ChangeNotifierProvider<ChatService>.value(value: chat),
         ChangeNotifierProvider<LostFoundService>.value(value: lostFound),
         ChangeNotifierProvider<CrowdingService>.value(value: crowding),

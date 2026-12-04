@@ -9,6 +9,7 @@ import '../models/points.dart';
 import '../models/scenic_spots.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
+import '../theme/app_theme.dart';
 import '../services/alert_service.dart';
 import '../services/api_service.dart';
 import '../services/history_service.dart';
@@ -344,6 +345,11 @@ class _JourneyScreenState extends State<JourneyScreen> {
               color: context.watch<AppState>().trainColor,
               live: hasLive,
             ),
+            if (progress.lastPassedIndex == null &&
+                detail.stops.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _leaveByLine(context, detail, strings),
+            ],
             const SizedBox(height: 16),
             Row(
               children: [
@@ -428,6 +434,49 @@ class _JourneyScreenState extends State<JourneyScreen> {
               fontSize: 12,
               fontWeight: FontWeight.w600,
               color: Colors.grey.shade800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// "Leave by" helper (v2.15.0): origin departure minus the
+  /// user's station buffer (Settings). Timetable-based guidance,
+  /// shown only before the journey starts.
+  Widget _leaveByLine(
+      BuildContext context, TrainDetail detail, dynamic strings) {
+    final first = detail.stops.first;
+    final dep = first.departureTime ?? first.arrivalTime;
+    if (dep == null) return const SizedBox.shrink();
+    final parts = dep.split(':');
+    if (parts.length < 2) return const SizedBox.shrink();
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null) return const SizedBox.shrink();
+    final state = context.read<AppState>();
+    final buffer = state.leaveBufferMin;
+    var leaveMin = h * 60 + m - buffer;
+    if (leaveMin < 0) leaveMin += 1440;
+    final lh = (leaveMin ~/ 60).toString().padLeft(2, '0');
+    final lm = (leaveMin % 60).toString().padLeft(2, '0');
+    final leaveText =
+        '${state.formatNumber(int.parse(lh)).padLeft(2, '০')}:${state.formatNumber(int.parse(lm)).padLeft(2, '০')}';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.gold500.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.gold500.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.directions_walk_rounded, color: AppColors.gold700),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${strings.get('leave_by')} $leaveText · ${first.station.nameBn} ${strings.get('planner_wait')} ${state.formatNumber(buffer)} ${strings.get('planner_minutes')}',
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
         ],

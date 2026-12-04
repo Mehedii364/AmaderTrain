@@ -275,6 +275,18 @@ class HomeScreen extends StatelessWidget {
                   onTap: () => Navigator.pushNamed(context, '/experiences'),
                 ),
                 _PremiumLink(
+                  icon: Icons.auto_stories_rounded,
+                  label: strings.get('passenger_diary_title'),
+                  onTap: () =>
+                      Navigator.pushNamed(context, '/passenger-diary'),
+                ),
+                _PremiumLink(
+                  icon: Icons.route_rounded,
+                  label: strings.get('route_planner'),
+                  onTap: () =>
+                      Navigator.pushNamed(context, '/route-planner'),
+                ),
+                _PremiumLink(
                   icon: Icons.star_outline_rounded,
                   label: strings.get('feedback'),
                   onTap: () => Navigator.pushNamed(context, '/feedback'),

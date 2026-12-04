@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/app_theme.dart';
 
+import '../models/experience.dart';
 import '../models/journey.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
@@ -277,6 +278,7 @@ class _MainShellState extends State<MainShell> {
     final pendingAlerts = smartAlerts.pendingBanner;
 
     return Scaffold(
+      floatingActionButton: const _ContactFab(),
       body: Column(
         children: [
           // Offline badge: schedules/fares/stations/safety keep
@@ -512,6 +514,115 @@ class _NavButton extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Floating admin-contact button (v2.15.0): WhatsApp-style green
+/// button opening Messenger / WhatsApp / Email options from the
+/// admin-set social settings. Hidden when nothing is set.
+class _ContactFab extends StatefulWidget {
+  const _ContactFab();
+
+  @override
+  State<_ContactFab> createState() => _ContactFabState();
+}
+
+class _ContactFabState extends State<_ContactFab> {
+  SocialLinks? _links;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final links = await context.read<ApiService>().getSocialLinks();
+      if (mounted) setState(() => _links = links);
+    } catch (_) {}
+  }
+
+  void _openSheet() {
+    final links = _links!;
+    final t = context.read<AppState>().strings;
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(t.get('contact_admin_title'),
+                style: Theme.of(sheetContext)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 12),
+            if (links.messengerUrl.isNotEmpty)
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1877F2)),
+                icon: const Icon(Icons.forum_rounded),
+                label: Text(t.get('contact_messenger')),
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  launchUrl(Uri.parse(links.messengerUrl),
+                      mode: LaunchMode.externalApplication);
+                },
+              ),
+            if (links.whatsappUrl.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF25D366)),
+                icon: const Icon(Icons.chat_rounded),
+                label: Text(t.get('contact_whatsapp')),
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  launchUrl(Uri.parse(links.whatsappUrl),
+                      mode: LaunchMode.externalApplication);
+                },
+              ),
+            ],
+            if (links.contactEmail.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                style:
+                    FilledButton.styleFrom(backgroundColor: AppColors.gold500),
+                icon: const Icon(Icons.email_rounded, color: AppColors.green900),
+                label: Text(t.get('contact_email'),
+                    style: const TextStyle(color: AppColors.green900)),
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  launchUrl(Uri.parse('mailto:${links.contactEmail}'));
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final links = _links;
+    if (links == null || !links.hasContact) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 76),
+      child: FloatingActionButton(
+        heroTag: 'contactFab',
+        backgroundColor: const Color(0xFF25D366),
+        foregroundColor: Colors.white,
+        onPressed: _openSheet,
+        child: const Icon(Icons.chat_rounded),
       ),
     );
   }

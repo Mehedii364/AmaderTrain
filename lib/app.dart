@@ -17,6 +17,8 @@ import 'screens/eid_special_screen.dart';
 import 'screens/emergency_screen.dart';
 import 'screens/favourites_screen.dart';
 import 'screens/experiences_screen.dart';
+import 'screens/passenger_diary_screen.dart';
+import 'screens/route_planner_screen.dart';
 import 'screens/feedback_screen.dart';
 import 'screens/help_faq_screen.dart';
 import 'screens/history_screen.dart';
@@ -59,8 +61,8 @@ class TrainTrackerApp extends StatelessWidget {
     final appState = context.watch<AppState>();
     return MaterialApp(
       title: appState.strings.appName,
-      theme: lightTheme,
-      darkTheme: darkTheme,
+      theme: AppTheme.lightWith(appState.accentName),
+      darkTheme: AppTheme.darkWith(appState.accentName),
       themeMode: appState.themeMode,
       locale: appState.locale,
       supportedLocales: const [Locale('en'), Locale('bn')],
@@ -239,6 +241,16 @@ class TrainTrackerApp extends StatelessWidget {
           case '/feedback':
             return MaterialPageRoute(
               builder: (_) => const FeedbackScreen(),
+              settings: settings,
+            );
+          case '/route-planner':
+            return MaterialPageRoute(
+              builder: (_) => const RoutePlannerScreen(),
+              settings: settings,
+            );
+          case '/passenger-diary':
+            return MaterialPageRoute(
+              builder: (_) => const PassengerDiaryScreen(),
               settings: settings,
             );
           case '/experiences':

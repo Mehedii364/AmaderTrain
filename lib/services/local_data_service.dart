@@ -329,6 +329,16 @@ class LocalDataService {
   List<TrainStop> stopsForTrain(int trainId) =>
       List<TrainStop>.unmodifiable(_stopsByTrain[trainId] ?? []);
 
+  /// All trains with bundled stops (route planner, v2.15.0).
+  List<TrainSummary> get allTrains => List.unmodifiable(_trains);
+
+  /// All stations (route planner picker, v2.15.0).
+  List<Station> get allStations {
+    final list = _stationsById.values.toList()
+      ..sort((a, b) => a.nameEn.compareTo(b.nameEn));
+    return list;
+  }
+
   /// Trains currently running, from the bundled timetable.
   ///
   /// A train counts as running when [now] is between its origin

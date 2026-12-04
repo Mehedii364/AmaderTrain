@@ -82,14 +82,24 @@ abstract final class AppTheme {
     );
   }
 
-  static ThemeData get light {
-    const scheme = ColorScheme(
+  /// Accent choices (v2.15.0 theme picker). The green-gold
+  /// concept palette stays the default.
+  static const Map<String, Color> accents = {
+    'green_gold': AppColors.gold500,
+    'blue': Color(0xFF2E6BE6),
+    'maroon': Color(0xFF9B2C4A),
+    'teal': Color(0xFF14919B),
+  };
+
+  static ThemeData lightWith(String accentName) {
+    final accent = accents[accentName] ?? AppColors.gold500;
+    final scheme = ColorScheme(
       brightness: Brightness.light,
       primary: AppColors.green700,
       onPrimary: Colors.white,
       primaryContainer: AppColors.green100,
       onPrimaryContainer: AppColors.green900,
-      secondary: AppColors.gold600,
+      secondary: accent,
       onSecondary: Colors.white,
       secondaryContainer: AppColors.gold100,
       onSecondaryContainer: Color(0xFF4A3603),
@@ -117,17 +127,20 @@ abstract final class AppTheme {
       onInverseSurface: Color(0xFFEAF5EE),
       inversePrimary: AppColors.green300,
     );
-    return _base(scheme, AppColors.ivory);
+    return _base(scheme, AppColors.ivory, accent);
   }
 
-  static ThemeData get dark {
-    const scheme = ColorScheme(
+  static ThemeData get light => lightWith('green_gold');
+
+  static ThemeData darkWith(String accentName) {
+    final accent = accents[accentName] ?? AppColors.gold500;
+    final scheme = ColorScheme(
       brightness: Brightness.dark,
       primary: AppColors.green400,
       onPrimary: Color(0xFF06281A),
       primaryContainer: Color(0xFF14532D),
       onPrimaryContainer: AppColors.green100,
-      secondary: AppColors.gold400,
+      secondary: accent,
       onSecondary: Color(0xFF3A2A02),
       secondaryContainer: Color(0xFF4A3A0E),
       onSecondaryContainer: AppColors.gold100,
@@ -155,10 +168,12 @@ abstract final class AppTheme {
       onInverseSurface: AppColors.green900,
       inversePrimary: AppColors.green700,
     );
-    return _base(scheme, AppColors.darkBg);
+    return _base(scheme, AppColors.darkBg, accent);
   }
 
-  static ThemeData _base(ColorScheme scheme, Color scaffoldBg) {
+  static ThemeData get dark => darkWith('green_gold');
+
+  static ThemeData _base(ColorScheme scheme, Color scaffoldBg, Color accent) {
     final isLight = scheme.brightness == Brightness.light;
     final radius = BorderRadius.circular(20);
     return ThemeData(
@@ -193,8 +208,8 @@ abstract final class AppTheme {
           color: Colors.white,
         ),
         iconTheme: const IconThemeData(color: Colors.white),
-        shape: const Border(
-          bottom: BorderSide(color: AppColors.gold500, width: 2),
+        shape: Border(
+          bottom: BorderSide(color: accent, width: 2),
         ),
       ),
       cardTheme: CardTheme(
@@ -356,7 +371,7 @@ abstract final class AppTheme {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: AppColors.gold500,
+        backgroundColor: accent,
         foregroundColor: AppColors.green900,
         elevation: 4,
         shape: RoundedRectangleBorder(
@@ -419,7 +434,7 @@ abstract final class AppTheme {
           fontSize: 14.5,
           fontWeight: FontWeight.w400,
         ),
-        indicatorColor: AppColors.gold500,
+        indicatorColor: accent,
         indicatorSize: TabBarIndicatorSize.label,
       ),
       iconTheme: IconThemeData(color: scheme.onSurface, size: 24),

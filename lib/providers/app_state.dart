@@ -37,6 +37,8 @@ class AppState extends ChangeNotifier {
     state._trainColorValue =
         prefs.getInt(_trainColorKey) ?? 0xFF0B3D2E;
     state._mapType = MapType.fromStorage(prefs.getString(_mapTypeKey));
+    state._accentName = prefs.getString('accent_name') ?? 'green_gold';
+    state._leaveBufferMin = prefs.getInt('leave_buffer_min') ?? 30;
     return state;
   }
 
@@ -117,6 +119,24 @@ class AppState extends ChangeNotifier {
 
   Future<void> toggleLanguage() async {
     await setLanguage(_language == 'en' ? 'bn' : 'en');
+  }
+
+  String _accentName = 'green_gold';
+  String get accentName => _accentName;
+
+  Future<void> setAccentName(String name) async {
+    _accentName = name;
+    await _prefs?.setString('accent_name', name);
+    notifyListeners();
+  }
+
+  int _leaveBufferMin = 30;
+  int get leaveBufferMin => _leaveBufferMin;
+
+  Future<void> setLeaveBufferMin(int minutes) async {
+    _leaveBufferMin = minutes;
+    await _prefs?.setInt('leave_buffer_min', minutes);
+    notifyListeners();
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {

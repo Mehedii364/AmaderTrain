@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
 
 import '../l10n/app_strings.dart';
 
@@ -347,6 +349,67 @@ class LocalNotificationService {
     } catch (error) {
       debugPrint('LocalNotificationService.show failed: $error');
     }
+  }
+
+  bool _tzReady = false;
+
+  /// Schedules a one-shot reminder (v2.15.0 favourite-train
+  /// alerts). [when] is device-local time; Asia/Dhaka is used so
+  /// reminders stay correct even if the device timezone differs.
+  Future<void> scheduleReminder({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime when,
+    String? payload,
+  }) async {
+    if (!_ready) return;
+    try {
+      if (!_tzReady) {
+        tz_data.initializeTimeZones();
+        _tzReady = true;
+      }
+      final dhaka = tz.getLocation('Asia/Dhaka');
+      final scheduled = tz.TZDateTime(
+          dhaka, when.year, when.month, when.day, when.hour, when.minute);
+      if (scheduled.isBefore(tz.TZDateTime.now(dhaka))) return;
+      final details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          delayAlertsChannelId,
+          _strings.get('notif_channel_delay_alerts'),
+          channelDescription: _strings.get('notif_channel_delay_alerts_desc'),
+          importance: Importance.high,
+          priority: Priority.high,
+          visibility: NotificationVisibility.public,
+          icon: '@mipmap/ic_launcher',
+          styleInformation: BigTextStyleInformation(body),
+        ),
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      );
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        scheduled,
+        details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        payload: payload,
+      );
+    } catch (error) {
+      debugPrint('LocalNotificationService.scheduleReminder failed: $error');
+    }
+  }
+
+  Future<void> cancelReminder(int id) async {
+    try {
+      await _plugin.cancel(id);
+    } catch (_) {}
   }
 
   /// Small stable string hash (Dart's String.hashCode is not

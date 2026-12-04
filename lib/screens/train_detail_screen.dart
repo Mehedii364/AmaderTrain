@@ -14,7 +14,9 @@ import '../models/station_event.dart';
 import '../models/train.dart';
 import '../models/train_history.dart';
 import '../providers/app_state.dart';
+import '../models/experience.dart';
 import '../services/api_service.dart';
+import '../theme/app_theme.dart';
 import '../services/chat_service.dart';
 import '../services/crowding_service.dart';
 import '../services/favourites_service.dart';
@@ -985,6 +987,8 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
         const SizedBox(height: 16),
         CrowdCard(trainSlug: train.slug),
         const SizedBox(height: 16),
+        _CrowdingForecastCard(trainNumber: train.trainNumber),
+        const SizedBox(height: 16),
         // Passenger photo reports (moderated; approved photos only
         // are public) next to the crowding card.
         PhotoReportCard(
@@ -1176,4 +1180,92 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
 
   String _errorMessage(Object? error, AppStrings strings) =>
       localizedApiError(strings, error);
+}
+
+/// Crowding forecast (v2.15.0): average crowding level from
+/// passenger reports over the last 90 days — an estimate,
+/// labelled as such; honest empty state when data is thin.
+class _CrowdingForecastCard extends StatefulWidget {
+  const _CrowdingForecastCard({required this.trainNumber});
+
+  final String trainNumber;
+
+  @override
+  State<_CrowdingForecastCard> createState() => _CrowdingForecastCardState();
+}
+
+class _CrowdingForecastCardState extends State<_CrowdingForecastCard> {
+  CrowdingForecast? _forecast;
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final f =
+          await context.read<ApiService>().getCrowdingForecast(widget.trainNumber);
+      if (mounted) {
+        setState(() {
+          _forecast = f;
+          _loaded = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loaded = true);
+    }
+  }
+
+  String _levelLabel(double level, AppStrings t) {
+    if (level < 1.5) return t.get('crowd_empty');
+    if (level < 2.5) return t.get('crowd_moderate');
+    if (level < 3.5) return t.get('crowd_crowded');
+    return t.get('crowd_full');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final t = state.strings;
+    final f = _forecast;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.groups_rounded, color: AppColors.green700),
+                const SizedBox(width: 8),
+                Text(t.get('crowding_forecast'),
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (!_loaded)
+              const LinearProgressIndicator()
+            else if (f == null || f.samples == 0 || f.averageLevel == null)
+              Text(t.get('crowding_no_data'),
+                  style: Theme.of(context).textTheme.bodySmall)
+            else ...[
+              Text(
+                '${_levelLabel(f.averageLevel!, t)} · ${state.formatNumber(f.samples)} ${t.get('crowding_samples')}',
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(t.get('crowding_forecast_note'),
+                  style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

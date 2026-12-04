@@ -8,7 +8,9 @@ import '../providers/app_state.dart';
 import '../services/auth_service.dart';
 import '../services/backup_service.dart';
 import '../services/drive_backup_service.dart';
+import '../services/favourite_alerts_service.dart';
 import '../services/favourites_service.dart';
+import '../theme/app_theme.dart';
 import '../services/local_data_service.dart';
 import '../services/local_data_wipe.dart';
 import '../services/notification_settings_service.dart';
@@ -79,6 +81,45 @@ class SettingsScreen extends StatelessWidget {
               if (value != null) context.read<AppState>().setThemeMode(value);
             },
           ),
+          const SizedBox(height: 16),
+          Text(
+            strings.get('theme_accent'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final entry in AppTheme.accents.entries)
+                ChoiceChip(
+                  avatar: CircleAvatar(backgroundColor: entry.value, radius: 8),
+                  label: Text(strings.get('accent_${entry.key}')),
+                  selected: appState.accentName == entry.key,
+                  onSelected: (_) =>
+                      context.read<AppState>().setAccentName(entry.key),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            strings.get('leave_buffer'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final mins in [15, 30, 45, 60])
+                ChoiceChip(
+                  label: Text(
+                      '${appState.formatNumber(mins)} ${strings.get('planner_minutes')}'),
+                  selected: appState.leaveBufferMin == mins,
+                  onSelected: (_) =>
+                      context.read<AppState>().setLeaveBufferMin(mins),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const _FavAlertsTile(),
           const SizedBox(height: 16),
           Text(
             strings.get('clock_format'),
@@ -664,6 +705,45 @@ class _DriveBackupCardState extends State<_DriveBackupCard> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Favourite-train alerts toggle (v2.15.0).
+class _FavAlertsTile extends StatefulWidget {
+  const _FavAlertsTile();
+
+  @override
+  State<_FavAlertsTile> createState() => _FavAlertsTileState();
+}
+
+class _FavAlertsTileState extends State<_FavAlertsTile> {
+  bool? _enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<FavouriteAlertsService>().isEnabled().then((v) {
+      if (mounted) setState(() => _enabled = v);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.watch<AppState>().strings;
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(strings.get('fav_alerts')),
+      subtitle: Text(strings.get('fav_alerts_note')),
+      value: _enabled ?? false,
+      onChanged: _enabled == null
+          ? null
+          : (v) async {
+              setState(() => _enabled = v);
+              await context
+                  .read<FavouriteAlertsService>()
+                  .setEnabled(v, strings);
+            },
     );
   }
 }

@@ -1191,6 +1191,79 @@ class ApiService {
             data as Map<String, dynamic>? ?? <String, dynamic>{}),
       );
 
+  // ---- Passenger Diary (v2.15.0) ----
+  Future<DiaryCaptcha> getDiaryCaptcha() => _get<DiaryCaptcha>(
+        '/api/v1/diary/captcha',
+        (data) => DiaryCaptcha.fromJson(
+            data as Map<String, dynamic>? ?? <String, dynamic>{}),
+      );
+
+  Future<List<DiaryPost>> getDiaryPosts() => _get<List<DiaryPost>>(
+        '/api/v1/diary',
+        (data) {
+          final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+          final list = map['posts'] as List<dynamic>? ?? const [];
+          return list
+              .whereType<Map<String, dynamic>>()
+              .map(DiaryPost.fromJson)
+              .toList();
+        },
+      );
+
+  Future<DiaryPost> postDiary({
+    required String name,
+    required String nickname,
+    required String identity,
+    required String facebookUrl,
+    required bool fbPublic,
+    required String story,
+    required int captchaAnswer,
+    required DiaryCaptcha captcha,
+  }) =>
+      _post<DiaryPost>(
+        '/api/v1/diary',
+        (data) => DiaryPost.fromJson(
+            data as Map<String, dynamic>? ?? <String, dynamic>{}),
+        body: {
+          'name': name,
+          'nickname': nickname,
+          'identity': identity,
+          'facebook_url': facebookUrl,
+          'fb_public': fbPublic,
+          'story': story,
+          'captcha_answer': captchaAnswer,
+          'captcha_token': captcha.token,
+          'captcha_expires': captcha.expires,
+          'website': '',
+        },
+      );
+
+  Future<void> reportDiaryPost(int id) => _post<void>(
+        '/api/v1/diary/report/$id',
+        (_) {},
+        body: const {},
+      );
+
+  Future<List<ServerLeaderboardEntry>> getLeaderboard() =>
+      _get<List<ServerLeaderboardEntry>>(
+        '/api/v1/leaderboard',
+        (data) {
+          final map = data as Map<String, dynamic>? ?? <String, dynamic>{};
+          final list = map['entries'] as List<dynamic>? ?? const [];
+          return list
+              .whereType<Map<String, dynamic>>()
+              .map(ServerLeaderboardEntry.fromJson)
+              .toList();
+        },
+      );
+
+  Future<CrowdingForecast> getCrowdingForecast(String trainNumber) =>
+      _get<CrowdingForecast>(
+        '/api/v1/crowding/forecast/$trainNumber',
+        (data) => CrowdingForecast.fromJson(
+            data as Map<String, dynamic>? ?? <String, dynamic>{}),
+      );
+
   /// GET /api/v1/experiences — approved experiences only.
   Future<List<JourneyExperience>> getExperiences({
     String? trainSlug,
