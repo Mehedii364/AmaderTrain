@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import '../theme/app_theme.dart';
 
 import '../models/journey.dart';
 import '../providers/app_state.dart';
@@ -20,6 +23,7 @@ import '../services/update_service.dart';
 import '../services/drive_backup_service.dart';
 import 'chats_list_screen.dart';
 import 'home_screen.dart';
+import 'onboarding_screen.dart';
 import 'live_trains_screen.dart';
 import 'profile_screen.dart';
 import 'radar_screen.dart';
@@ -64,7 +68,20 @@ class _MainShellState extends State<MainShell> {
       unawaited(_initNotifications());
       unawaited(_checkUpdate());
       unawaited(DriveBackupService().maybeAutoBackup());
+      unawaited(_maybeShowOnboarding());
     });
+  }
+
+  /// v2.13.0: premium welcome on first launch only.
+  Future<void> _maybeShowOnboarding() async {
+    try {
+      if (!mounted) return;
+      if (await OnboardingScreen.shouldShow() && mounted) {
+        await Navigator.pushNamed(context, '/onboarding');
+      }
+    } catch (_) {
+      // Onboarding must never break the shell.
+    }
   }
 
   /// v2.11.0: free-store builds have no store auto-update —
@@ -349,36 +366,152 @@ class _MainShellState extends State<MainShell> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.home_outlined),
-            selectedIcon: const Icon(Icons.home),
-            label: strings.get('nav_home'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.rss_feed_outlined),
-            selectedIcon: const Icon(Icons.rss_feed),
-            label: strings.get('nav_live'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.radar_outlined),
-            selectedIcon: const Icon(Icons.radar),
-            label: strings.get('nav_radar'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.message_outlined),
-            selectedIcon: const Icon(Icons.message),
-            label: strings.get('nav_chat'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.person_outlined),
-            selectedIcon: const Icon(Icons.person),
-            label: strings.get('nav_profile'),
-          ),
+      bottomNavigationBar: _PremiumBottomNav(
+        index: _index,
+        onSelected: (index) {
+          HapticFeedback.selectionClick();
+          setState(() => _index = index);
+        },
+        items: [
+          _NavItem(Icons.home_outlined, Icons.home, strings.get('nav_home')),
+          _NavItem(
+              Icons.rss_feed_outlined, Icons.rss_feed, strings.get('nav_live')),
+          _NavItem(Icons.radar_outlined, Icons.radar, strings.get('nav_radar')),
+          _NavItem(
+              Icons.message_outlined, Icons.message, strings.get('nav_chat')),
+          _NavItem(
+              Icons.person_outlined, Icons.person, strings.get('nav_profile')),
         ],
+      ),
+    );
+  }
+}
+
+class _NavItem {
+  const _NavItem(this.icon, this.selectedIcon, this.label);
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+}
+
+/// Floating premium bottom navigation (v2.13.0): rounded bar with
+/// soft shadow and an animated gold pill behind the active tab.
+class _PremiumBottomNav extends StatelessWidget {
+  const _PremiumBottomNav({
+    required this.index,
+    required this.onSelected,
+    required this.items,
+  });
+
+  final int index;
+  final ValueChanged<int> onSelected;
+  final List<_NavItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isLight = scheme.brightness == Brightness.light;
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: scheme.outlineVariant),
+          boxShadow: [
+            BoxShadow(
+              color: scheme.shadow.withValues(alpha: isLight ? 0.14 : 0.4),
+              blurRadius: 22,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            for (var i = 0; i < items.length; i++)
+              Expanded(
+                child: _NavButton(
+                  item: items[i],
+                  selected: i == index,
+                  onTap: () => onSelected(i),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavButton extends StatelessWidget {
+  const _NavButton({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _NavItem item;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          decoration: BoxDecoration(
+            gradient: selected ? AppColors.goldGradient : null,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: selected
+                ? [
+                    BoxShadow(
+                      color: AppColors.gold600.withValues(alpha: 0.35),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedScale(
+                scale: selected ? 1.12 : 1,
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutBack,
+                child: Icon(
+                  selected ? item.selectedIcon : item.icon,
+                  size: 23,
+                  color: selected
+                      ? AppColors.green900
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                  color: selected
+                      ? AppColors.green900
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

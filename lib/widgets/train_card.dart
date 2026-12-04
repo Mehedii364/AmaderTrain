@@ -3,8 +3,12 @@ import 'package:provider/provider.dart';
 
 import '../models/train.dart';
 import '../providers/app_state.dart';
+import '../theme/app_theme.dart';
+import 'premium.dart';
 
 /// A train summary card used in search results and station boards.
+/// Premium presentation (v2.13.0): gold number medallion, route
+/// line with arrow, soft chips.
 class TrainCard extends StatelessWidget {
   const TrainCard({super.key, required this.train, this.onTap});
 
@@ -16,72 +20,138 @@ class TrainCard extends StatelessWidget {
     final appState = context.watch<AppState>();
     final strings = appState.strings;
     final lang = appState.language;
+    final theme = Theme.of(context);
     final origin = train.origin?.nameFor(lang);
     final destination = train.destination?.nameFor(lang);
-    final route = (origin != null && destination != null)
-        ? '$origin → $destination'
-        : null;
 
-    return Card(
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: Theme.of(context).colorScheme.primary,
-          child: const Icon(Icons.train, color: Colors.white),
-        ),
-        title: Text(
-          '${train.nameFor(lang)} (${train.trainNumber})',
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Column(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: PremiumCard(
+        padding: const EdgeInsets.all(14),
+        onTap: onTap,
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (route != null) Text(route),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                if (train.offDay != null && train.offDay!.isNotEmpty)
-                  _chip(
-                    context,
-                    '${strings.get('off_day')}: ${strings.weekdayLabel(train.offDay)}',
+            Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                gradient: AppColors.heroGradient,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.green800.withValues(alpha: 0.3),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
                   ),
-                if (train.offDay != null && train.offDay!.isNotEmpty)
-                  const SizedBox(width: 6),
-                _chip(
-                  context,
-                  train.scheduleAvailable
-                      ? strings.get('timetable_last_checked_no_date',
-                          {'name': train.sourceName ?? strings.get('unknown')})
-                      : strings.scheduleNotAvailable,
-                  warning: !train.scheduleAvailable,
-                ),
-              ],
+                ],
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.train, size: 20, color: AppColors.gold300),
+                  Text(
+                    train.trainNumber,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    train.nameFor(lang),
+                    style: theme.textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (origin != null && destination != null) ...[
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            origin,
+                            style: theme.textTheme.bodyMedium,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 5),
+                          child: Icon(
+                            Icons.arrow_forward,
+                            size: 14,
+                            color: AppColors.gold600,
+                          ),
+                        ),
+                        Flexible(
+                          child: Text(
+                            destination,
+                            style: theme.textTheme.bodyMedium,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (train.offDay != null && train.offDay!.isNotEmpty)
+                        _chip(
+                          context,
+                          '${strings.get('off_day')}: ${strings.weekdayLabel(train.offDay)}',
+                        ),
+                      _chip(
+                        context,
+                        train.scheduleAvailable
+                            ? strings.get('timetable_last_checked_no_date', {
+                                'name':
+                                    train.sourceName ?? strings.get('unknown'),
+                              })
+                            : strings.scheduleNotAvailable,
+                        warning: !train.scheduleAvailable,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(
+              Icons.chevron_right,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ],
         ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
       ),
     );
   }
 
   Widget _chip(BuildContext context, String label, {bool warning = false}) {
-    return Flexible(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          color: warning ? Colors.orange.shade50 : Colors.grey.shade100,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: warning ? Colors.orange.shade200 : Colors.grey.shade300,
-          ),
-        ),
-        child: Text(
-          label,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 11,
-            color: warning ? Colors.orange.shade900 : Colors.grey.shade700,
-          ),
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: warning ? scheme.errorContainer : scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color:
+              warning ? scheme.onErrorContainer : scheme.onPrimaryContainer,
         ),
       ),
     );

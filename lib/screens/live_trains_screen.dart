@@ -13,6 +13,7 @@ import '../services/location_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/live_badge.dart';
+import '../widgets/premium.dart';
 
 enum _LiveFilter { all, onTime, late }
 
@@ -194,8 +195,6 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
               decoration: InputDecoration(
                 hintText: strings.get('search_train_hint'),
                 prefixIcon: const Icon(Icons.search),
-                border: const OutlineInputBorder(),
-                filled: true,
               ),
               onChanged: (value) => setState(() => _query = value),
             ),
@@ -251,18 +250,24 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
           const SizedBox(height: 8),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const SkeletonTrainList()
                 : _visible.isEmpty
                     ? EmptyState(
                         icon: Icons.train,
                         title: strings.get('no_live_trains'),
                         message: strings.get('no_live_trains_detail'),
                       )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        itemCount: _visible.length,
-                        itemBuilder: (context, index) =>
-                            _trainCard(context, _visible[index], strings, lang),
+                    : RefreshIndicator(
+                        onRefresh: _load,
+                        child: ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                          itemCount: _visible.length,
+                          itemBuilder: (context, index) => AnimatedEntrance(
+                            index: index,
+                            child: _trainCard(
+                                context, _visible[index], strings, lang),
+                          ),
+                        ),
                       ),
           ),
         ],

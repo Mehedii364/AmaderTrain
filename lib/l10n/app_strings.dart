@@ -304,6 +304,19 @@ class AppStrings {
       'invalid_code': 'Enter the 6-digit code.',
       'reset_password_btn': 'Change password',
       'reset_success': 'Password changed — log in with your new password.',
+      'ob1_title': 'See trains live on the map',
+      'ob1_body':
+          'Follow trains across Bangladesh in real time. Positions reported by passengers are marked live; timetable estimates are always labelled honestly.',
+      'ob2_title': 'Nearby trains, at a glance',
+      'ob2_body':
+          'Radar shows the trains closest to you with distance and direction, so you always know what is coming your way.',
+      'ob3_title': 'Journeys, fares and more',
+      'ob3_body':
+          'Plan journeys with verified government fares, station guides, safety lessons and delay history — everything in one premium app.',
+      'ob_skip': 'Skip',
+      'ob_next': 'Next',
+      'ob_start': 'Start journey',
+      'more_features': 'More features',
       'no_live_trains': 'No trains reporting live right now',
       'no_live_trains_detail':
           'Live positions come from passengers sharing their location. Check back later, or share your own ride.',
@@ -1457,6 +1470,19 @@ class AppStrings {
       'invalid_code': '৬ সংখ্যার কোডটি দিন।',
       'reset_password_btn': 'পাসওয়ার্ড বদলান',
       'reset_success': 'পাসওয়ার্ড বদলে গেছে — নতুন পাসওয়ার্ড দিয়ে লগ ইন করুন।',
+      'ob1_title': 'ম্যাপে ট্রেন দেখুন সরাসরি',
+      'ob1_body':
+          'সারা বাংলাদেশের ট্রেন চলাচল দেখুন রিয়েল টাইমে। যাত্রীর রিপোর্ট করা অবস্থান সরাসরি দেখানো হয়; সময়সূচির অনুমান সবসময় আলাদা করে লেখা থাকে।',
+      'ob2_title': 'কাছের ট্রেন এক নজরে',
+      'ob2_body':
+          'রাডারে আপনার সবচেয়ে কাছের ট্রেনগুলো দূরত্ব ও দিকসহ দেখুন — কোন ট্রেন আসছে তা সবসময় জানুন।',
+      'ob3_title': 'যাত্রা, ভাড়া আর অনেক কিছু',
+      'ob3_body':
+          'সরকারি যাচাই করা ভাড়ায় যাত্রা পরিকল্পনা, স্টেশন গাইড, নিরাপত্তা পাঠ আর বিলম্বের ইতিহাস — সব এক প্রিমিয়াম অ্যাপে।',
+      'ob_skip': 'বাদ দিন',
+      'ob_next': 'পরের',
+      'ob_start': 'যাত্রা শুরু করুন',
+      'more_features': 'আরও ফিচার',
       'no_live_trains': 'এই মুহূর্তে কোনো ট্রেন লাইভ নেই',
       'no_live_trains_detail':
           'লাইভ অবস্থান আসে যাত্রীদের শেয়ার করা তথ্য থেকে। পরে আবার দেখুন, অথবা আপনার যাত্রা শেয়ার করুন।',

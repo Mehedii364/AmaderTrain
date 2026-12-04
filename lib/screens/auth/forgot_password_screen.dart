@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/app_state.dart';
+import '../../widgets/premium.dart';
 import '../../services/auth_service.dart';
 
 /// Two-step password reset: request a 6-digit code by email, then
@@ -90,18 +91,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: auth.isLoading ? null : _sendCode,
-                    child: auth.isLoading
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(strings.get('send_code')),
-                  ),
+                PremiumButton(
+                  label: strings.get('send_code'),
+                  icon: Icons.mark_email_read_outlined,
+                  loading: auth.isLoading,
+                  onPressed: _sendCode,
                 ),
               ],
             ),
@@ -159,18 +153,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     },
                   ),
                   const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: auth.isLoading ? null : _reset,
-                      child: auth.isLoading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(strings.get('reset_password_btn')),
-                    ),
+                  PremiumButton(
+                    label: strings.get('reset_password_btn'),
+                    icon: Icons.lock_reset,
+                    gold: true,
+                    loading: auth.isLoading,
+                    onPressed: _reset,
                   ),
                 ],
               ),

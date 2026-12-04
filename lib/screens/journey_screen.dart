@@ -208,47 +208,60 @@ class _JourneyScreenState extends State<JourneyScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Text(
-              '${train.nameFor(lang)} (${train.trainNumber})',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: _statsCard(context, detail, progress, strings, lang),
-          ),
-          const SizedBox(height: 12),
-          // v2.0.9: journey share card (A) + offline timetable PDF (C).
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: JourneyShareButton(
-                    detail: detail,
-                    journeyDate: _journeyDate,
+          // Header scrolls when the screen is short so the tabs
+          // below always keep usable space (v2.13.0 overflow fix).
+          Flexible(
+            fit: FlexFit.loose,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: Text(
+                      '${train.nameFor(lang)} (${train.trainNumber})',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: TimetablePdfButton(detail: detail)),
-              ],
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child:
+                        _statsCard(context, detail, progress, strings, lang),
+                  ),
+                  const SizedBox(height: 12),
+                  // v2.0.9: journey share card (A) + offline timetable PDF (C).
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: JourneyShareButton(
+                            detail: detail,
+                            journeyDate: _journeyDate,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(child: TimetablePdfButton(detail: detail)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // v2.0.9: GPS station alarm for this journey's stops.
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: StationAlarmCard(
+                      stations: [
+                        for (final stop in detail.stops) stop.station,
+                      ],
+                      trainSlug: detail.train.slug,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 12),
-          // v2.0.9: GPS station alarm for this journey's stops.
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: StationAlarmCard(
-              stations: [
-                for (final stop in detail.stops) stop.station,
-              ],
-              trainSlug: detail.train.slug,
-            ),
-          ),
-          const SizedBox(height: 12),
           TabBar(
             tabs: [
               Tab(text: strings.get('route_tab')),

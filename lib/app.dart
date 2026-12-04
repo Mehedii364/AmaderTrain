@@ -29,6 +29,7 @@ import 'screens/lost_found_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/my_ratings_screen.dart';
 import 'screens/my_reports_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/radar_screen.dart';
 import 'screens/rail_safety_screen.dart';
@@ -40,100 +41,17 @@ import 'screens/shop_screen.dart';
 import 'screens/station_board_screen.dart';
 import 'screens/stations_screen.dart';
 import 'screens/train_detail_screen.dart';
+import 'theme/app_theme.dart';
 
 /// Amader Train — original design in deep forest green, warm ivory
 /// and gold (the BANGLADESH UNDISCOVERED palette).
 class TrainTrackerApp extends StatelessWidget {
   const TrainTrackerApp({super.key});
 
-  static const Color forestGreen = Color(0xFF1B4332);
-  static const Color forestGreenDark = Color(0xFF081C15);
-  static const Color ivory = Color(0xFFFAF6EF);
-  static const Color gold = Color(0xFFC9A227);
-
-  static final ThemeData lightTheme = ThemeData(
-    useMaterial3: true,
-    brightness: Brightness.light,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: forestGreen,
-      brightness: Brightness.light,
-    ),
-    scaffoldBackgroundColor: ivory,
-    appBarTheme: const AppBarTheme(
-      backgroundColor: forestGreen,
-      foregroundColor: Colors.white,
-      elevation: 0,
-    ),
-    // Premium polish (v2.0.7): soft rounded cards with gentle
-    // shadow, pill buttons and chips in the brand palette.
-    cardTheme: CardTheme(
-      color: Colors.white,
-      elevation: 1.5,
-      shadowColor: forestGreen.withValues(alpha: 0.12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
-      margin: const EdgeInsets.symmetric(vertical: 4),
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      ),
-    ),
-    chipTheme: ChipThemeData(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-      ),
-    ),
-    inputDecorationTheme: InputDecorationTheme(
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
-      filled: true,
-      fillColor: Colors.white,
-    ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: gold,
-      foregroundColor: Colors.black87,
-    ),
-  );
-
-  static final ThemeData darkTheme = ThemeData(
-    useMaterial3: true,
-    brightness: Brightness.dark,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: forestGreen,
-      brightness: Brightness.dark,
-    ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: forestGreenDark,
-      foregroundColor: Colors.white,
-      elevation: 0,
-    ),
-    cardTheme: CardTheme(
-      elevation: 1.5,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
-      margin: const EdgeInsets.symmetric(vertical: 4),
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      ),
-    ),
-    chipTheme: ChipThemeData(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-      ),
-    ),
-  );
+  // Premium design system (v2.13.0) lives in theme/app_theme.dart:
+  // deep green + gold, Noto Sans Bengali, soft radii and shadows.
+  static ThemeData get lightTheme => AppTheme.light;
+  static ThemeData get darkTheme => AppTheme.dark;
 
   @override
   Widget build(BuildContext context) {
@@ -346,6 +264,12 @@ class TrainTrackerApp extends StatelessWidget {
             return MaterialPageRoute(
               builder: (_) => const ForgotPasswordScreen(),
               settings: settings,
+            );
+          case '/onboarding':
+            return MaterialPageRoute(
+              builder: (_) => const OnboardingScreen(),
+              settings: settings,
+              fullscreenDialog: true,
             );
           case '/settings':
             return MaterialPageRoute(
