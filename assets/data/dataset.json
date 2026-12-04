@@ -1,16 +1,17 @@
 {
  "source": "Bangladesh Railway Time Table No. 54 (effective 10 March 2025)",
- "generated": "2026-12-03",
+ "generated": "2026-12-04",
  "trains": 309,
  "stations": 527,
  "stations_with_coordinates": 405,
- "stops": 4260,
- "fares": 162798,
- "trains_with_fares": 299,
+ "stops": 4258,
+ "fares": 163518,
+ "trains_with_fares": 301,
  "fare_updated_dates_present": [
   "2024-12-24",
   "2025-12-20",
-  "2026-12-03"
+  "2026-12-03",
+  "2026-12-04"
  ],
  "notes": [
   "Station coordinates verified from OpenStreetMap for 405 of 527 stations; the remaining 122 are never placed on the real map (যাচাই বাকি).",
@@ -19,6 +20,7 @@
   "Station pairs whose fare distance could not be verified have no fare rows (app shows \"ভাড়া যাচাই করা যায়নি\").",
   "schedules distance_km is cumulative physical km (OpenStreetMap track distances); null where unverifiable.",
   "International trains (Maitree/Bandhan/Mitali) are suspended since 18 Jul 2024 and are not in this dataset.",
-  "Live positions are user-reported estimates, never official railway data."
+  "Live positions are user-reported estimates, never official railway data.",
+  "807 Pabna Godhuli Express / 808 Pabna Provati Express launched 20 Nov 2026: activated 2026-12-04 with computed fares validated against BR-published stop fares and eticket (Dhaka-Chatmohar 360). Joydebpur/Ishwardi stop times unpublished - shown as time unverified."
  ]
 }
