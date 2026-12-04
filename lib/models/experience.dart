@@ -1,3 +1,18 @@
+/// Real visitor counts from the server (v2.14.1).
+class VisitorStats {
+  const VisitorStats({this.total = 0, this.today = 0, this.online = 0});
+
+  final int total;
+  final int today;
+  final int online;
+
+  factory VisitorStats.fromJson(Map<String, dynamic> j) => VisitorStats(
+        total: (j['total'] as num?)?.toInt() ?? 0,
+        today: (j['today'] as num?)?.toInt() ?? 0,
+        online: (j['online'] as num?)?.toInt() ?? 0,
+      );
+}
+
 /// A passenger's journey experience (v2.13.3).
 ///
 /// Experiences are passenger opinions with a 1–5 rating and an

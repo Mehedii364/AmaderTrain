@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
 import '../map/estimated_position.dart';
+import '../models/experience.dart';
 import '../models/journey.dart';
 import '../models/live_report.dart';
 import '../providers/app_state.dart';
@@ -140,6 +145,7 @@ class HomeScreen extends StatelessWidget {
                 ),
               ),
           const AnimatedEntrance(index: 1, child: _FeaturedTrainCard()),
+          const AnimatedEntrance(index: 2, child: _VisitorChip()),
           const SizedBox(height: 20),
           AnimatedEntrance(
             index: 1,
@@ -624,6 +630,96 @@ class _PremiumLink extends StatelessWidget {
             Icon(
               Icons.chevron_right,
               color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Visitor counter chip (v2.14.1): sends an anonymous heartbeat
+/// and shows the server's real counts — total, today, online now.
+/// Hidden until the first successful response; never shows
+/// invented numbers.
+class _VisitorChip extends StatefulWidget {
+  const _VisitorChip();
+
+  @override
+  State<_VisitorChip> createState() => _VisitorChipState();
+}
+
+class _VisitorChipState extends State<_VisitorChip> {
+  VisitorStats? _stats;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _beat();
+    _timer = Timer.periodic(const Duration(seconds: 120), (_) => _beat());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<String> _visitorId() async {
+    final prefs = await SharedPreferences.getInstance();
+    var id = prefs.getString('visitor_id');
+    if (id == null || id.isEmpty) {
+      final r = Random();
+      id = 'app-${DateTime.now().microsecondsSinceEpoch}-'
+          '${r.nextInt(1 << 32).toRadixString(16)}';
+      await prefs.setString('visitor_id', id);
+    }
+    return id;
+  }
+
+  Future<void> _beat() async {
+    try {
+      final api = context.read<ApiService>();
+      final id = await _visitorId();
+      final stats = await api.visitorHeartbeat(id);
+      if (mounted) setState(() => _stats = stats);
+    } catch (_) {
+      // Offline or pre-deploy server: keep the last real numbers.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _stats;
+    if (s == null) return const SizedBox.shrink();
+    final t = context.watch<AppState>().strings;
+    final fmt = context.read<AppState>().formatNumber;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.green800,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.gold500.withValues(alpha: 0.5)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.groups_rounded, color: AppColors.gold400, size: 18),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                '${t.get('visitors_total')} ${fmt(s.total)} · '
+                '${t.get('visitors_today')} ${fmt(s.today)} · '
+                '${t.get('visitors_online')} ${fmt(s.online)}',
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600),
+                textAlign: TextAlign.center,
+              ),
             ),
           ],
         ),

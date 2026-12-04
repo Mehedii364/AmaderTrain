@@ -1175,6 +1175,22 @@ class ApiService {
   String experiencePhotoUrl(int serverId) =>
       '$_baseUrl/api/v1/experiences/photo/$serverId';
 
+  /// Visitor counter (v2.14.1): anonymous heartbeat. The server
+  /// stores only a hash of [visitorId]; counts are real.
+  Future<VisitorStats> visitorHeartbeat(String visitorId) =>
+      _post<VisitorStats>(
+        '/api/v1/visitors/heartbeat',
+        (data) => VisitorStats.fromJson(
+            data as Map<String, dynamic>? ?? <String, dynamic>{}),
+        body: {'visitor_id': visitorId, 'platform': 'app'},
+      );
+
+  Future<VisitorStats> getVisitorStats() => _get<VisitorStats>(
+        '/api/v1/visitors/stats',
+        (data) => VisitorStats.fromJson(
+            data as Map<String, dynamic>? ?? <String, dynamic>{}),
+      );
+
   /// GET /api/v1/experiences — approved experiences only.
   Future<List<JourneyExperience>> getExperiences({
     String? trainSlug,
