@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
+import '../l10n/app_strings.dart';
 import '../providers/app_state.dart';
 import '../services/auth_service.dart';
 import '../services/backup_service.dart';
@@ -220,45 +221,11 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 16),
           // v2.9.0: user-data backup — export to Drive/share,
           // restore from file. Secrets never leave the phone.
+          const _DriveBackupCard(),
+          const SizedBox(height: 16),
           Card(
             child: Column(
               children: [
-                ListTile(
-                  leading: const Icon(Icons.cloud_upload),
-                  title: Text(strings.get('drive_backup')),
-                  subtitle: Text(strings.get('drive_backup_sub')),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () async {
-                    final ok = await DriveBackupService().backupNow();
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(ok
-                            ? strings.get('drive_backup_done')
-                            : strings.get('backup_failed')),
-                      ),
-                    );
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.cloud_download),
-                  title: Text(strings.get('drive_restore')),
-                  subtitle: Text(strings.get('drive_restore_sub')),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () async {
-                    final count = await DriveBackupService().restoreNow();
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(count != null && count > 0
-                            ? strings.get('backup_import_done', {
-                                'count': count.toString(),
-                              })
-                            : strings.get('backup_failed')),
-                      ),
-                    );
-                  },
-                ),
                 ListTile(
                   leading: const Icon(Icons.backup),
                   title: Text(strings.get('backup_export')),
@@ -561,5 +528,142 @@ class SettingsScreen extends StatelessWidget {
         ),
       );
     }
+  }
+}
+
+/// Google Drive backup card (v2.12.2): shows the signed-in Google
+/// account and last backup time, offers explicit sign-in/out, and
+/// surfaces the real error when backup/restore fails.
+class _DriveBackupCard extends StatefulWidget {
+  const _DriveBackupCard();
+
+  @override
+  State<_DriveBackupCard> createState() => _DriveBackupCardState();
+}
+
+class _DriveBackupCardState extends State<_DriveBackupCard> {
+  final DriveBackupService _drive = DriveBackupService();
+  String? _email;
+  DateTime? _lastBackup;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final email = await _drive.currentEmail();
+    final last = await _drive.lastBackupAt();
+    if (!mounted) return;
+    setState(() {
+      _email = email;
+      _lastBackup = last;
+    });
+  }
+
+  void _show(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 6)),
+    );
+  }
+
+  String _errorText(AppStrings strings, DriveResult r) {
+    if (r.noBackup) return strings.get('drive_no_backup');
+    if (r.error == 'cancelled') return strings.get('drive_signin_cancelled');
+    return strings.get('drive_error', {'error': r.error ?? ''});
+  }
+
+  Future<void> _signIn() async {
+    setState(() => _busy = true);
+    final r = await _drive.signInDetailed();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final strings = context.read<AppState>().strings;
+    if (r.ok) {
+      _show(strings.get('drive_account', {'email': r.email ?? ''}));
+    } else {
+      _show(_errorText(strings, r));
+    }
+    await _refresh();
+  }
+
+  Future<void> _signOut() async {
+    await _drive.signOut();
+    await _refresh();
+  }
+
+  Future<void> _backup() async {
+    setState(() => _busy = true);
+    final r = await _drive.backupNow();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final strings = context.read<AppState>().strings;
+    _show(r.ok ? strings.get('drive_backup_done') : _errorText(strings, r));
+    await _refresh();
+  }
+
+  Future<void> _restore() async {
+    setState(() => _busy = true);
+    final r = await _drive.restoreNow();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    final strings = context.read<AppState>().strings;
+    _show(r.ok
+        ? strings.get('backup_import_done', {'count': '${r.count ?? 0}'})
+        : _errorText(strings, r));
+    await _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.watch<AppState>().strings;
+    final lastText = _lastBackup == null
+        ? null
+        : strings.get('drive_last_backup', {
+            'when':
+                '${_lastBackup!.day}/${_lastBackup!.month}/${_lastBackup!.year}',
+          });
+    return Card(
+      child: Column(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.account_circle),
+            title: Text(_email == null
+                ? strings.get('drive_not_signed_in')
+                : strings.get('drive_account', {'email': _email!})),
+            subtitle: lastText == null ? null : Text(lastText),
+            trailing: _busy
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : TextButton(
+                    onPressed: _email == null ? _signIn : _signOut,
+                    child: Text(_email == null
+                        ? strings.get('drive_signin')
+                        : strings.get('drive_signout')),
+                  ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.cloud_upload),
+            title: Text(strings.get('drive_backup')),
+            subtitle: Text(strings.get('drive_backup_sub')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _busy ? null : _backup,
+          ),
+          ListTile(
+            leading: const Icon(Icons.cloud_download),
+            title: Text(strings.get('drive_restore')),
+            subtitle: Text(strings.get('drive_restore_sub')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _busy ? null : _restore,
+          ),
+        ],
+      ),
+    );
   }
 }

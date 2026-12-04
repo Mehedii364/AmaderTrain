@@ -100,6 +100,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         : Text(strings.get('login')),
                   ),
                 ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () =>
+                        Navigator.pushNamed(context, '/forgot-password'),
+                    child: Text(strings.get('forgot_password')),
+                  ),
+                ),
               ],
             ),
           ),

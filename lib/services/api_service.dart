@@ -1,6 +1,10 @@
+import 'dart:io' show Cookie;
+import 'dart:typed_data';
+
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
+import 'package:encrypt/encrypt.dart' as enc;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -167,7 +171,7 @@ String photoFilenameForPath(String path) {
 /// POST. On a 401 with code UNAUTHENTICATED, [onUnauthenticated] is called
 /// so the auth state can be cleared and the login screen shown.
 class ApiService {
-  ApiService({Dio? dio, String? baseUrl})
+  ApiService({Dio? dio, String? baseUrl, PersistCookieJar? jar})
       : _dio = dio ??
             Dio(
               BaseOptions(
@@ -179,9 +183,14 @@ class ApiService {
                   'Content-Type': 'application/json',
                 },
               ),
-            ) {
+            ),
+        _jar = jar {
     _attachInterceptors(_dio);
   }
+
+  /// Cookie jar shared with the Dio client — kept so the host
+  /// browser-check solver can store the solved cookie.
+  PersistCookieJar? _jar;
 
   /// CSRF header injection + 401 session handling for one Dio.
   void _attachInterceptors(Dio dio) {
@@ -244,6 +253,7 @@ class ApiService {
       );
       dio.interceptors.add(CookieManager(jar));
       _attachInterceptors(dio);
+      _jar = jar;
       _fallbackDio = dio;
       return dio;
     } catch (_) {
@@ -281,7 +291,112 @@ class ApiService {
       ),
     );
     dio.interceptors.add(CookieManager(jar));
-    return ApiService(dio: dio, baseUrl: baseUrl);
+    return ApiService(dio: dio, baseUrl: baseUrl, jar: jar);
+  }
+
+  // ---- Host browser-check (iFastNet/InfinityFree AES challenge) ----
+  //
+  // The free host answers clients without its `__test` cookie with an
+  // HTML page whose JavaScript AES-decrypts a value and stores it as
+  // that cookie. Browsers solve it invisibly; this app must solve it
+  // itself or every API call receives HTML instead of JSON (this is
+  // what broke in-app registration). The page embeds three hex
+  // strings via toNumbers("..."): key, IV, ciphertext. The cookie is
+  // the hex of the AES-128-CBC decryption (no padding removal, the
+  // same result the page's slowAES produces).
+
+  static bool _looksLikeChallenge(dynamic data) =>
+      data is String &&
+      (data.contains('toNumbers') || data.contains('slowAES'));
+
+  static Uint8List? _hexBytes(String hex) {
+    if (hex.length.isOdd) return null;
+    final out = Uint8List(hex.length ~/ 2);
+    for (var i = 0; i < out.length; i++) {
+      final v = int.tryParse(hex.substring(i * 2, i * 2 + 2), radix: 16);
+      if (v == null) return null;
+      out[i] = v;
+    }
+    return out;
+  }
+
+  static String _toHex(List<int> bytes) =>
+      bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
+  /// Cookie name the challenge page sets (parsed from its JS when
+  /// present; iFastNet's standard name is `__test`).
+  static String _challengeCookieName(String html) {
+    final m = RegExp(r'document\.cookie\s*=\s*"([A-Za-z0-9_]+)=').firstMatch(html);
+    return m?.group(1) ?? '__test';
+  }
+
+  /// Candidate cookie values for the challenge in [html]: the full
+  /// decrypted block as hex (what the page's slowAES produces), plus
+  /// the PKCS#7-unpadded variant when it differs — the retry loop
+  /// tries each until the host answers with JSON.
+  static List<String> _challengeCookieValues(String html) {
+    try {
+      final matches = RegExp(r'toNumbers\(\s*"([0-9a-fA-F]+)"\s*\)')
+          .allMatches(html)
+          .map((m) => m.group(1)!)
+          .toList();
+      if (matches.length < 3) return const [];
+      final key = _hexBytes(matches[0]);
+      final iv = _hexBytes(matches[1]);
+      final ct = _hexBytes(matches[2]);
+      if (key == null || iv == null || ct == null) return const [];
+      final aes = enc.AES(enc.Key(key), mode: enc.AESMode.cbc, padding: null);
+      final plain = enc.Encrypter(aes).decryptBytes(
+        enc.Encrypted(ct),
+        iv: enc.IV(iv),
+      );
+      final values = <String>[_toHex(plain)];
+      if (plain.isNotEmpty) {
+        final pad = plain.last;
+        if (pad >= 1 && pad <= 16 && pad < plain.length) {
+          final unpadded = plain.sublist(0, plain.length - pad);
+          final hex = _toHex(unpadded);
+          if (!values.contains(hex)) values.add(hex);
+        }
+      }
+      return values;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<bool> _storeChallengeCookie(String name, String value) async {
+    final jar = _jar;
+    if (jar == null) return false;
+    final uri = Uri.parse(_baseUrl);
+    final cookie = Cookie(name, value)
+      ..domain = uri.host
+      ..path = '/'
+      ..expires = DateTime.now().add(const Duration(days: 30));
+    await jar.saveFromResponse(uri, [cookie]);
+    return true;
+  }
+
+  /// Runs [request]; when the host answers with its browser-check
+  /// page instead of JSON, solves it and retries with each candidate
+  /// cookie until the host answers JSON. Throws a clear Bangla
+  /// CHALLENGE_FAILED error when no candidate works.
+  Future<Response<dynamic>> _withChallengeRetry(
+    Future<Response<dynamic>> Function() request,
+  ) async {
+    final first = await request();
+    if (!_looksLikeChallenge(first.data)) return first;
+    final html = first.data as String;
+    final name = _challengeCookieName(html);
+    for (final value in _challengeCookieValues(html)) {
+      if (!await _storeChallengeCookie(name, value)) break;
+      final retry = await request();
+      if (!_looksLikeChallenge(retry.data)) return retry;
+    }
+    throw const ApiException(
+      code: 'CHALLENGE_FAILED',
+      message: 'সার্ভারের নিরাপত্তা যাচাই পার হওয়া যায়নি — কিছুক্ষণ পর আবার চেষ্টা করুন।',
+    );
   }
 
   final Dio _dio;
@@ -346,8 +461,8 @@ class ApiService {
       {Map<String, dynamic>? queryParameters}) async {
     try {
       final dio = await _resolveDio();
-      final response =
-          await dio.get<dynamic>(path, queryParameters: queryParameters);
+      final response = await _withChallengeRetry(
+          () => dio.get<dynamic>(path, queryParameters: queryParameters));
       final envelope = parseEnvelope<T>(response.data, parse);
       if (envelope.ok) {
         return envelope.data as T;
@@ -367,8 +482,8 @@ class ApiService {
   }) async {
     try {
       final dio = await _resolveDio();
-      final response =
-          await dio.get<dynamic>(path, queryParameters: queryParameters);
+      final response = await _withChallengeRetry(
+          () => dio.get<dynamic>(path, queryParameters: queryParameters));
       final envelope = parseEnvelope<PagedResult<T>>(response.data, (data) {
         // Envelope data is the list itself; the bare PHP payload
         // wraps it under a key ({users: [...]}, {trains: [...]}).
@@ -428,7 +543,8 @@ class ApiService {
       {Map<String, dynamic>? body}) async {
     try {
       final dio = await _resolveDio();
-      final response = await dio.post<dynamic>(path, data: body ?? {});
+      final response = await _withChallengeRetry(
+          () => dio.post<dynamic>(path, data: body ?? {}));
       final envelope = parseEnvelope<T>(response.data, parse);
       if (envelope.ok) {
         return envelope.data as T;
@@ -471,16 +587,19 @@ class ApiService {
   }) async {
     try {
       final dio = await _resolveDio();
-      final formData = await buildFormData();
-      final response = await dio.post<dynamic>(
-        path,
-        data: formData,
-        options: Options(
-          contentType: Headers.multipartFormDataContentType,
-          sendTimeout: const Duration(seconds: 60),
-          receiveTimeout: const Duration(seconds: 60),
-        ),
-      );
+      final response = await _withChallengeRetry(() async {
+        // Rebuild per attempt — a consumed multipart body cannot resend.
+        final formData = await buildFormData();
+        return dio.post<dynamic>(
+          path,
+          data: formData,
+          options: Options(
+            contentType: Headers.multipartFormDataContentType,
+            sendTimeout: const Duration(seconds: 60),
+            receiveTimeout: const Duration(seconds: 60),
+          ),
+        );
+      });
       final envelope = parseEnvelope<T>(response.data, parse);
       if (envelope.ok) {
         return envelope.data as T;
@@ -606,6 +725,36 @@ class ApiService {
         (data) => data as Map<String, dynamic>? ?? <String, dynamic>{},
         body: {'password': password},
       );
+
+  /// Requests a password-reset code for [email]. The server always
+  /// answers with the same generic message (it never reveals whether
+  /// the account exists) and emails a 6-digit code when it does.
+  /// Returns the server's message for display.
+  Future<String> forgotPassword({required String email}) async {
+    final data = await _post<Map<String, dynamic>>(
+      '/api/v1/auth/forgot-password',
+      (data) => data as Map<String, dynamic>? ?? <String, dynamic>{},
+      body: {'email': email},
+    );
+    return data['message']?.toString() ?? '';
+  }
+
+  /// Completes a password reset with the emailed [code]. On success
+  /// every existing session is revoked server-side; the user logs in
+  /// with the new password. Returns the server's message.
+  Future<String> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    final data = await _post<Map<String, dynamic>>(
+      '/api/v1/auth/reset-password',
+      (data) => data as Map<String, dynamic>? ?? <String, dynamic>{},
+      body: {'email': email, 'code': code, 'new_password': newPassword},
+    );
+    _csrfToken = null; // sessions were revoked; force a fresh token
+    return data['message']?.toString() ?? '';
+  }
 
   // ---- Admin --------------------------------------------------------------
   //

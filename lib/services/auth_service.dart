@@ -93,6 +93,60 @@ class AuthService extends ChangeNotifier {
     }
   }
 
+  String? _info;
+
+  /// Last informational message from the server (e.g. reset-code
+  /// instructions) — shown by the forgot-password screen.
+  String? get info => _info;
+
+  /// Requests a password-reset code by email. Returns true when the
+  /// request was accepted (the server answers generically either
+  /// way); [info] carries the server's guidance text.
+  Future<bool> forgotPassword({required String email}) async {
+    _loading = true;
+    _error = null;
+    _info = null;
+    notifyListeners();
+    try {
+      _info = await _api.forgotPassword(email: email);
+      return true;
+    } on ApiException catch (e) {
+      _error = e.message;
+      return false;
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Completes the reset with the emailed code. On success the user
+  /// returns to login and signs in with the new password.
+  Future<bool> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    _loading = true;
+    _error = null;
+    _info = null;
+    notifyListeners();
+    try {
+      _info = await _api.resetPassword(
+        email: email,
+        code: code,
+        newPassword: newPassword,
+      );
+      _user = null; // server revoked all sessions
+      return true;
+    } on ApiException catch (e) {
+      _error = e.message;
+      return false;
+    } finally {
+      _loading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> logout() async {
     try {
       await _api.logout();

@@ -12,7 +12,20 @@
           "package_name": "com.mehedi364.traintracker"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "569279299146-uqav4mg4ll9re3s7ttr510d034aj8hnp.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.mehedi364.traintracker",
+            "certificate_hash": "cee4a21646eadc88b5f9220fdeaed40984ceb16b"
+          }
+        },
+        {
+          "client_id": "569279299146-cghn3juqju7sglnt249001ug3cfrpivu.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCNtbBkfX1U39p_uNe0ec-bp0LN0ho8mrE"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "569279299146-cghn3juqju7sglnt249001ug3cfrpivu.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

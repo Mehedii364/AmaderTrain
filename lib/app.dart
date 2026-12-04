@@ -6,6 +6,7 @@ import 'providers/app_state.dart';
 import 'screens/about_screen.dart';
 import 'screens/admin_panel_screen.dart';
 import 'screens/alerts_screen.dart';
+import 'screens/auth/forgot_password_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/chat_screen.dart';
@@ -339,6 +340,11 @@ class TrainTrackerApp extends StatelessWidget {
           case '/register':
             return MaterialPageRoute(
               builder: (_) => const RegisterScreen(),
+              settings: settings,
+            );
+          case '/forgot-password':
+            return MaterialPageRoute(
+              builder: (_) => const ForgotPasswordScreen(),
               settings: settings,
             );
           case '/settings':
