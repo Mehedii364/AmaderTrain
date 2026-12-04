@@ -19,6 +19,7 @@ import 'screens/favourites_screen.dart';
 import 'screens/experiences_screen.dart';
 import 'screens/passenger_diary_screen.dart';
 import 'screens/route_planner_screen.dart';
+import 'screens/fast_ticket_screen.dart';
 import 'screens/feedback_screen.dart';
 import 'screens/help_faq_screen.dart';
 import 'screens/history_screen.dart';
@@ -246,6 +247,11 @@ class TrainTrackerApp extends StatelessWidget {
           case '/route-planner':
             return MaterialPageRoute(
               builder: (_) => const RoutePlannerScreen(),
+              settings: settings,
+            );
+          case '/fast-ticket':
+            return MaterialPageRoute(
+              builder: (_) => const FastTicketScreen(),
               settings: settings,
             );
           case '/passenger-diary':

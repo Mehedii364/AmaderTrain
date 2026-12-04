@@ -1054,6 +1054,22 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                   icon: const Icon(Icons.play_arrow),
                   label: Text(strings.get('ride_3d_view')),
                 ),
+                const SizedBox(height: 12),
+                // v2.16.0: Fast Ticket entry from this train.
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () =>
+                        Navigator.pushNamed(context, '/fast-ticket'),
+                    icon: const Icon(Icons.bolt),
+                    label: Text(strings.get('fast_ticket')),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  strings.get('ft_subtitle'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ],
             ),
           ),

@@ -29,7 +29,10 @@ class BackupService {
         k.contains('auth') ||
         k.contains('session') ||
         k.contains('secret') ||
-        k.contains('cookie');
+        k.contains('cookie') ||
+        // v2.16.0 Fast Ticket: passenger profiles hold NID/mobile
+        // and are promised on-device only — never back them up.
+        k.startsWith('fast_ticket_');
   }
 
   /// Builds the backup JSON. Returns (json, itemCount).

@@ -13,6 +13,7 @@ import '../models/journey.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/connectivity_service.dart';
+import '../services/fast_ticket_service.dart';
 import '../services/favourites_service.dart';
 import '../services/local_data_service.dart';
 import '../services/local_notification_service.dart';
@@ -140,6 +141,9 @@ class _MainShellState extends State<MainShell> {
       _notificationTapSub =
           localNotifications.onNotificationTap.listen(_openPayload);
       await context.read<StationAlarmService>().resumeIfConfigured();
+      // v2.16.0: keep Fast Ticket seat-opening alerts scheduled.
+      await FastTicketService(notifications: localNotifications)
+          .refreshAlerts(context.read<AppState>().strings);
       final launchPayload = await localNotifications.getLaunchPayload();
       if (launchPayload != null) _openPayload(launchPayload);
       final pushPayload = push.initialPayload;
@@ -158,6 +162,10 @@ class _MainShellState extends State<MainShell> {
     }
     if (payload.startsWith('station_alarm:')) {
       Navigator.pushNamed(context, '/alerts');
+      return;
+    }
+    if (payload.startsWith('fast_ticket:')) {
+      Navigator.pushNamed(context, '/fast-ticket');
       return;
     }
     if (payload == 'announcement') {

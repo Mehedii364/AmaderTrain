@@ -206,6 +206,60 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
+          // v2.16.0: Fast Ticket entry banner.
+          AnimatedEntrance(
+            index: 3,
+            child: InkWell(
+              onTap: () => Navigator.pushNamed(context, '/fast-ticket'),
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: AppColors.heroGradient,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.goldGradient,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(Icons.bolt,
+                          color: AppColors.green900, size: 26),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            strings.get('fast_ticket'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            strings.get('ft_subtitle'),
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 12.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.arrow_forward_ios,
+                        color: AppColors.gold300, size: 18),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           const AnimatedEntrance(index: 3, child: LiveStatsCard()),
           const SizedBox(height: 12),
           const AnimatedEntrance(index: 4, child: NearestStationCard()),
