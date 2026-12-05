@@ -5,12 +5,11 @@
  "stations": 527,
  "stations_with_coordinates": 405,
  "stops": 4258,
- "fares": 164992,
+ "fares": 163410,
  "trains_with_fares": 301,
  "fare_updated_dates_present": [
   "2024-12-24",
   "2025-12-20",
-  "2026-12-03",
   "2026-12-04",
   "2026-12-05"
  ],
@@ -23,6 +22,7 @@
   "International trains (Maitree/Bandhan/Mitali) are suspended since 18 Jul 2024 and are not in this dataset.",
   "Live positions are user-reported estimates, never official railway data.",
   "807 Pabna Godhuli Express / 808 Pabna Provati Express launched 20 Nov 2026: activated 2026-12-04 with computed fares validated against BR-published stop fares and eticket (Dhaka-Chatmohar 360). Joydebpur/Ishwardi stop times unpublished - shown as time unverified.",
-  "Fare corrections 2026-12-05 (v2.16.2): Dhaka-Cox's Bazar fare distance 583 km (813-816 nonstop 754/1443/1728/2644; 721/722 685/1311/1570/2408; Shovon class removed from 813-816, AC Seat/Berth aligned by direction); Chattogram-Jamalpur 464 km (785/786: 455/545/725/1041/1254/1925); Dhaka-Tarakandi line re-anchored to 212 km (735/736 and 745/746: 210/250/478/575/907 and 210/250/335); Dhaka-Dewanganj 216 km (743/744: 255/489/587/924). Fares computed by the official per-km formula; live e-ticket fares prevail where they differ."
+  "Fare corrections 2026-12-05 (v2.16.2): Dhaka-Cox's Bazar fare distance 583 km (813-816 nonstop 754/1443/1728/2644; 721/722 685/1311/1570/2408; Shovon class removed from 813-816, AC Seat/Berth aligned by direction); Chattogram-Jamalpur 464 km (785/786: 455/545/725/1041/1254/1925); Dhaka-Tarakandi line re-anchored to 212 km (735/736 and 745/746: 210/250/478/575/907 and 210/250/335); Dhaka-Dewanganj 216 km (743/744: 255/489/587/924). Fares computed by the official per-km formula; live e-ticket fares prevail where they differ.",
+  "Fare/schedule corrections 2026-12-05 (v2.16.3) from live e-ticket checks: Jamuna corridor spine re-anchored (Dhaka-Gaibandha 506.9 km, 751/752 chair 615 -> 595; Dinajpur 536.3); Cox's Bazar 583 km confirmed live (721/722 AC Berth only); Bijoy Chattogram-Jamalpur 463.3 km (545/1041/1248, F_SEAT 834); Tarakandi line Mymensingh 145 / Jamalpur 193.5 / Tarakandi 207 km (735/745 shovon 205, chair 245, first 374); Sylhet 349.8, Chattogram-Sylhet 420.5; Khulna 531.5 (726), Benapole 544.4, Faridpur 201; Sirajganj Express shovon 195 + first 348 only. First-class fares include 15% VAT. E-ticket-verified pairs carry source_code 0 with exact e-ticket fares. Off-days corrected (752 Sat, 735 Sat, 745 Mon, 786 Wed, 807/808 none, 719 none) and stop times updated from e-ticket Train Details for 25 trains."
  ]
 }
