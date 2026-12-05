@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mehedii364.github.io/AmaderTrain/sitemap.xml
