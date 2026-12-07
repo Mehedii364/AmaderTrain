@@ -21,6 +21,7 @@ import '../services/chat_service.dart';
 import '../services/crowding_service.dart';
 import '../services/favourites_service.dart';
 import '../services/live_report_store.dart';
+import '../services/ride_3d_web_data.dart';
 import '../services/local_data_service.dart';
 import '../services/smart_alert_service.dart';
 import '../services/vote_service.dart';
@@ -514,6 +515,17 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                         arguments: train.slug,
                       ),
                     ),
+                    if (ride3dWebEligible(detail))
+                      _actionChip(
+                        context,
+                        Icons.threed_rotation,
+                        strings.get('ride_3d_web'),
+                        () => Navigator.pushNamed(
+                          context,
+                          '/ride-3d-web',
+                          arguments: train.slug,
+                        ),
+                      ),
                     _actionChip(
                       context,
                       Icons.message,
@@ -1054,6 +1066,44 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                   icon: const Icon(Icons.play_arrow),
                   label: Text(strings.get('ride_3d_view')),
                 ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    const Icon(Icons.threed_rotation),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        strings.get('ride_3d_web'),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(strings.get('ride_3d_web_note')),
+                const SizedBox(height: 12),
+                if (ride3dWebEligible(detail))
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => Navigator.pushNamed(
+                        context,
+                        '/ride-3d-web',
+                        arguments: detail.train.slug,
+                      ),
+                      icon: const Icon(Icons.view_in_ar),
+                      label: Text(strings.get('ride_3d_web_view')),
+                    ),
+                  )
+                else
+                  Text(
+                    strings.get('ride_3d_web_unavailable', {
+                      'percent': (ride3dWebCoordCoverage(detail) * 100)
+                          .round()
+                          .toString(),
+                    }),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 const SizedBox(height: 12),
                 // v2.16.0: Fast Ticket entry from this train.
                 SizedBox(

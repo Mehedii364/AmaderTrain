@@ -1,0 +1,171 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:train_tracker_bd/models/station.dart';
+import 'package:train_tracker_bd/models/train.dart';
+import 'package:train_tracker_bd/services/ride_3d_web_data.dart';
+
+Station _station(int id, {bool coords = true}) => Station(
+      id: id,
+      slug: 'station-$id',
+      nameEn: 'Station $id',
+      nameBn: 'স্টেশন $id',
+      lat: coords ? 23.8 + id * 0.1 : null,
+      lng: coords ? 90.4 + id * 0.1 : null,
+    );
+
+TrainStop _stop(
+  int id, {
+  bool coords = true,
+  String? arr,
+  String? dep,
+  double? km,
+  int dayOffset = 0,
+}) =>
+    TrainStop(
+      station: _station(id, coords: coords),
+      stopSequence: id,
+      arrivalTime: arr,
+      departureTime: dep,
+      distanceKm: km,
+      dayOffset: dayOffset,
+    );
+
+TrainDetail _detail(List<TrainStop> stops, {String? offDay}) => TrainDetail(
+      train: TrainSummary(
+        id: 1,
+        slug: '1-test',
+        trainNumber: '752',
+        nameEn: 'Test Express',
+        nameBn: 'টেস্ট এক্সপ্রেস',
+        offDay: offDay,
+        scheduleAvailable: stops.isNotEmpty,
+      ),
+      stops: stops,
+      fares: const [],
+      scheduleAvailable: stops.isNotEmpty,
+    );
+
+void main() {
+  group('ride3dWebEligible', () {
+    test('accepts a train with full coordinate coverage', () {
+      final detail = _detail([
+        _stop(1, dep: '10:00:00', km: 0),
+        _stop(2, arr: '11:00:00', dep: '11:02:00', km: 50),
+        _stop(3, arr: '12:00:00', km: 100),
+      ]);
+      expect(ride3dWebEligible(detail), isTrue);
+      expect(ride3dWebCoordCoverage(detail), 1.0);
+    });
+
+    test('accepts exactly 70% coverage', () {
+      final detail = _detail([
+        for (var i = 1; i <= 10; i++)
+          _stop(i, coords: i <= 7, arr: '10:00:00', dep: '10:02:00', km: i * 10.0),
+      ]);
+      expect(ride3dWebCoordCoverage(detail), 0.7);
+      expect(ride3dWebEligible(detail), isTrue);
+    });
+
+    test('rejects coverage below 70%', () {
+      final detail = _detail([
+        for (var i = 1; i <= 10; i++)
+          _stop(i, coords: i <= 6, arr: '10:00:00', dep: '10:02:00', km: i * 10.0),
+      ]);
+      expect(ride3dWebEligible(detail), isFalse);
+    });
+
+    test('rejects fewer than 3 stops and empty schedules', () {
+      expect(
+        ride3dWebEligible(_detail([
+          _stop(1, dep: '10:00:00', km: 0),
+          _stop(2, arr: '11:00:00', km: 50),
+        ])),
+        isFalse,
+      );
+      expect(ride3dWebEligible(_detail(const [])), isFalse);
+      expect(ride3dWebCoordCoverage(_detail(const [])), 0);
+    });
+  });
+
+  group('selectRide3dWebJourney', () {
+    final overnight = _detail([
+      _stop(1, dep: '22:00:00', km: 0),
+      _stop(2, arr: '01:00:00', dep: '01:05:00', km: 120, dayOffset: 1),
+      _stop(3, arr: '04:00:00', km: 240, dayOffset: 1),
+    ]);
+
+    test('picks yesterday for a train still running after midnight', () {
+      // 2026-12-08 is a Tuesday; the train left Monday 22:00.
+      final now = DateTime(2026, 12, 8, 2, 0);
+      final journey = selectRide3dWebJourney(detail: overnight, now: now);
+      expect(journey.journeyDate, DateTime(2026, 12, 7));
+      expect(journey.offDayToday, isFalse);
+    });
+
+    test('picks today before departure', () {
+      final now = DateTime(2026, 12, 8, 20, 0);
+      final journey = selectRide3dWebJourney(detail: overnight, now: now);
+      expect(journey.journeyDate, DateTime(2026, 12, 8));
+      expect(journey.offDayToday, isFalse);
+    });
+
+    test('flags the weekly off-day when nothing is running', () {
+      // 2026-12-12 is a Saturday.
+      final detail = _detail([
+        _stop(1, dep: '10:00:00', km: 0),
+        _stop(2, arr: '11:00:00', dep: '11:02:00', km: 50),
+        _stop(3, arr: '12:00:00', km: 100),
+      ], offDay: 'Saturday');
+      final journey = selectRide3dWebJourney(
+        detail: detail,
+        now: DateTime(2026, 12, 12, 9, 0),
+      );
+      expect(journey.journeyDate, DateTime(2026, 12, 12));
+      expect(journey.offDayToday, isTrue);
+    });
+  });
+
+  group('buildRide3dWebPayload', () {
+    test('carries times, distances and coordinates honestly', () {
+      final detail = _detail([
+        _stop(1, dep: '17:05:00', km: 304.6),
+        _stop(2, coords: false, arr: '17:24:00', dep: '17:27:00'),
+        _stop(3, arr: '17:45:00', km: 337.0),
+      ]);
+      final payload = buildRide3dWebPayload(
+        detail: detail,
+        now: DateTime(2026, 12, 7, 17, 12),
+        offDayLabel: 'শনিবার',
+      );
+      expect(payload['trainNo'], '752');
+      expect(payload['app'], isTrue);
+      expect(payload['delayMinutes'], isNull);
+      final stations = payload['stations'] as List<dynamic>;
+      expect(stations.length, 3);
+      final first = stations[0] as Map<String, dynamic>;
+      expect(first['dep'], '17:05');
+      expect(first['arr'], isNull);
+      expect(first['km'], 304.6);
+      expect(first['lat'], isNotNull);
+      final second = stations[1] as Map<String, dynamic>;
+      expect(second['arr'], '17:24');
+      expect(second['km'], isNull);
+      expect(second['lat'], isNull);
+      expect(second['lng'], isNull);
+    });
+
+    test('passes a live-report delay through untouched', () {
+      final detail = _detail([
+        _stop(1, dep: '10:00:00', km: 0),
+        _stop(2, arr: '11:00:00', dep: '11:02:00', km: 50),
+        _stop(3, arr: '12:00:00', km: 100),
+      ]);
+      final payload = buildRide3dWebPayload(
+        detail: detail,
+        now: DateTime(2026, 12, 7, 10, 30),
+        offDayLabel: '',
+        delayMinutes: 14,
+      );
+      expect(payload['delayMinutes'], 14);
+    });
+  });
+}

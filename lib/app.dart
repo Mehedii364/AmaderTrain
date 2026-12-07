@@ -38,6 +38,7 @@ import 'screens/profile_screen.dart';
 import 'screens/radar_screen.dart';
 import 'screens/rail_safety_screen.dart';
 import 'screens/ride_3d_screen.dart';
+import 'screens/ride_3d_web_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/share_location_screen.dart';
@@ -165,6 +166,12 @@ class TrainTrackerApp extends StatelessWidget {
             final slug = settings.arguments as String;
             return MaterialPageRoute(
               builder: (_) => Ride3DScreen(slug: slug),
+              settings: settings,
+            );
+          case '/ride-3d-web':
+            final slug = settings.arguments as String;
+            return MaterialPageRoute(
+              builder: (_) => Ride3DWebScreen(slug: slug),
               settings: settings,
             );
           case '/safety':

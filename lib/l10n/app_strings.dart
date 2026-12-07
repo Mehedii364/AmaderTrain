@@ -918,6 +918,16 @@ class AppStrings {
           'Near {station} (about {distance} away, from the shared GPS position)',
       'ride_3d_tab_note':
           'The 3D ride is a stylised schematic of the route — day/night, chase and side cameras, zoom, and a satellite-map background.',
+      'ride_3d_web': 'Real 3D Ride',
+      'ride_3d_web_note':
+          'A true 3D train running on this route\'s real station coordinates — behind, side, orbit, driver and full-route cameras, satellite ground when online, and the timetable-estimated position.',
+      'ride_3d_web_view': 'Open real 3D ride',
+      'ride_3d_web_unavailable':
+          'Real 3D needs verified coordinates for at least 70% of stops. This train has {percent}%, so use the 3D schematic or the live map instead.',
+      'ride_3d_web_loading': 'Loading 3D…',
+      'ride_3d_web_failed':
+          '3D could not start on this phone. The 3D schematic and the live map still work.',
+      'ride_3d_web_open_schematic': 'Open 3D schematic',
       'open_chat': 'Open chat',
       'jump_to_train': 'Go to train',
       'timeline_delay_note':
@@ -2274,6 +2284,16 @@ class AppStrings {
           '{station}-এর কাছাকাছি (আনুমানিক {distance} দূরে, শেয়ার করা GPS অনুযায়ী)',
       'ride_3d_tab_note':
           '3D রাইড রুটের একটি স্টাইলাইজড স্কিম্যাটিক — দিন/রাত, চেজ ও পাশের ক্যামেরা, জুম এবং স্যাটেলাইট-ম্যাপ ব্যাকগ্রাউন্ড।',
+      'ride_3d_web': 'আসল 3D রাইড',
+      'ride_3d_web_note':
+          'এই রুটের আসল স্টেশন-স্থানাঙ্কে চলা সত্যিকারের 3D ট্রেন — পেছনে, পাশে, ঘোরান, চালক ও পুরো পথের ক্যামেরা, অনলাইনে স্যাটেলাইট ভূমি, আর সময়সূচি অনুযায়ী আনুমানিক অবস্থান।',
+      'ride_3d_web_view': 'আসল 3D রাইড খুলুন',
+      'ride_3d_web_unavailable':
+          'আসল 3D-র জন্য অন্তত ৭০% স্টেশনের যাচাই করা স্থানাঙ্ক লাগে। এই ট্রেনের আছে {percent}% — বদলে 3D স্কিম্যাটিক বা লাইভ ম্যাপ ব্যবহার করুন।',
+      'ride_3d_web_loading': '3D লোড হচ্ছে…',
+      'ride_3d_web_failed':
+          'এই ফোনে 3D চালু করা যায়নি। 3D স্কিম্যাটিক আর লাইভ ম্যাপ ঠিকই চলবে।',
+      'ride_3d_web_open_schematic': '3D স্কিম্যাটিক খুলুন',
       'open_chat': 'চ্যাট খুলুন',
       'jump_to_train': 'ট্রেনে যান',
       'timeline_delay_note':
