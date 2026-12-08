@@ -177,16 +177,8 @@ class MapLayers {
     if (route.isEmpty || crossings.isEmpty) return const [];
     final scored = <(int, CrossingFeature)>[];
     for (final c in crossings) {
-      var bestIdx = -1;
-      var bestM = double.infinity;
-      for (var i = 0; i < route.length; i++) {
-        final d = _haversineM(c.point, route[i]);
-        if (d < bestM) {
-          bestM = d;
-          bestIdx = i;
-        }
-      }
-      if (bestM <= maxMeters) scored.add((bestIdx, c));
+      final hit = _nearestOnRoute(c.point, route);
+      if (hit.$2 <= maxMeters) scored.add((hit.$1, c));
     }
     scored.sort((a, b) => a.$1.compareTo(b.$1));
     return [for (final s in scored) s.$2];
@@ -198,20 +190,45 @@ class MapLayers {
     if (route.isEmpty || bridges.isEmpty) return const [];
     final scored = <(int, BridgeFeature)>[];
     for (final b in bridges) {
-      var bestIdx = -1;
-      var bestM = double.infinity;
-      for (var i = 0; i < route.length; i++) {
-        final d = _haversineM(b.point, route[i]);
-        if (d < bestM) {
-          bestM = d;
-          bestIdx = i;
-        }
-      }
-      if (bestM <= maxMeters) scored.add((bestIdx, b));
+      final hit = _nearestOnRoute(b.point, route);
+      if (hit.$2 <= maxMeters) scored.add((hit.$1, b));
     }
     scored.sort((a, b) => a.$1.compareTo(b.$1));
     return [for (final s in scored) s.$2];
   }
+}
+
+/// Nearest route vertex index and distance (metres) from [p] to the route
+/// polyline, measuring to segments — not only to vertices — so a feature
+/// lying on the line between two sparse vertices still counts as near.
+(int, double) _nearestOnRoute(LatLng p, List<LatLng> route) {
+  var bestIdx = 0;
+  var bestM = _haversineM(p, route.first);
+  for (var i = 0; i + 1 < route.length; i++) {
+    final d = _pointToSegmentM(p, route[i], route[i + 1]);
+    if (d < bestM) {
+      bestM = d;
+      bestIdx = i;
+    }
+  }
+  return (bestIdx, bestM);
+}
+
+/// Point-to-segment distance in metres via a local equirectangular
+/// projection (accurate enough at Bangladesh scale).
+double _pointToSegmentM(LatLng p, LatLng a, LatLng b) {
+  const r = 6371000.0;
+  final lat0 = a.latitude * math.pi / 180;
+  double x(LatLng q) => (q.longitude - a.longitude) * math.pi / 180 * r * math.cos(lat0);
+  double y(LatLng q) => (q.latitude - a.latitude) * math.pi / 180 * r;
+  final bx = x(b), by = y(b);
+  final px = x(p), py = y(p);
+  final len2 = bx * bx + by * by;
+  var t = len2 == 0 ? 0.0 : (px * bx + py * by) / len2;
+  if (t < 0) t = 0;
+  if (t > 1) t = 1;
+  final dx = px - t * bx, dy = py - t * by;
+  return math.sqrt(dx * dx + dy * dy);
 }
 
 double _haversineM(LatLng a, LatLng b) {
