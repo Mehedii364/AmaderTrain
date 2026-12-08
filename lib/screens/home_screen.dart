@@ -267,6 +267,19 @@ class HomeScreen extends StatelessWidget {
           const AnimatedEntrance(index: 5, child: PrayerTimesCard()),
           const SizedBox(height: 12),
           const AnimatedEntrance(index: 6, child: EidSpecialCard()),
+          const SizedBox(height: 12),
+          AnimatedEntrance(
+            index: 7,
+            child: PremiumCard(
+              child: ListTile(
+                leading: const Icon(Icons.play_circle_fill),
+                title: Text(strings.get('demo_video')),
+                subtitle: Text(strings.get('demo_video_watch')),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                onTap: () => Navigator.pushNamed(context, '/demo-video'),
+              ),
+            ),
+          ),
           const SizedBox(height: 24),
           AnimatedEntrance(
             index: 7,

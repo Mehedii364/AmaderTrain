@@ -50,6 +50,16 @@ class TrustScreen extends StatelessWidget {
           const SizedBox(height: 8),
           Text(strings.get('trust_intro')),
           const SizedBox(height: 16),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.play_circle_fill),
+              title: Text(strings.get('demo_video')),
+              subtitle: Text(strings.get('demo_video_watch')),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () => Navigator.pushNamed(context, '/demo-video'),
+            ),
+          ),
+          const SizedBox(height: 16),
           _section(
             context,
             icon: Icons.schedule,

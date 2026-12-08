@@ -966,6 +966,54 @@ class AppStrings {
       'ride_3d_web_failed':
           '3D could not start on this phone. The 3D schematic and the live map still work.',
       'ride_3d_web_open_schematic': 'Open 3D schematic',
+      // v2.18.1: Journey Feel (passenger-seat journey experience).
+      'journey_feel': 'Journey Feel',
+      'journey_feel_note':
+          'Feel the journey from your seat — window views, rail-joint vibration, train sounds, announcements and a stop at every scheduled station. Position is a timetable estimate.',
+      'journey_feel_view': 'Open Journey Feel',
+      'demo_video': 'Demo Video',
+      'demo_video_watch': 'Watch the A-to-Z demo video',
+      'demo_video_note':
+          'Narration is AI-generated. Train positions are আনুমানিক '
+              '(timetable estimates, Time Table No. 54) — not live GPS. '
+              'Tickets are bought on the official site; this app is not official.',
+      'demo_video_failed':
+          'The video could not start. Check your internet connection and tap play again.',
+      'jf_view_seat': 'Seat window',
+      'jf_view_door': 'Door',
+      'jf_view_inside': 'Inside coach',
+      'jf_view_outside': 'Outside',
+      'jf_window_open': 'Window open',
+      'jf_window_closed': 'Window closed',
+      'jf_window_ac': 'AC coach',
+      'jf_sound': 'Sound',
+      'jf_volume': 'Volume',
+      'jf_stoppage': 'Stoppage',
+      'jf_not_stopping': 'Does not stop',
+      'jf_off_day_today':
+          'Not running today — weekly off-day. Next running day: {day}. Showing a timetable preview below.',
+      'jf_estimate': 'Estimated position',
+      'jf_ai_voice': 'AI voice',
+      'jf_next_station': 'Next station',
+      'jf_arriving': 'Now at station',
+      'jf_departing': 'Departing {station}',
+      'jf_preview': 'Timetable preview',
+      'jf_loading': 'Loading Journey Feel…',
+      'jf_failed':
+          'Journey Feel could not start on this phone. The 3D ride and the live map still work.',
+      'jf_unavailable':
+          'No published timetable is available for this train yet, so Journey Feel cannot start. Use the 3D ride or the live map instead.',
+      'jf_open_3d': 'Open 3D ride',
+      'jf_play': 'Play',
+      'jf_pause': 'Pause',
+      // v2.18.3: area graphics + weather (combined test candidate).
+      'jf_weather_auto': 'Auto weather',
+      'jf_weather_fog': 'Fog',
+      'jf_weather_rain': 'Rain',
+      'jf_weather_evening': 'Golden evening',
+      'jf_weather_night': 'Night',
+      'jf_district': 'District: {district}',
+      'jf_crossing_bridge': 'Crossing {bridge}',
       'open_chat': 'Open chat',
       'jump_to_train': 'Go to train',
       'timeline_delay_note':
@@ -2553,6 +2601,54 @@ class AppStrings {
       'ride_3d_web_failed':
           'এই ফোনে 3D চালু করা যায়নি। 3D স্কিম্যাটিক আর লাইভ ম্যাপ ঠিকই চলবে।',
       'ride_3d_web_open_schematic': '3D স্কিম্যাটিক খুলুন',
+      // v2.18.1: যাত্রার অনুভূতি (সিটে বসে যাত্রার অভিজ্ঞতা)।
+      'journey_feel': 'যাত্রার অনুভূতি',
+      'journey_feel_note':
+          'ট্রেনে বসে যাত্রা করলে যা অনুভব করা যায় — জানালার দৃশ্য, ঝাঁকুনি, ট্রেনের শব্দ, ঘোষণা আর প্রতিটি স্টেশনে যাত্রাবিরতি। অবস্থান সময়সূচি অনুযায়ী আনুমানিক।',
+      'journey_feel_view': 'যাত্রার অনুভূতি খুলুন',
+      'demo_video': 'ডেমো ভিডিও',
+      'demo_video_watch': 'A to Z ডেমো ভিডিও দেখুন',
+      'demo_video_note':
+          'ধারাভাষ্য AI-তৈরি কণ্ঠে। ট্রেনের অবস্থান আনুমানিক '
+              '(টাইমটেবিল ৫৪ অনুযায়ী) — লাইভ GPS নয়। '
+              'টিকিট কেনা হয় অফিসিয়াল সাইটে; এই অ্যাপ অফিসিয়াল নয়।',
+      'demo_video_failed':
+          'ভিডিও চালু হয়নি। ইন্টারনেট সংযোগ দেখে আবার প্লে চাপুন।',
+      'jf_view_seat': 'সিটের জানালা',
+      'jf_view_door': 'দরজা',
+      'jf_view_inside': 'কোচের ভিতরে',
+      'jf_view_outside': 'বাইরে',
+      'jf_window_open': 'জানালা খোলা',
+      'jf_window_closed': 'জানালা বন্ধ',
+      'jf_window_ac': 'এসি কোচ',
+      'jf_sound': 'শব্দ',
+      'jf_volume': 'আওয়াজ',
+      'jf_stoppage': 'যাত্রাবিরতি',
+      'jf_not_stopping': 'থামবে না',
+      'jf_off_day_today':
+          'আজ চলবে না — সাপ্তাহিক বন্ধ। পরের চলাচলের দিন: {day}। নিচে সময়সূচি প্রিভিউ চলছে।',
+      'jf_estimate': 'আনুমানিক অবস্থান',
+      'jf_ai_voice': 'এআই কণ্ঠ',
+      'jf_next_station': 'পরের স্টেশন',
+      'jf_arriving': 'এখন স্টেশনে',
+      'jf_departing': '{station} থেকে ছেড়ে যাচ্ছে',
+      'jf_preview': 'সময়সূচি প্রিভিউ',
+      'jf_loading': 'যাত্রার অনুভূতি লোড হচ্ছে…',
+      'jf_failed':
+          'এই ফোনে যাত্রার অনুভূতি চালু করা যায়নি। 3D রাইড আর লাইভ ম্যাপ ঠিকই চলবে।',
+      'jf_unavailable':
+          'এই ট্রেনের প্রকাশিত সময়সূচি এখনো পাওয়া যায়নি, তাই যাত্রার অনুভূতি চালু করা যাচ্ছে না। 3D রাইড বা লাইভ ম্যাপ ব্যবহার করুন।',
+      'jf_open_3d': '3D রাইড খুলুন',
+      'jf_play': 'চালু করুন',
+      'jf_pause': 'বিরতি',
+      // v2.18.3: এলাকাভিত্তিক দৃশ্য + আবহ (সম্মিলিত টেস্ট সংস্করণ)।
+      'jf_weather_auto': 'স্বয়ংক্রিয় আবহ',
+      'jf_weather_fog': 'কুয়াশা',
+      'jf_weather_rain': 'বৃষ্টি',
+      'jf_weather_evening': 'সন্ধ্যার সোনালি আলো',
+      'jf_weather_night': 'রাত',
+      'jf_district': 'জেলা: {district}',
+      'jf_crossing_bridge': '{bridge} পার হচ্ছে',
       'open_chat': 'চ্যাট খুলুন',
       'jump_to_train': 'ট্রেনে যান',
       'timeline_delay_note':

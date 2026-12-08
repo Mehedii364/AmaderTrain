@@ -25,6 +25,8 @@ import 'screens/feedback_screen.dart';
 import 'screens/help_faq_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/journey_feel_screen.dart';
+import 'screens/demo_video_screen.dart';
 import 'screens/journey_screen.dart';
 import 'screens/kids_corner_screen.dart';
 import 'screens/leaderboard_screen.dart';
@@ -175,6 +177,17 @@ class TrainTrackerApp extends StatelessWidget {
             final slug = settings.arguments as String;
             return MaterialPageRoute(
               builder: (_) => Ride3DWebScreen(slug: slug),
+              settings: settings,
+            );
+          case '/journey-feel':
+            final slug = settings.arguments as String;
+            return MaterialPageRoute(
+              builder: (_) => JourneyFeelScreen(slug: slug),
+              settings: settings,
+            );
+          case '/demo-video':
+            return MaterialPageRoute(
+              builder: (_) => const DemoVideoScreen(),
               settings: settings,
             );
           case '/safety':
