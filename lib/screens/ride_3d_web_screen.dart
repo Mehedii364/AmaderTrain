@@ -266,7 +266,7 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
     try {
       await _controller.runJavaScript(
         'var st=document.createElement(\'style\');'
-        'st.textContent=\'.topbar,.pill,#clock,.panel,.progress,'
+        'st.textContent=\'.topbar,.pill,#clock,.panel,.progress,#areaBanner,#rainBtn,'
         '.controls,.cams,#hint{display:none!important}'
         '.stations{bottom:212px!important}'
         '#offBanner{top:150px!important}\';'
