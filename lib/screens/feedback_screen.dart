@@ -14,8 +14,19 @@ import '../widgets/social_share.dart';
 /// Store feedback (v2.13.3): star rating + message posted to the
 /// server (visible in the admin panel), "rate on store" buttons
 /// when store links are configured, and one-tap social sharing.
+///
+/// Also the data-correction path (v2.18.0): station/train pages
+/// open this screen with [initialText] prefilled ("Station: X —
+/// correction: ") and [initialKind] problem. Corrections are
+/// applied only after verification — the screen says so.
 class FeedbackScreen extends StatefulWidget {
-  const FeedbackScreen({super.key});
+  const FeedbackScreen({super.key, this.initialText, this.initialKind});
+
+  /// Prefilled message (correction context), or null.
+  final String? initialText;
+
+  /// Initial feedback kind, or null for general feedback.
+  final FeedbackKind? initialKind;
 
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
@@ -31,6 +42,14 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialKind != null) _kind = widget.initialKind!;
+    final initial = widget.initialText;
+    if (initial != null && initial.isNotEmpty) {
+      _controller.text = initial;
+      _controller.selection = TextSelection.fromPosition(
+        TextPosition(offset: initial.length),
+      );
+    }
     _loadLinks();
   }
 
@@ -90,6 +109,23 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
             caption: strings.get('photo_symbolic_caption'),
           ),
           const SizedBox(height: 16),
+          if (widget.initialText != null) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    const Icon(Icons.fact_check_outlined, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(strings.get('correction_verify_note')),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           if (_kind == FeedbackKind.feedback) ...[
             Row(
               children: [

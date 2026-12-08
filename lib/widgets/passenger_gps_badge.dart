@@ -11,15 +11,115 @@ import 'live_widgets.dart';
 
 /// Source badges for train positions (Phase গ).
 ///
-/// Two labels, never confused:
-/// * [PassengerGpsBadge] — green, pulsing: the position is a real
-///   GPS report from a passenger on the train ("যাত্রীর GPS").
-/// * [EstimatedBadge] — grey: the position is computed from the
-///   timetable ("আনুমানিক"). No GPS report exists for it.
+/// Reliability tiers, colour + label together (colour alone is
+/// never the only signal):
+/// * [ReliabilityTier.gpsVerified] — green, pulsing: a
+///   route-validated passenger GPS position corroborated by
+///   agreeing sharers or "position right" votes
+///   ("যাত্রীর GPS (যাচাইকৃত)").
+/// * [ReliabilityTier.singleReport] — amber: a real passenger
+///   GPS report without that corroboration ("যাত্রীর রিপোর্ট").
+/// * [ReliabilityTier.estimate] — violet-grey: computed from
+///   the timetable ("আনুমানিক"). No GPS report exists for it.
 ///
-/// A GPS position also always carries its age ([GpsAgeText]), and
-/// once a report expires the UI falls back to the estimate — a
-/// stale GPS dot is never left on screen.
+/// [PassengerGpsBadge] (plain green "যাত্রীর GPS") and
+/// [EstimatedBadge] remain for surfaces that only distinguish
+/// GPS-vs-estimate. A GPS position also always carries its age
+/// ([GpsAgeText]) and sharer count ([SharerCountText]), and
+/// once a report expires the UI falls back to the estimate —
+/// a stale GPS dot is never left on screen.
+
+/// Localized label of a [ReliabilityTier].
+String reliabilityTierLabel(AppStrings strings, ReliabilityTier tier) =>
+    switch (tier) {
+      ReliabilityTier.gpsVerified => strings.get('passenger_gps_verified'),
+      ReliabilityTier.singleReport => strings.get('passenger_report'),
+      ReliabilityTier.estimate => strings.get('estimated'),
+    };
+
+/// Tier badge: colour-coded pill with a text label, so the
+/// trust level reads even without colour vision.
+class ReliabilityBadge extends StatelessWidget {
+  const ReliabilityBadge({super.key, required this.tier, this.onDark = false});
+
+  final ReliabilityTier tier;
+
+  /// True on dark surfaces (the live-map detail card).
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.watch<AppState>().strings;
+    final (background, foreground, pulse) = switch (tier) {
+      ReliabilityTier.gpsVerified => (
+          const Color(0xFF1E8E3E),
+          Colors.white,
+          true,
+        ),
+      ReliabilityTier.singleReport => (
+          const Color(0xFFFBC02D),
+          const Color(0xFF212121),
+          false,
+        ),
+      ReliabilityTier.estimate => (
+          onDark ? Colors.white.withValues(alpha: 0.16) : const Color(0xFF7E6BA8),
+          Colors.white,
+          false,
+        ),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(999),
+        border: tier == ReliabilityTier.estimate && onDark
+            ? Border.all(color: Colors.white38)
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (pulse) ...[
+            LivePulseDot(color: foreground, size: 7),
+            const SizedBox(width: 2),
+          ],
+          Flexible(
+            child: Text(
+              reliabilityTierLabel(strings, tier),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: foreground,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "৩ জন শেয়ার করছেন" — how many passengers are sharing this
+/// train's position. Renders nothing when nobody is sharing.
+class SharerCountText extends StatelessWidget {
+  const SharerCountText({super.key, required this.count, this.style});
+
+  final int count;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count <= 0) return const SizedBox.shrink();
+    final appState = context.watch<AppState>();
+    final strings = appState.strings;
+    final label = count == 1
+        ? strings.get('sharers_count_one')
+        : strings.get('sharers_count', {
+            'n': appState.formatNumber(count),
+          });
+    return Text(label, style: style);
+  }
+}
 
 /// Green live badge for passenger-GPS positions.
 class PassengerGpsBadge extends StatelessWidget {

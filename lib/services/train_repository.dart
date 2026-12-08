@@ -139,8 +139,14 @@ class TrainRepository extends ApiService {
     if (localReport != null) best = localReport.position;
     final remoteLive = remote?.live;
     if (remoteLive != null && remoteLive.isActiveAt(now)) {
-      // Fresh server data: refresh the offline cache.
+      // Fresh server data: refresh the offline cache and feed
+      // the sharer merge (tier + sharer count include the PHP
+      // path, route-validated in the store).
       await _liveCache?.store(slug, remoteLive);
+      _liveStore.addServerReport(
+        LiveReport(train: train, position: remoteLive),
+        now: now,
+      );
       if (best == null ||
           (remoteLive.reportedAt != null &&
               best.reportedAt != null &&
@@ -180,8 +186,10 @@ class TrainRepository extends ApiService {
     try {
       final remote = await _api.getAllLive();
       for (final report in remote) {
-        // Refresh the offline cache with fresh server positions.
+        // Refresh the offline cache with fresh server positions
+        // and feed the sharer merge for tier/sharer counts.
         await _liveCache?.store(report.train.slug, report.position);
+        _liveStore.addServerReport(report, now: now);
         final existing = merged[report.train.slug];
         final remoteAt = report.position.reportedAt;
         final existingAt = existing?.position.reportedAt;
@@ -221,14 +229,17 @@ class TrainRepository extends ApiService {
     required double lng,
     double? speedKmh,
     bool recordShareEvent = true,
+    String? sharerHash,
+    DateTime? reportedAt,
   }) async {
     final now = DateTime.now();
+    final at = reportedAt ?? now;
     final train = _local.trainBySlug(slug);
     final error = LiveValidation.validateReport(
       lat: lat,
       lng: lng,
       speedKmh: speedKmh,
-      reportedAt: now,
+      reportedAt: at,
       now: now,
       trainExists: train != null,
       trainRunsToday: train == null ? false : _runsToday(train, now),
@@ -241,9 +252,10 @@ class TrainRepository extends ApiService {
       lat: lat,
       lng: lng,
       speedKmh: speedKmh,
-      reportedAt: now,
+      reportedAt: at,
       mine: true,
       recordShareEvent: recordShareEvent,
+      sharerHash: sharerHash,
     );
     // Best-effort server sync — a failed sync never blocks local sharing.
     try {
@@ -252,6 +264,7 @@ class TrainRepository extends ApiService {
         lat: lat,
         lng: lng,
         speedKmh: speedKmh,
+        reportedAt: at,
       );
     } catch (_) {
       // Offline: the local report is what the map shows.
@@ -264,6 +277,16 @@ class TrainRepository extends ApiService {
       status: 'active',
     );
   }
+
+  /// "Position right?" vote: best-effort PHP sync (the RTDB
+  /// path is primary; the local store already recorded the
+  /// vote). Returns true when the server accepted it.
+  @override
+  Future<bool> votePosition({
+    required String slug,
+    required bool confirm,
+  }) =>
+      _api.votePosition(slug: slug, confirm: confirm);
 
   bool _runsToday(TrainSummary train, DateTime now) {
     final offDay = train.offDay;

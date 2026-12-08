@@ -5,14 +5,16 @@ import '../models/station.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../services/local_data_service.dart';
+import '../services/search_match.dart';
 import '../theme/app_theme.dart';
 import '../widgets/premium.dart';
 
 /// Smart Journey route planner (v2.15.0): direct trains plus
 /// one-transfer connections from the bundled timetable, compared
 /// with plain-language reasons (fastest, fewest stops, shortest
-/// wait). Times are timetable times — labelled as such; weekly
-/// off-days are respected where the data provides them.
+/// wait). Times are timetable times — labelled as such. The
+/// planner is date-less, so weekly off-days are shown as a
+/// "{day} off" badge on each leg rather than filtered out.
 class RoutePlannerScreen extends StatefulWidget {
   const RoutePlannerScreen({super.key});
 
@@ -156,12 +158,10 @@ class _RoutePlannerScreenState extends State<RoutePlannerScreen> {
 
   String _fmt(int min, AppState state) {
     final day = min ~/ 1440;
-    final h = (min % 1440) ~/ 60;
-    final m = min % 60;
-    final hh = h.toString().padLeft(2, '0');
-    final mm = m.toString().padLeft(2, '0');
-    final base = state.formatNumber(int.parse('$hh$mm')).padLeft(4, '০');
-    final time = '${base.substring(0, 2)}:${base.substring(2)}';
+    // User's 12/24-hour preference + Bangla digits in BN mode.
+    final time = state.formatTimeOfDay(
+      DateTime(2000, 1, 1).add(Duration(minutes: min % 1440)),
+    );
     return day > 0 ? '$time (+${state.formatNumber(day)})' : time;
   }
 
@@ -174,12 +174,8 @@ class _RoutePlannerScreenState extends State<RoutePlannerScreen> {
         var query = '';
         return StatefulBuilder(
           builder: (context, setSheetState) {
-            final filtered = stations
-                .where((s) =>
-                    s.nameBn.contains(query) ||
-                    s.nameEn.toLowerCase().contains(query.toLowerCase()))
-                .take(40)
-                .toList();
+            // Spelling-tolerant ranked matching (Bangla + English).
+            final filtered = rankStations(stations, query).take(40).toList();
             return Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               child: Column(
@@ -237,16 +233,31 @@ class _RoutePlannerScreenState extends State<RoutePlannerScreen> {
                 ListTile(
                   leading: const Icon(Icons.trip_origin_rounded,
                       color: AppColors.green700),
-                  title: Text(_from?.nameBn ?? t.get('planner_from')),
+                  title: Text(
+                    _from?.nameFor(state.language) ?? t.get('planner_from'),
+                  ),
                   onTap: () async {
                     final s = await _pickStation(t.get('planner_from'));
                     if (s != null) setState(() => _from = s);
                   },
                 ),
+                Center(
+                  child: IconButton.filledTonal(
+                    icon: const Icon(Icons.swap_vert),
+                    tooltip: t.get('swap_stations'),
+                    onPressed: () => setState(() {
+                      final tmp = _from;
+                      _from = _to;
+                      _to = tmp;
+                    }),
+                  ),
+                ),
                 ListTile(
                   leading: const Icon(Icons.place_rounded,
                       color: AppColors.gold600),
-                  title: Text(_to?.nameBn ?? t.get('planner_to')),
+                  title: Text(
+                    _to?.nameFor(state.language) ?? t.get('planner_to'),
+                  ),
                   onTap: () async {
                     final s = await _pickStation(t.get('planner_to'));
                     if (s != null) setState(() => _to = s);
@@ -299,14 +310,36 @@ class _RoutePlannerScreenState extends State<RoutePlannerScreen> {
                     const SizedBox(height: 6),
                     ...o.legs.map((leg) => Padding(
                           padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            '🚆 ${state.formatNumber(int.tryParse(leg.train.trainNumber) ?? 0)} ${leg.train.nameBn} · ${leg.from.station.nameBn} ${_fmt(leg.depMin, state)} → ${leg.to.station.nameBn} ${_fmt(leg.arrMin, state)}',
-                            style: Theme.of(context).textTheme.bodyMedium,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '🚆 ${state.toBnDigits(leg.train.trainNumber)} ${leg.train.nameFor(state.language)} · ${leg.from.station.nameFor(state.language)} ${_fmt(leg.depMin, state)} → ${leg.to.station.nameFor(state.language)} ${_fmt(leg.arrMin, state)}',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                              if (leg.train.offDay != null &&
+                                  leg.train.offDay!.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Chip(
+                                    avatar: const Icon(Icons.event_busy,
+                                        size: 14),
+                                    label: Text(
+                                      t.get('off_day_badge', {
+                                        'day':
+                                            t.weekdayLabel(leg.train.offDay),
+                                      }),
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                ),
+                            ],
                           ),
                         )),
                     if (o.legs.length > 1)
                       Text(
-                        '${t.get('planner_transfer')} ${o.legs.first.to.station.nameBn} · ${t.get('planner_wait')} ${state.formatNumber(o.waitMin)}${t.get('planner_minutes')}',
+                        '${t.get('planner_transfer')} ${o.legs.first.to.station.nameFor(state.language)} · ${t.get('planner_wait')} ${state.formatNumber(o.waitMin)}${t.get('planner_minutes')}',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     if (reasons.isNotEmpty) ...[

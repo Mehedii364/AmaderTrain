@@ -70,6 +70,11 @@ class EmergencyScreen extends StatelessWidget {
             color: theme.colorScheme.primary,
             onCall: () => _call(context, '131'),
           ),
+          const SizedBox(height: 12),
+          Text(
+            strings.get('emergency_source_note'),
+            style: theme.textTheme.bodySmall,
+          ),
           const SizedBox(height: 16),
           Card(
             child: Padding(
@@ -116,8 +121,13 @@ class _EmergencyCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = context.read<AppState>().strings;
     final theme = Theme.of(context);
+    // Tapping the number (or anywhere on the card) opens the
+    // dialer, same as the call button.
     return Card(
-      child: Padding(
+      child: InkWell(
+        onTap: onCall,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
@@ -149,6 +159,7 @@ class _EmergencyCard extends StatelessWidget {
               label: Text(strings.get('emergency_call')),
             ),
           ],
+        ),
         ),
       ),
     );

@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart'
     hide NotificationSettings;
 import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -403,6 +404,102 @@ class PushNotificationService extends ChangeNotifier {
             trainSlug: alert.trainSlug,
           );
       }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Ongoing journey status notification (v2.18.0)
+  // ------------------------------------------------------------------
+
+  /// Fixed id for the ongoing journey-status notification, so
+  /// updates replace it instead of stacking.
+  static const int journeyNotificationId = 5001;
+
+  /// Low-importance channel for the ongoing journey status (kept
+  /// separate from delay alerts so the user can mute it alone).
+  static const String journeyChannelId = 'journey_status';
+
+  FlutterLocalNotificationsPlugin? _journeyPlugin;
+  bool _journeyChannelReady = false;
+  String? _journeyBodyShown;
+
+  /// Shows (or updates) the ongoing notification-bar status for a
+  /// journey the user is following or sharing: next station + ETA.
+  ///
+  /// The notification is ongoing (not swipe-dismissible) and
+  /// silent; [cancelJourneyStatus] removes it when the journey
+  /// ends or the screen closes. Without notification permission
+  /// this is a silent no-op — permission is never requested from a
+  /// refresh tick. Identical text is not re-posted.
+  ///
+  /// Uses its own plugin handle on the already-initialized
+  /// platform (LocalNotificationService.init ran at startup); it
+  /// deliberately does NOT call initialize again, which would
+  /// replace the tap callbacks LocalNotificationService registered.
+  Future<void> showJourneyStatus({
+    required String title,
+    required String body,
+    required String trainSlug,
+  }) async {
+    if (body == _journeyBodyShown) return;
+    final local = _localNotifications;
+    if (local == null) return;
+    try {
+      if (!await local.areNotificationsEnabled()) return;
+      final plugin = _journeyPlugin ??= FlutterLocalNotificationsPlugin();
+      if (!_journeyChannelReady) {
+        final android = plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        await android?.createNotificationChannel(
+          AndroidNotificationChannel(
+            journeyChannelId,
+            _strings.get('notif_channel_journey'),
+            description: _strings.get('notif_channel_journey_desc'),
+            importance: Importance.low,
+          ),
+        );
+        _journeyChannelReady = true;
+      }
+      final details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          journeyChannelId,
+          _strings.get('notif_channel_journey'),
+          channelDescription: _strings.get('notif_channel_journey_desc'),
+          importance: Importance.low,
+          priority: Priority.low,
+          ongoing: true,
+          autoCancel: false,
+          onlyAlertOnce: true,
+          visibility: NotificationVisibility.public,
+          icon: '@mipmap/ic_launcher',
+          styleInformation: BigTextStyleInformation(body),
+        ),
+        iOS: const DarwinNotificationDetails(
+          presentAlert: false,
+          presentBadge: false,
+          presentSound: false,
+        ),
+      );
+      await plugin.show(
+        journeyNotificationId,
+        title,
+        body,
+        details,
+        payload: LocalNotificationService.trainPayload(trainSlug),
+      );
+      _journeyBodyShown = body;
+    } catch (error) {
+      debugPrint('Push: showJourneyStatus failed: $error');
+    }
+  }
+
+  /// Removes the ongoing journey-status notification.
+  Future<void> cancelJourneyStatus() async {
+    _journeyBodyShown = null;
+    try {
+      await _journeyPlugin?.cancel(journeyNotificationId);
+    } catch (error) {
+      debugPrint('Push: cancelJourneyStatus failed: $error');
     }
   }
 

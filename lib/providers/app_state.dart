@@ -99,9 +99,26 @@ class AppState extends ChangeNotifier {
     return DateFormat('h:mm a', _dateLocale).format(time);
   }
 
-  /// Formats an integer with Bangla digits in Bangla mode.
-  String formatNumber(int value) {
-    final text = '$value';
+  /// Formats a bundled timetable time ("HH:mm" or "HH:mm:ss")
+  /// with the user's 12/24-hour preference and Bangla digits in
+  /// Bangla mode. Unparseable input is returned unchanged —
+  /// never replaced by an invented time.
+  String formatTimetableTime(String? hhmm) {
+    if (hhmm == null) return '';
+    final parts = hhmm.trim().split(':');
+    if (parts.length < 2) return hhmm;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return hhmm;
+    return formatTimeOfDay(
+      DateTime(2000, 1, 1, hour % 24, minute % 60),
+    );
+  }
+
+  /// Converts Latin digits in [text] to Bangla digits in Bangla
+  /// mode; returns [text] unchanged in English mode. Use for
+  /// train numbers, dates and other digit-bearing labels.
+  String toBnDigits(String text) {
     if (_language != 'bn') return text;
     const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
     return text.replaceAllMapped(
@@ -109,6 +126,9 @@ class AppState extends ChangeNotifier {
       (m) => banglaDigits[int.parse(m.group(0)!)],
     );
   }
+
+  /// Formats an integer with Bangla digits in Bangla mode.
+  String formatNumber(int value) => toBnDigits('$value');
 
   Future<void> setLanguage(String language) async {
     if (language != 'en' && language != 'bn') return;

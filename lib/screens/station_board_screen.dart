@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/coach_formation.dart';
@@ -12,6 +12,7 @@ import '../providers/app_state.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
 import '../services/local_data_service.dart';
+import '../services/station_zone.dart';
 import '../widgets/coach_strip.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
@@ -46,6 +47,7 @@ class _BoardData {
     required this.liveSlugs,
     required this.isJunction,
     required this.district,
+    required this.zone,
   });
 
   final Station station;
@@ -55,6 +57,10 @@ class _BoardData {
   final Set<String> liveSlugs;
   final bool isJunction;
   final String? district;
+
+  /// Bangladesh Railway zone from the verified district
+  /// (district-based estimate; unknown when no district).
+  final StationZone zone;
 }
 
 class _StationBoardScreenState extends State<StationBoardScreen> {
@@ -98,6 +104,7 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
       liveSlugs: liveSlugs,
       isJunction: meta?.junction ?? false,
       district: meta?.districtFor(language),
+      zone: local.zoneOf(station),
     );
   }
 
@@ -144,7 +151,7 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
               message: strings.get('no_results_detail'),
             );
           }
-          return _buildBoard(context, data, strings, lang);
+          return _buildBoard(context, data, appState, strings, lang);
         },
       ),
     );
@@ -153,6 +160,7 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
   Widget _buildBoard(
     BuildContext context,
     _BoardData data,
+    AppState appState,
     AppStrings strings,
     String lang,
   ) {
@@ -189,7 +197,20 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
                     '${strings.get('district')}: ${data.district}',
                 color: AppColors.green700,
               ),
+            if (data.zone != StationZone.unknown)
+              _badge(
+                icon: Icons.alt_route,
+                label: strings.get(
+                  data.zone == StationZone.east ? 'zone_east' : 'zone_west',
+                ),
+                color: AppColors.green700,
+              ),
           ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          strings.get('zone_basis_note'),
+          style: Theme.of(context).textTheme.bodySmall,
         ),
         if (station.statusStringKey != null) ...[
           const SizedBox(height: 4),
@@ -201,6 +222,42 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
                 ?.copyWith(color: Colors.orange.shade800),
           ),
         ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (station.hasCoordinates)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.directions, size: 18),
+                label: Text(strings.get('directions')),
+                onPressed: () => _openDirections(station, strings),
+              ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.rate_review_outlined, size: 18),
+              label: Text(strings.get('report_correction')),
+              onPressed: () => Navigator.pushNamed(
+                context,
+                '/feedback',
+                arguments: <String, String?>{
+                  'prefill': strings.get('correction_prefill_station', {
+                    'name': station.nameFor(lang),
+                    'slug': station.slug,
+                  }),
+                  'kind': 'problem',
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          station.hasCoordinates
+              ? strings.get('correction_verify_note')
+              : '${strings.get('coords_unverified_note')} '
+                  '${strings.get('correction_verify_note')}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         const SizedBox(height: 16),
         // Station guide: onward travel with estimated fares
         // (curated for major stations; generic elsewhere).
@@ -266,6 +323,7 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
           ...day.entries.map(
             (entry) => _entryTile(
               entry,
+              appState,
               strings,
               lang,
               isNext: next != null &&
@@ -339,6 +397,7 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
 
   Widget _entryTile(
     StationDayEntry entry,
+    AppState appState,
     AppStrings strings,
     String lang, {
     required bool isNext,
@@ -346,12 +405,12 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
     required bool hasGps,
   }) {
     final train = entry.train;
-    final timeFormat = DateFormat.Hm();
+    // User's 12/24-hour preference + Bangla digits in BN mode.
     final times = [
       if (entry.arrivalAt != null)
-        '${strings.get('arrival')}: ${timeFormat.format(entry.arrivalAt!)}',
+        '${strings.get('arrival')}: ${appState.formatTimeOfDay(entry.arrivalAt!)}',
       if (entry.departureAt != null)
-        '${strings.get('departure')}: ${timeFormat.format(entry.departureAt!)}',
+        '${strings.get('departure')}: ${appState.formatTimeOfDay(entry.departureAt!)}',
     ].join('  ·  ');
 
     final content = Card(
@@ -362,7 +421,9 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
         children: [
           ListTile(
             leading: const Icon(Icons.train),
-            title: Text('${train.nameFor(lang)} (${train.trainNumber})'),
+            title: Text(
+              '${train.nameFor(lang)} (${appState.toBnDigits(train.trainNumber)})',
+            ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -374,17 +435,19 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
                   '${strings.get('platform')}: '
                   '${strings.platformUnknown}',
                 ),
-                if (train.offDay != null)
-                  Text(
-                    strings.get('weekly_off_day', {
-                      'day': strings.weekdayLabel(train.offDay),
-                    }),
-                  ),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
                   children: [
+                    if (train.offDay != null && train.offDay!.isNotEmpty)
+                      _badge(
+                        icon: Icons.event_busy,
+                        label: strings.get('off_day_badge', {
+                          'day': strings.weekdayLabel(train.offDay),
+                        }),
+                        color: Colors.orange.shade800,
+                      ),
                     if (isNext)
                       _badge(
                         icon: Icons.navigation,
@@ -422,7 +485,7 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.view_week_outlined, size: 18),
                 label: Text(strings.get('platform_where_coach')),
-                onPressed: () => _showCoachSheet(train, strings, lang),
+                onPressed: () => _showCoachSheet(train, appState, strings, lang),
               ),
             ),
           ),
@@ -433,10 +496,43 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
     return isPast ? Opacity(opacity: 0.65, child: content) : content;
   }
 
+  /// Opens the phone's map app at the station's verified
+  /// coordinates (geo: intent, web-maps fallback). Only called
+  /// when coordinates exist — unverified stations get a note
+  /// instead of a button.
+  Future<void> _openDirections(Station station, AppStrings strings) async {
+    final lat = station.lat!;
+    final lng = station.lng!;
+    final label = Uri.encodeComponent('${station.nameEn} Railway Station');
+    final geo = Uri.parse('geo:$lat,$lng?q=$lat,$lng($label)');
+    var opened = false;
+    try {
+      opened = await launchUrl(geo, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened) {
+      final web = Uri.parse(
+        'https://www.google.com/maps/search/?api=1&query=$lat,$lng',
+      );
+      try {
+        opened = await launchUrl(web, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        opened = false;
+      }
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.get('directions_failed'))),
+      );
+    }
+  }
+
   /// "বগি কোথায় দাঁড়াবে" — coach strip + platform diagram sheet
   /// for one train at this station (typical formation, labelled).
   void _showCoachSheet(
     TrainSummary train,
+    AppState appState,
     AppStrings strings,
     String lang,
   ) {
@@ -457,7 +553,7 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
                   children: [
                     Text(
                       '${train.nameFor(lang)} '
-                      '(${train.trainNumber})',
+                      '(${appState.toBnDigits(train.trainNumber)})',
                       style: Theme.of(sheetContext).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 12),

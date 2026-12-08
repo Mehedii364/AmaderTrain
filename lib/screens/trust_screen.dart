@@ -24,6 +24,13 @@ class TrustScreen extends StatelessWidget {
   static const String deleteAccountUrl =
       'https://amadertrain.site.je/delete-account.html';
 
+  /// Primary data sources (v2.18.0 source links).
+  static const String timetableUrl = 'https://railway.gov.bd';
+  static const String eticketUrl = 'https://eticket.railway.gov.bd';
+  static const String osmUrl = 'https://www.openstreetmap.org/copyright';
+  static const String codAbUrl =
+      'https://data.humdata.org/dataset/cod-ab-bgd';
+
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
@@ -50,6 +57,54 @@ class TrustScreen extends StatelessWidget {
             body: '${strings.get('trust_timetable_body')}\n\n'
                 '${strings.get('trust_fare_body')}\n\n'
                 '${strings.get('trust_map_body')}',
+            actions: [
+              OutlinedButton.icon(
+                onPressed: () => _open(context, timetableUrl),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(strings.get('trust_link_timetable')),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _open(context, eticketUrl),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(strings.get('trust_link_eticket')),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _open(context, osmUrl),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(strings.get('trust_link_osm')),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _open(context, codAbUrl),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(strings.get('trust_link_codab')),
+              ),
+            ],
+          ),
+          _section(
+            context,
+            icon: Icons.help_outline,
+            title: strings.get('trust_unknown_title'),
+            body: strings.get('trust_unknown_body'),
+          ),
+          _section(
+            context,
+            icon: Icons.rate_review_outlined,
+            title: strings.get('report_correction'),
+            body: strings.get('trust_correction_body'),
+            actions: [
+              FilledButton.icon(
+                onPressed: () => Navigator.pushNamed(
+                  context,
+                  '/feedback',
+                  arguments: const <String, String?>{'kind': 'problem'},
+                ),
+                icon: const Icon(Icons.send_outlined, size: 18),
+                label: Text(strings.get('report_correction')),
+              ),
+            ],
           ),
           _section(
             context,

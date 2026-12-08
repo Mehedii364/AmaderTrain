@@ -64,7 +64,7 @@ class TrainCard extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 2),
                         color: AppColors.green900.withValues(alpha: 0.72),
                         child: Text(
-                          train.trainNumber,
+                          appState.toBnDigits(train.trainNumber),
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 11,
@@ -126,7 +126,11 @@ class TrainCard extends StatelessWidget {
                       if (train.offDay != null && train.offDay!.isNotEmpty)
                         _chip(
                           context,
-                          '${strings.get('off_day')}: ${strings.weekdayLabel(train.offDay)}',
+                          strings.get('off_day_badge', {
+                            'day': strings.weekdayLabel(train.offDay),
+                          }),
+                          warning: true,
+                          icon: Icons.event_busy,
                         ),
                       _chip(
                         context,
@@ -154,22 +158,37 @@ class TrainCard extends StatelessWidget {
     );
   }
 
-  Widget _chip(BuildContext context, String label, {bool warning = false}) {
+  Widget _chip(
+    BuildContext context,
+    String label, {
+    bool warning = false,
+    IconData? icon,
+  }) {
     final scheme = Theme.of(context).colorScheme;
+    final color =
+        warning ? scheme.onErrorContainer : scheme.onPrimaryContainer;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: warning ? scheme.errorContainer : scheme.primaryContainer,
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color:
-              warning ? scheme.onErrorContainer : scheme.onPrimaryContainer,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: color),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ],
       ),
     );
   }

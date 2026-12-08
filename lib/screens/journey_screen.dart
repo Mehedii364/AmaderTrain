@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/journey.dart';
 import '../models/points.dart';
@@ -10,17 +11,22 @@ import '../models/scenic_spots.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../theme/app_theme.dart';
+import '../map/track_geometry.dart';
 import '../services/alert_service.dart';
 import '../services/api_service.dart';
 import '../services/history_service.dart';
 import '../services/live_report_store.dart';
+import '../services/local_data_service.dart';
 import '../services/notification_settings_service.dart';
 import '../services/points_service.dart';
+// Prefixed: punctuality + GPS position math.
+import '../services/punctuality_service.dart' as punct;
+import '../services/push_notification_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/journey_share_button.dart';
-import '../widgets/live_badge.dart';
 import '../widgets/live_widgets.dart';
+import '../widgets/position_source_badge.dart';
 import '../widgets/scenic_spots_card.dart';
 import '../widgets/station_alarm_card.dart';
 import '../widgets/timetable_pdf_button.dart';
@@ -58,6 +64,35 @@ class _JourneyScreenState extends State<JourneyScreen> {
   final ScrollController _routeScrollController = ScrollController();
   final GlobalKey _nextStopKey = GlobalKey();
 
+  // Live evidence (v2.18.0): GPS route position, effective delay
+  // and ETA uncertainty, refreshed on every tick.
+  bool _hasGps = false;
+  DateTime? _gpsReportedAt;
+  double? _gpsRouteKm;
+  int? _effectiveDelay;
+  TrackGeometry? _geometry;
+  final punct.PunctualityService _punctuality = punct.PunctualityService();
+
+  // Voice station announcements (AI voice, default off).
+  bool _voiceOn = false;
+  final FlutterTts _tts = FlutterTts();
+  bool _ttsReady = false;
+  int? _lastAnnouncedIndex;
+  static const String _voiceAnnounceKey = 'voice_announce_enabled';
+
+  String? _lastJourneyNotifBody;
+
+  bool get _gpsValidated => _gpsRouteKm != null;
+
+  // Route-validated GPS earns a single ETA time; anything else
+  // shows the contract uncertainty as a range.
+  int get _uncertainty => _gpsValidated
+      ? 0
+      : etaUncertaintyMinutes(
+          gpsValidated: _gpsValidated,
+          hasGps: _hasGps,
+        );
+
   @override
   void initState() {
     super.initState();
@@ -67,6 +102,8 @@ class _JourneyScreenState extends State<JourneyScreen> {
       DateTime.now().day,
     );
     _future = context.read<ApiService>().getTrainDetail(widget.slug);
+    unawaited(_punctuality.load());
+    unawaited(_loadVoicePreference());
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
     // Record the trip in history once (opening the journey counts as a
     // tracked trip), so the profile stats stay honest.
@@ -88,7 +125,155 @@ class _JourneyScreenState extends State<JourneyScreen> {
   void dispose() {
     _timer?.cancel();
     _routeScrollController.dispose();
+    unawaited(_stopTts());
+    _cancelJourneyNotification();
     super.dispose();
+  }
+
+  Future<void> _loadVoicePreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() => _voiceOn = prefs.getBool(_voiceAnnounceKey) ?? false);
+    } catch (_) {}
+  }
+
+  Future<void> _setVoiceOn(bool on, TrainDetail detail) async {
+    setState(() => _voiceOn = on);
+    if (!on) {
+      _lastAnnouncedIndex = null;
+      try {
+        await _tts.stop();
+      } catch (_) {}
+    } else {
+      _lastAnnouncedIndex = null;
+      final progress = _progress;
+      if (progress != null) _maybeAnnounce(detail, progress);
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_voiceAnnounceKey, on);
+    } catch (_) {}
+  }
+
+  Future<void> _stopTts() async {
+    try {
+      await _tts.stop();
+    } catch (_) {}
+  }
+
+  Future<void> _ensureTts() async {
+    if (_ttsReady) return;
+    try {
+      await _tts.setLanguage('bn-BD');
+      await _tts.setSpeechRate(0.45);
+      await _tts.setPitch(0.9);
+      _ttsReady = true;
+    } catch (_) {
+      _ttsReady = false;
+    }
+  }
+
+  /// Speaks the next station (name + distance, Bangla, AI voice)
+  /// once per station change. No-op while the toggle is off.
+  void _maybeAnnounce(TrainDetail detail, JourneyProgress progress) {
+    if (!_voiceOn || !mounted) return;
+    final nextIndex = progress.nextStopIndex;
+    final nextStop = progress.nextStop;
+    if (nextIndex == null || nextStop == null) return;
+    if (nextIndex == _lastAnnouncedIndex) return;
+    _lastAnnouncedIndex = nextIndex;
+    final name = nextStop.station.nameBn.isNotEmpty
+        ? nextStop.station.nameBn
+        : nextStop.station.nameEn;
+    final km = distanceToNextKm(
+      detail.stops,
+      progress.lastPassedIndex,
+      nextIndex,
+    );
+    final fmtNum = context.read<AppState>().formatNumber;
+    final text = km == null
+        ? 'পরের স্টেশন $name।'
+        : 'পরের স্টেশন $name। আনুমানিক ${fmtNum(km.round())} কিলোমিটার দূরে।';
+    unawaited(() async {
+      await _ensureTts();
+      if (!_ttsReady || !mounted || !_voiceOn) return;
+      try {
+        await _tts.speak(text);
+      } catch (_) {}
+    }());
+  }
+
+  /// Ongoing notification-bar status for this journey (next
+  /// station + ETA). Silent no-op without notification permission.
+  void _updateJourneyNotification(
+    TrainDetail detail,
+    JourneyProgress progress,
+  ) {
+    final strings = context.read<AppState>().strings;
+    final lang = context.read<AppState>().language;
+    final nextStop = progress.nextStop;
+    if (nextStop == null) {
+      // Journey finished: no ongoing status to show.
+      _cancelJourneyNotification();
+      return;
+    }
+    final eta = nextStopEta(
+      stops: detail.stops,
+      journeyDate: _journeyDate,
+      progress: progress,
+    );
+    final body = strings.get('journey_notif_body', {
+      'station': nextStop.station.nameFor(lang),
+      'eta': eta == null
+          ? strings.get('unknown_data')
+          : _etaText(strings, eta),
+    });
+    if (body == _lastJourneyNotifBody) return;
+    _lastJourneyNotifBody = body;
+    PushNotificationService? push;
+    try {
+      push = context.read<PushNotificationService>();
+    } on ProviderNotFoundException {
+      return;
+    }
+    unawaited(push.showJourneyStatus(
+      title: strings.get('journey_notif_title', {
+        'train':
+            '${detail.train.nameFor(lang)} (${detail.train.trainNumber})',
+      }),
+      body: body,
+      trainSlug: widget.slug,
+    ));
+  }
+
+  void _cancelJourneyNotification() {
+    _lastJourneyNotifBody = null;
+    try {
+      unawaited(
+        context.read<PushNotificationService>().cancelJourneyStatus(),
+      );
+    } on ProviderNotFoundException {
+      // No push service in this tree (tests): nothing to cancel.
+    }
+  }
+
+  /// ETA text with evidence label: single time when the GPS
+  /// position is route-validated, a from–to range otherwise.
+  String _etaText(dynamic strings, DateTime eta) {
+    final appState = context.read<AppState>();
+    final range = punct.etaRange(eta, _uncertainty);
+    final basis = strings.get(
+      _gpsValidated ? 'eta_live_basis' : 'eta_timetable_basis',
+    ) as String;
+    if (!range.isRange) {
+      return '${appState.formatTimeOfDay(eta)} · $basis';
+    }
+    final between = strings.get('eta_between', {
+      'from': appState.formatTimeOfDay(range.from),
+      'to': appState.formatTimeOfDay(range.to),
+    }) as String;
+    return '$between · $basis';
   }
 
   Future<void> _tick() async {
@@ -99,16 +284,60 @@ class _JourneyScreenState extends State<JourneyScreen> {
       final liveStatus =
           await context.read<ApiService>().getTrainLive(widget.slug);
       if (!mounted) return;
+      final now = DateTime.now();
+      final live = liveStatus.live;
+      final hasGps = live != null && live.isActiveAt(now);
+      // Rail geometry for route-validating the GPS position.
+      if (_geometry == null) {
+        try {
+          final local = context.read<LocalDataService>();
+          await local.ensureLoaded();
+          _geometry = local.trackGeometry;
+        } on ProviderNotFoundException {
+          _geometry = null;
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      final routeKm = (hasGps && live != null)
+          ? punct.routeKmForPosition(
+              stops: detail.stops,
+              lat: live.lat,
+              lng: live.lng,
+              geometry: _geometry,
+            )
+          : null;
       final progress = JourneyProgress.compute(
         stops: detail.stops,
         journeyDate: _journeyDate,
-        now: DateTime.now(),
+        now: now,
         live: liveStatus.live,
       );
+      final gpsDelay = delayMinutesFromGps(
+        stops: detail.stops,
+        journeyDate: _journeyDate,
+        gpsRouteKm: routeKm,
+        now: now,
+      );
+      final effectiveDelay = gpsDelay ?? progress.delayMinutes;
       setState(() {
         _progress = progress;
         _speedKmh = liveStatus.live?.speedKmh;
+        _hasGps = hasGps;
+        _gpsReportedAt = live?.reportedAt;
+        _gpsRouteKm = routeKm;
+        _effectiveDelay = effectiveDelay;
       });
+      // Punctuality: one GPS-verified observation per day (the
+      // store dedupes), recorded only from real GPS evidence.
+      if (hasGps && effectiveDelay != null) {
+        await _punctuality.record(
+          trainSlug: widget.slug,
+          delayMinutes: effectiveDelay,
+          at: now,
+        );
+      }
+      _maybeAnnounce(detail, progress);
+      _updateJourneyNotification(detail, progress);
       // Evaluate due station alerts (arrival / departure / distance /
       // pre-departure) against this progress. Disabled alert types in
       // the user's notification settings never fire.
@@ -152,6 +381,11 @@ class _JourneyScreenState extends State<JourneyScreen> {
       _future = context.read<ApiService>().getTrainDetail(widget.slug);
       _progress = null;
       _speedKmh = null;
+      _hasGps = false;
+      _gpsReportedAt = null;
+      _gpsRouteKm = null;
+      _effectiveDelay = null;
+      _lastAnnouncedIndex = null;
     });
     _tick();
   }
@@ -229,7 +463,9 @@ class _JourneyScreenState extends State<JourneyScreen> {
                           : null,
                       caption: strings.get('photo_symbolic_caption'),
                       height: 170,
-                      trailing: hasLive ? const LiveBadge() : null,
+                      trailing: hasLive
+                          ? Flexible(child: _tierBadge(onDark: true))
+                          : null,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -357,8 +593,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
         ? null
         : eta == null
             ? strings.get('unknown_data')
-            : '${context.read<AppState>().formatTimeOfDay(eta)} · '
-                '${strings.get(etaIsLiveCorrected(progress) ? 'eta_live_basis' : 'eta_timetable_basis')}';
+            : _etaText(strings, eta);
 
     return Card(
       child: Padding(
@@ -368,11 +603,8 @@ class _JourneyScreenState extends State<JourneyScreen> {
           children: [
             Row(
               children: [
-                if (hasLive)
-                  const LiveBadge()
-                else
-                  _estimateChip(context, strings),
-                const Spacer(),
+                Expanded(child: _tierBadge()),
+                const SizedBox(width: 8),
                 Text(
                   '${context.read<AppState>().formatNumber(percent)}%',
                   style: Theme.of(context)
@@ -458,44 +690,43 @@ class _JourneyScreenState extends State<JourneyScreen> {
                 null,
               ),
             ],
+            const SizedBox(height: 8),
+            // Voice station announcements (AI voice, default off).
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.record_voice_over_outlined),
+              title: Text(strings.get('voice_announce')),
+              subtitle: Text(
+                '${strings.get('ai_voice_label')} · '
+                '${strings.get('voice_announce_note')}',
+              ),
+              value: _voiceOn,
+              onChanged: (on) => _setVoiceOn(on, detail),
+            ),
           ],
         ),
       ),
     );
   }
 
-  String _delayText(JourneyProgress progress, dynamic strings) {
-    final delay = progress.delayMinutes;
-    if (delay == null) return strings.get('not_available');
-    if (delay == 0) return strings.get('on_time');
-    if (delay < 0) return strings.get('minutes_early', {'n': '${-delay}'});
-    return strings.get('minutes_late', {'n': '$delay'});
+  /// Source tier badge (tier + age/basis + sharer count) for the
+  /// current live evidence.
+  Widget _tierBadge({bool onDark = false}) {
+    return SourceTierBadge(
+      slug: widget.slug,
+      hasGps: _hasGps,
+      routeValidated: _gpsValidated,
+      reportedAt: _gpsReportedAt,
+      onDark: onDark,
+    );
   }
 
-  Widget _estimateChip(BuildContext context, dynamic strings) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade200,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade400),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.schedule, size: 14, color: Colors.grey.shade800),
-          const SizedBox(width: 4),
-          Text(
-            strings.get('estimated'),
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Colors.grey.shade800,
-            ),
-          ),
-        ],
-      ),
-    );
+  String _delayText(JourneyProgress progress, dynamic strings) {
+    final delay = _effectiveDelay ?? progress.delayMinutes;
+    if (delay == null) return strings.get('unknown_data');
+    if (delay == 0) return strings.get('on_time');
+    if (delay < 0) return strings.get('minutes_early', {'n': '${-delay}'});
+    return strings.get('approx_delay_minutes', {'n': '$delay'});
   }
 
   /// "Leave by" helper (v2.15.0): origin departure minus the
@@ -643,6 +874,10 @@ class _JourneyScreenState extends State<JourneyScreen> {
           ),
         ],
         const SizedBox(height: 8),
+        // "সামনে কোন স্টেশন": remaining stations with km to go
+        // and ETA ranges (v2.18.0).
+        _stationsAheadCard(context, detail, progress, strings, lang),
+        const SizedBox(height: 8),
         if (passedCount > 0)
           ExpansionTile(
             title: Text(
@@ -684,6 +919,133 @@ class _JourneyScreenState extends State<JourneyScreen> {
     );
   }
 
+  /// "সামনে কোন স্টেশন" (v2.18.0): every remaining station to
+  /// the destination with km to go and an ETA range. Distances
+  /// come from verified timetable distances (GPS route-km when
+  /// available, else the last passed stop); unknown distances say
+  /// "যাচাই বাকি" — never invented. Passed stations live in the
+  /// collapsible, dimmed section below.
+  Widget _stationsAheadCard(
+    BuildContext context,
+    TrainDetail detail,
+    JourneyProgress progress,
+    dynamic strings,
+    String lang,
+  ) {
+    final stops = detail.stops;
+    final startIndex = progress.nextStopIndex ??
+        (progress.isFinished ? stops.length : 0);
+    if (startIndex >= stops.length) return const SizedBox.shrink();
+
+    double? currentKm = _gpsRouteKm;
+    if (currentKm == null) {
+      final lastPassed = progress.lastPassedIndex;
+      if (lastPassed != null) {
+        currentKm = stops[lastPassed].distanceKm;
+      } else {
+        currentKm = stops.first.distanceKm;
+      }
+    }
+    final delay = _effectiveDelay ?? progress.delayMinutes ?? 0;
+    final fmtNum = context.read<AppState>().formatNumber;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.signpost_outlined, size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  strings.get('stations_ahead'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (var i = startIndex; i < stops.length; i++)
+              _aheadRow(
+                context,
+                stops[i],
+                isNext: i == progress.nextStopIndex,
+                kmRemaining: (stops[i].distanceKm != null &&
+                        currentKm != null)
+                    ? (stops[i].distanceKm! - currentKm)
+                        .clamp(0.0, double.infinity)
+                    : null,
+                etaText: _aheadEtaText(stops[i], delay, strings),
+                strings: strings,
+                lang: lang,
+                fmtNum: fmtNum,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _aheadEtaText(TrainStop stop, int delay, dynamic strings) {
+    final scheduled = stopDateTime(stop, _journeyDate, useArrival: true) ??
+        stopDateTime(stop, _journeyDate, useArrival: false);
+    if (scheduled == null) return strings.get('stop_time_unverified');
+    return _etaText(strings, scheduled.add(Duration(minutes: delay)));
+  }
+
+  Widget _aheadRow(
+    BuildContext context,
+    TrainStop stop, {
+    required bool isNext,
+    required double? kmRemaining,
+    required String etaText,
+    required dynamic strings,
+    required String lang,
+    required String Function(int) fmtNum,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isNext ? Icons.navigation : Icons.circle_outlined,
+            size: 16,
+            color: isNext ? Theme.of(context).colorScheme.primary : null,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  stop.station.nameFor(lang),
+                  style: TextStyle(
+                    fontWeight: isNext ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+                Text(
+                  etaText,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            kmRemaining == null
+                ? strings.get('not_verified')
+                : strings.get('km_to_go', {
+                    'n': fmtNum(kmRemaining.round()),
+                  }),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Scrolls the route timeline to the train's current position
   /// (the next stop).
   void _jumpToTrain() {
@@ -697,15 +1059,21 @@ class _JourneyScreenState extends State<JourneyScreen> {
   }
 
   /// Expected time at a stop = scheduled time + current delay, only
-  /// when a live report lets us compute the delay. Null otherwise —
-  /// the tile then shows the scheduled time only.
+  /// when a live report lets us compute the delay. Shown as a
+  /// from–to range unless the GPS position is route-validated.
+  /// Null otherwise — the tile then shows the scheduled time only.
   String? _expectedTime(TrainStop stop, JourneyProgress progress) {
-    final delay = progress.delayMinutes;
+    final delay = _effectiveDelay ?? progress.delayMinutes;
     if (delay == null) return null;
     final scheduled = stopDateTime(stop, _journeyDate, useArrival: true) ??
         stopDateTime(stop, _journeyDate, useArrival: false);
     if (scheduled == null) return null;
-    return DateFormat.Hm().format(scheduled.add(Duration(minutes: delay)));
+    final eta = scheduled.add(Duration(minutes: delay));
+    final appState = context.read<AppState>();
+    final range = punct.etaRange(eta, _uncertainty);
+    if (!range.isRange) return appState.formatTimeOfDay(eta);
+    return '${appState.formatTimeOfDay(range.from)}–'
+        '${appState.formatTimeOfDay(range.to)}';
   }
 
   Widget _timelineTile(
@@ -724,7 +1092,10 @@ class _JourneyScreenState extends State<JourneyScreen> {
     final expected = _expectedTime(stop, progress);
     final scheduled = stop.arrivalTime ?? stop.departureTime;
 
-    return Card(
+    // Passed stations render dimmed so the road ahead stands out.
+    return Opacity(
+      opacity: passed ? 0.55 : 1,
+      child: Card(
       key: key,
       color: isNext
           ? Theme.of(context).colorScheme.primaryContainer
@@ -797,6 +1168,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
                 ? const Icon(Icons.navigation, color: Colors.blue)
                 : null,
       ),
+      ),
     );
   }
 
@@ -817,7 +1189,11 @@ class _JourneyScreenState extends State<JourneyScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (hasLive) const LiveBadge() else _noLiveCard(strings),
+        _tierBadge(),
+        if (!hasLive) ...[
+          const SizedBox(height: 12),
+          _noLiveCard(strings),
+        ],
         const SizedBox(height: 16),
         LinearProgressIndicator(
           value: progress.progressFraction,
@@ -852,12 +1228,22 @@ class _JourneyScreenState extends State<JourneyScreen> {
                 progress.nextStop!.departureTime ??
                 '—',
           ),
-          if (progress.expectedArrivalNextStop != null)
+          if (nextStopEta(
+                stops: detail.stops,
+                journeyDate: _journeyDate,
+                progress: progress,
+              ) !=
+              null)
             _infoRow(
               strings.get('expected_time'),
-              context.read<AppState>().formatTimeOfDay(
-                    progress.expectedArrivalNextStop!,
-                  ),
+              _etaText(
+                strings,
+                nextStopEta(
+                  stops: detail.stops,
+                  journeyDate: _journeyDate,
+                  progress: progress,
+                )!,
+              ),
             ),
         ],
         _infoRow(

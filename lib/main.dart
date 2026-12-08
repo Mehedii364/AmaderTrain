@@ -76,6 +76,7 @@ Future<void> main() async {
     store: liveStore,
     local: local,
     prefs: prefs,
+    connectivity: connectivity,
   );
   final auth = AuthService(repository);
   unawaited(auth.checkSession());

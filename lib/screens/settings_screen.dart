@@ -145,6 +145,15 @@ class SettingsScreen extends StatelessWidget {
               }
             },
           ),
+          Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: Text(
+              strings.get('clock_preview', {
+                'time': appState.formatTimeOfDay(DateTime(2000, 1, 1, 13, 5)),
+              }),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
           const SizedBox(height: 16),
           Text(
             strings.get('train_color'),

@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../widgets/error_view.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 import '../l10n/app_strings.dart';
@@ -22,8 +25,16 @@ import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/live_report_store.dart';
 import '../services/local_data_service.dart';
+import '../services/location_service.dart';
+import '../services/passenger_gps_service.dart';
+// Prefixed: punctuality + GPS position math (route-km, dwell,
+// segment distances); delay/ETA contract math lives in journey.dart.
+
+import '../services/punctuality_service.dart' as punct;
+import '../services/push_notification_service.dart';
 import '../widgets/live_widgets.dart';
 import '../widgets/passenger_gps_badge.dart';
+import '../widgets/position_source_badge.dart';
 
 /// Live map of trains with real map tiles.
 ///
@@ -45,6 +56,40 @@ import '../widgets/passenger_gps_badge.dart';
 ///
 /// Tiles need internet. When they fail to load, the map falls back to
 /// an offline view (markers on a plain background) with a notice.
+///
+/// Refresh modes (v2.18.0): Fast (15 s), Standard (60 s), Eco
+/// (5 min — Data Saver: fewer refreshes, less mobile data) and
+/// Manual (refresh button only). The choice is persisted. Marker
+/// animation between refreshes is local computation and costs no
+/// data in any mode.
+enum MapRefreshMode { fast, standard, eco, manual }
+
+extension MapRefreshModeX on MapRefreshMode {
+  /// Network refresh interval, or null for Manual.
+  Duration? get interval => switch (this) {
+        MapRefreshMode.fast => const Duration(seconds: 15),
+        MapRefreshMode.standard => const Duration(seconds: 60),
+        MapRefreshMode.eco => const Duration(minutes: 5),
+        MapRefreshMode.manual => null,
+      };
+
+  String get storageKey => name;
+
+  String get labelKey => switch (this) {
+        MapRefreshMode.fast => 'refresh_mode_fast',
+        MapRefreshMode.standard => 'refresh_mode_standard',
+        MapRefreshMode.eco => 'refresh_mode_eco',
+        MapRefreshMode.manual => 'refresh_mode_manual',
+      };
+
+  static MapRefreshMode fromStorage(String? raw) => switch (raw) {
+        'fast' => MapRefreshMode.fast,
+        'eco' => MapRefreshMode.eco,
+        'manual' => MapRefreshMode.manual,
+        _ => MapRefreshMode.standard,
+      };
+}
+
 class LiveMapScreen extends StatefulWidget {
   const LiveMapScreen({super.key});
 
@@ -93,9 +138,36 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   Map<String, LatLng> _liveTo = {};
   DateTime _liveAnimStart = DateTime.now();
 
-  /// Travel direction per train (true = heading east). The train
-  /// illustration faces the way the train is moving.
-  Map<String, bool> _facingEast = {};
+  /// Travel bearing per train in degrees (0 = north, 90 = east),
+  /// from the train's actual movement along the rail line. The
+  /// marker arrow rotates to this bearing; the train illustration
+  /// flips east/west by its eastward component.
+  Map<String, double> _bearings = {};
+
+  /// Network refresh mode (v2.18.0), persisted in SharedPreferences.
+  MapRefreshMode _refreshMode = MapRefreshMode.standard;
+  static const String _refreshModeKey = 'live_map_refresh_mode';
+  static const String _voiceAnnounceKey = 'voice_announce_enabled';
+
+  /// "My position vs train" (v2.18.0): the user's own GPS marker,
+  /// shown only after an explicit toggle + permission grant.
+  bool _showMyLocation = false;
+  bool _locating = false;
+  LatLng? _myPosition;
+  double? _myAccuracyM;
+
+  /// Voice station announcements (AI voice, default off).
+  bool _voiceOn = false;
+  final FlutterTts _tts = FlutterTts();
+  bool _ttsReady = false;
+  String? _lastAnnouncedKey;
+
+  /// GPS-verified delay observations for punctuality stats.
+  final punct.PunctualityService _punctuality = punct.PunctualityService();
+
+  /// Sharing session (for the ongoing journey notification).
+  PassengerGpsService? _gpsSession;
+  String? _lastJourneyNotifBody;
 
   LiveReport? _selectedLive;
   _EstimatedTrain? _selectedEstimated;
@@ -127,26 +199,99 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
       _store = null;
     }
     _store?.addListener(_onStoreChanged);
+    try {
+      _gpsSession = context.read<PassengerGpsService>();
+    } on ProviderNotFoundException {
+      _gpsSession = null;
+    }
+    _gpsSession?.addListener(_onGpsSessionChanged);
+    unawaited(_punctuality.load());
+    unawaited(_loadPreferences());
     _load();
-    _refreshTimer = Timer.periodic(
-      AppConfig.liveRefreshInterval,
-      (_) => _load(),
-    );
+    _restartRefreshTimer();
     // One-second movement tick: live markers glide between reports
     // and estimated markers follow the timetable clock, so trains
-    // move continuously with their location.
+    // move continuously with their location. Local computation
+    // only — no network, so it runs in every refresh mode.
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  /// Loads persisted refresh mode + voice-announcement preference.
+  Future<void> _loadPreferences() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _refreshMode =
+            MapRefreshModeX.fromStorage(prefs.getString(_refreshModeKey));
+        _voiceOn = prefs.getBool(_voiceAnnounceKey) ?? false;
+      });
+      _restartRefreshTimer();
+    } catch (_) {
+      // Preferences unavailable: defaults (Standard, voice off) stand.
+    }
+  }
+
+  /// (Re)starts the network refresh timer for the current mode.
+  /// Manual mode has no timer — only the refresh button loads.
+  void _restartRefreshTimer() {
+    _refreshTimer?.cancel();
+    final interval = _refreshMode.interval;
+    if (interval == null) return;
+    _refreshTimer = Timer.periodic(interval, (_) => _load());
+  }
+
+  Future<void> _setRefreshMode(MapRefreshMode mode) async {
+    setState(() => _refreshMode = mode);
+    _restartRefreshTimer();
+    // A mode change takes effect immediately with fresh data
+    // (Manual included: the tap itself is the manual refresh).
+    _load();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_refreshModeKey, mode.storageKey);
+    } catch (_) {}
+  }
+
+  Future<void> _setVoiceOn(bool on) async {
+    setState(() => _voiceOn = on);
+    if (!on) {
+      _lastAnnouncedKey = null;
+      try {
+        await _tts.stop();
+      } catch (_) {}
+    } else {
+      // Announce the currently selected train's next station once.
+      _lastAnnouncedKey = null;
+      _maybeAnnounceNextStation();
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_voiceAnnounceKey, on);
+    } catch (_) {}
   }
 
   void _onStoreChanged() {
     if (mounted) _load();
   }
 
+  void _onGpsSessionChanged() {
+    if (!mounted) return;
+    if (_gpsSession?.isSharing ?? false) {
+      _updateJourneyNotification();
+    } else {
+      _cancelJourneyNotification();
+    }
+  }
+
   @override
   void dispose() {
     _store?.removeListener(_onStoreChanged);
+    _gpsSession?.removeListener(_onGpsSessionChanged);
     _refreshTimer?.cancel();
     _tickTimer?.cancel();
+    unawaited(_stopTts());
+    _cancelJourneyNotification();
     _mapController.dispose();
     super.dispose();
   }
@@ -166,12 +311,20 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
       _load();
     }
     final next = <String, LatLng>{};
+    const distance = Distance();
 
     // Live reports: glide from the previous report position to the
-    // latest one across the refresh interval.
+    // latest one across the refresh interval. Manual mode snaps
+    // straight to the report (no interval to glide across).
     final elapsed = now.difference(_liveAnimStart).inMilliseconds;
-    final span = AppConfig.liveRefreshInterval.inMilliseconds;
-    final t = span <= 0 ? 1.0 : (elapsed / span).clamp(0.0, 1.0);
+    final span =
+        (_refreshMode.interval ?? AppConfig.liveRefreshInterval)
+            .inMilliseconds;
+    final t = _refreshMode == MapRefreshMode.manual
+        ? 1.0
+        : span <= 0
+            ? 1.0
+            : (elapsed / span).clamp(0.0, 1.0);
     for (final entry in _liveTo.entries) {
       final from = _liveFrom[entry.key] ?? entry.value;
       final to = entry.value;
@@ -179,13 +332,21 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         from.latitude + (to.latitude - from.latitude) * t,
         from.longitude + (to.longitude - from.longitude) * t,
       );
-      final dLng = to.longitude - from.longitude;
-      if (dLng.abs() > 1e-7) _facingEast[entry.key] = dLng > 0;
+      // True bearing from the report-to-report movement; tiny
+      // jitter keeps the previous bearing.
+      if (distance.as(LengthUnit.Meter, from, to) > 30) {
+        _bearings[entry.key] = punct.bearingDegrees(from, to);
+      } else {
+        _bearings[entry.key] ??=
+            _bearingTowardDestination(entry.key, to);
+      }
     }
 
     // Estimated trains: the estimate is a continuous function of
     // the timetable clock, so recomputing it each second makes the
-    // train travel along its route in real time.
+    // train travel along its route in real time. The bearing comes
+    // from where the estimate will be 45 seconds from now — the
+    // real direction along the rail line, curves included.
     for (final est in _estimated) {
       final slug = est.train.slug;
       final position = estimateTrainPosition(
@@ -199,15 +360,41 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         if (previous != null) next[slug] = previous;
         continue;
       }
-      final previous = _displayPositions[slug];
-      if (previous != null) {
-        final dLng = position.longitude - previous.longitude;
-        if (dLng.abs() > 1e-7) _facingEast[slug] = dLng > 0;
+      final ahead = estimateTrainPosition(
+        stops: est.stops,
+        journeyDate: est.journeyDate,
+        now: now.add(const Duration(seconds: 45)),
+        geometry: _geometry,
+      );
+      if (ahead != null &&
+          distance.as(LengthUnit.Meter, position, ahead) > 5) {
+        _bearings[slug] = punct.bearingDegrees(position, ahead);
       }
       next[slug] = position;
     }
 
     setState(() => _displayPositions = next);
+    _maybeAnnounceNextStation();
+  }
+
+  /// Fallback bearing for a live train that has not moved between
+  /// reports yet: toward its destination station (last stop with
+  /// verified coordinates). 90° (east) when nothing is known.
+  double _bearingTowardDestination(String slug, LatLng from) {
+    final stops = _liveStops[slug];
+    if (stops != null) {
+      for (var i = stops.length - 1; i >= 0; i--) {
+        final station = stops[i].station;
+        if (station.hasCoordinates) {
+          final target = LatLng(station.lat!, station.lng!);
+          if (const Distance().as(LengthUnit.Meter, from, target) > 30) {
+            return punct.bearingDegrees(from, target);
+          }
+          break;
+        }
+      }
+    }
+    return 90;
   }
 
   void _load() {
@@ -296,6 +483,367 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
       _error = (reports.isEmpty && estimated.isEmpty) ? error : null;
     });
     _tick();
+    unawaited(_recordPunctuality(reports, liveStops));
+    if (_showMyLocation) unawaited(_refreshMyPosition());
+    _updateJourneyNotification();
+  }
+
+  /// Records GPS-verified delay observations (v2.18.0) for every
+  /// live train whose GPS position validates against its route.
+  /// One observation per train per day — the store dedupes.
+  Future<void> _recordPunctuality(
+    List<LiveReport> reports,
+    Map<String, List<TrainStop>> liveStops,
+  ) async {
+    final now = DateTime.now();
+    for (final report in reports) {
+      final stops = liveStops[report.train.slug];
+      if (stops == null || stops.isEmpty) continue;
+      final selected = _progressFor(stops, report.position);
+      if (selected == null) continue;
+      final routeKm = punct.routeKmForPosition(
+        stops: stops,
+        lat: report.position.lat,
+        lng: report.position.lng,
+        geometry: _geometry,
+      );
+      final delay = delayMinutesFromGps(
+        stops: stops,
+        journeyDate: selected.journeyDate,
+        gpsRouteKm: routeKm,
+        now: now,
+      );
+      if (delay == null) continue;
+      await _punctuality.record(
+        trainSlug: report.train.slug,
+        delayMinutes: delay,
+        at: now,
+      );
+    }
+  }
+
+  /// Journey progress for a live train: overnight journeys may
+  /// have started yesterday, so both dates are tried and the
+  /// en-route one wins.
+  ({JourneyProgress progress, DateTime journeyDate})? _progressFor(
+    List<TrainStop> stops,
+    LivePosition live,
+  ) {
+    if (stops.isEmpty) return null;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    ({JourneyProgress progress, DateTime journeyDate})? todayResult;
+    for (final base in <DateTime>[
+      today.subtract(const Duration(days: 1)),
+      today,
+    ]) {
+      final progress = JourneyProgress.compute(
+        stops: stops,
+        journeyDate: base,
+        now: now,
+        live: live,
+      );
+      if (!progress.isNotStarted && !progress.isFinished) {
+        return (progress: progress, journeyDate: base);
+      }
+      if (base == today) {
+        todayResult = (progress: progress, journeyDate: base);
+      }
+    }
+    return todayResult;
+  }
+
+  /// Effective delay + ETA evidence for the selected train:
+  /// GPS route-km delay wins, then the live speed-based delay;
+  /// null delay means "জানা যায়নি" — never invented.
+  ({
+    int? delay,
+    bool gpsValidated,
+    bool hasGps,
+    double? gpsRouteKm,
+    int uncertainty,
+  }) _delayEvidence(List<TrainStop> stops, JourneyProgress progress,
+      DateTime journeyDate) {
+    final live = _selectedLive;
+    final hasGps = live != null;
+    double? routeKm;
+    int? gpsDelay;
+    if (live != null) {
+      routeKm = punct.routeKmForPosition(
+        stops: stops,
+        lat: live.position.lat,
+        lng: live.position.lng,
+        geometry: _geometry,
+      );
+      gpsDelay = delayMinutesFromGps(
+        stops: stops,
+        journeyDate: journeyDate,
+        gpsRouteKm: routeKm,
+        now: DateTime.now(),
+      );
+    }
+    final validated = routeKm != null;
+    return (
+      delay: gpsDelay ?? progress.delayMinutes,
+      gpsValidated: validated,
+      hasGps: hasGps,
+      gpsRouteKm: routeKm,
+      // Route-validated GPS earns a single ETA time; anything
+      // else shows the contract uncertainty as a range.
+      uncertainty: validated
+          ? 0
+          : etaUncertaintyMinutes(
+              gpsValidated: validated,
+              hasGps: hasGps,
+            ),
+    );
+  }
+
+  /// ETA text for [eta] with its evidence label: a single time
+  /// when GPS-validated, a "from–to" range otherwise.
+  String _etaText(
+    AppStrings strings,
+    DateTime eta,
+    int uncertainty,
+    bool gpsValidated,
+  ) {
+    final appState = context.read<AppState>();
+    final range = punct.etaRange(eta, uncertainty);
+    final basis = strings.get(
+      gpsValidated ? 'eta_live_basis' : 'eta_timetable_basis',
+    );
+    if (!range.isRange) {
+      return '${appState.formatTimeOfDay(eta)} · $basis';
+    }
+    final between = strings.get('eta_between', {
+      'from': appState.formatTimeOfDay(range.from),
+      'to': appState.formatTimeOfDay(range.to),
+    });
+    return '$between · $basis';
+  }
+
+  /// Delay line text: approximate when GPS-derived, "জানা যায়নি"
+  /// when no live data can compute it.
+  String _delayText(AppStrings strings, int? delay) {
+    if (delay == null) {
+      return '${strings.get('delay')}: ${strings.get('unknown_data')}';
+    }
+    final fmtNum = context.read<AppState>().formatNumber;
+    if (delay == 0) {
+      return '${strings.get('delay')}: ${strings.get('on_time')}';
+    }
+    if (delay > 0) {
+      return strings.get('approx_delay_minutes', {'n': fmtNum(delay)});
+    }
+    return '${strings.get('delay')}: '
+        '${strings.get('minutes_early', {'n': fmtNum(-delay)})}';
+  }
+
+  // ---- My position vs train (v2.18.0) ---------------------------------
+
+  Future<void> _toggleMyLocation() async {
+    if (_showMyLocation) {
+      setState(() => _showMyLocation = false);
+      return;
+    }
+    LocationService? location;
+    try {
+      location = context.read<LocationService>();
+    } on ProviderNotFoundException {
+      location = null;
+    }
+    if (location == null) {
+      _showSnack('location_unavailable');
+      return;
+    }
+    setState(() => _locating = true);
+    final granted = await location.requestPermission();
+    if (!mounted) return;
+    if (!granted) {
+      // Permission denied: the map keeps working, no marker.
+      setState(() => _locating = false);
+      _showSnack('location_permission_denied');
+      return;
+    }
+    final position = await location.currentPosition();
+    if (!mounted) return;
+    setState(() {
+      _locating = false;
+      if (position != null) {
+        _myPosition = LatLng(position.latitude, position.longitude);
+        _myAccuracyM = position.accuracy;
+        _showMyLocation = true;
+      }
+    });
+    if (position == null) {
+      _showSnack('location_unavailable');
+    } else {
+      _mapController.move(
+        _myPosition!,
+        math.max(_mapZoom, 10),
+      );
+    }
+  }
+
+  Future<void> _refreshMyPosition() async {
+    LocationService? location;
+    try {
+      location = context.read<LocationService>();
+    } on ProviderNotFoundException {
+      return;
+    }
+    final position = await location.currentPosition();
+    if (!mounted || position == null || !_showMyLocation) return;
+    setState(() {
+      _myPosition = LatLng(position.latitude, position.longitude);
+      _myAccuracyM = position.accuracy;
+    });
+  }
+
+  void _showSnack(String key) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.read<AppState>().strings.get(key))),
+    );
+  }
+
+  // ---- Voice announcements + journey notification ----------------------
+
+  Future<void> _stopTts() async {
+    try {
+      await _tts.stop();
+    } catch (_) {}
+  }
+
+  Future<void> _ensureTts() async {
+    if (_ttsReady) return;
+    try {
+      await _tts.setLanguage('bn-BD');
+      await _tts.setSpeechRate(0.45);
+      await _tts.setPitch(0.9);
+      _ttsReady = true;
+    } catch (_) {
+      _ttsReady = false;
+    }
+  }
+
+  /// Speaks the selected train's next station once per station
+  /// change (AI voice, Bangla). No-op while the toggle is off.
+  void _maybeAnnounceNextStation() {
+    if (!_voiceOn || !mounted) return;
+    final live = _selectedLive;
+    final est = _selectedEstimated;
+    if (live == null && est == null) return;
+    final stops = est?.stops ??
+        _liveStops[live!.train.slug] ??
+        const <TrainStop>[];
+    final selected = _selectedProgress(stops);
+    if (selected == null) return;
+    final progress = selected.progress;
+    final nextIndex = progress.nextStopIndex;
+    final nextStop = progress.nextStop;
+    if (nextIndex == null || nextStop == null) return;
+    final slug = (live?.train ?? est!.train).slug;
+    final key = '$slug:$nextIndex';
+    if (key == _lastAnnouncedKey) return;
+    _lastAnnouncedKey = key;
+    final name = nextStop.station.nameBn.isNotEmpty
+        ? nextStop.station.nameBn
+        : nextStop.station.nameEn;
+    final km = distanceToNextKm(
+      stops,
+      progress.lastPassedIndex,
+      nextIndex,
+    );
+    final fmtNum = context.read<AppState>().formatNumber;
+    final text = km == null
+        ? 'পরের স্টেশন $name।'
+        : 'পরের স্টেশন $name। আনুমানিক ${fmtNum(km.round())} কিলোমিটার দূরে।';
+    unawaited(() async {
+      await _ensureTts();
+      if (!_ttsReady || !mounted || !_voiceOn) return;
+      try {
+        await _tts.speak(text);
+      } catch (_) {}
+    }());
+  }
+
+  /// Ongoing notification-bar status while this device is sharing
+  /// a journey (next station + ETA). Silent no-op without
+  /// notification permission (handled in the push service).
+  void _updateJourneyNotification() {
+    final session = _gpsSession;
+    final train = session?.train;
+    if (session == null || !session.isSharing || train == null) return;
+    final strings = context.read<AppState>().strings;
+    final lang = context.read<AppState>().language;
+    final stops = _liveStops[train.slug] ?? const <TrainStop>[];
+    final report = _store?.reportFor(train.slug);
+    String body;
+    if (stops.isEmpty || report == null) {
+      body = strings.get('sharing_session_active');
+    } else {
+      final selected = _progressFor(stops, report.position);
+      final nextStop = selected?.progress.nextStop;
+      if (selected == null || nextStop == null) {
+        body = strings.get('sharing_session_active');
+      } else {
+        final eta = nextStopEta(
+          stops: stops,
+          journeyDate: selected.journeyDate,
+          progress: selected.progress,
+        );
+        final routeKm = punct.routeKmForPosition(
+          stops: stops,
+          lat: report.position.lat,
+          lng: report.position.lng,
+          geometry: _geometry,
+        );
+        final etaText = eta == null
+            ? strings.get('unknown_data')
+            : _etaText(
+                strings,
+                eta,
+                routeKm != null
+                    ? 0
+                    : etaUncertaintyMinutes(
+                        gpsValidated: false,
+                        hasGps: true,
+                      ),
+                routeKm != null,
+              );
+        body = strings.get('journey_notif_body', {
+          'station': nextStop.station.nameFor(lang),
+          'eta': etaText,
+        });
+      }
+    }
+    if (body == _lastJourneyNotifBody) return;
+    _lastJourneyNotifBody = body;
+    PushNotificationService? push;
+    try {
+      push = context.read<PushNotificationService>();
+    } on ProviderNotFoundException {
+      return;
+    }
+    unawaited(push.showJourneyStatus(
+      title: strings.get('journey_notif_title', {
+        'train': '${train.nameFor(lang)} (${train.trainNumber})',
+      }),
+      body: body,
+      trainSlug: train.slug,
+    ));
+  }
+
+  void _cancelJourneyNotification() {
+    _lastJourneyNotifBody = null;
+    try {
+      unawaited(
+        context.read<PushNotificationService>().cancelJourneyStatus(),
+      );
+    } on ProviderNotFoundException {
+      // No push service in this tree (tests): nothing to cancel.
+    }
   }
 
   void _onTileError() {
@@ -404,7 +952,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     required String label,
     required Color color,
     required bool estimated,
-    required bool facingEast,
+    required double bearingDeg,
     required VoidCallback onTap,
     bool stale = false,
   }) {
@@ -412,12 +960,17 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     // halo with shadow so it reads on satellite + street
     // tiles, a direction arrow, a pulsing ring for live
     // reports, and zoom-aware scaling with a minimum size.
+    // Direction (v2.18.0): the arrow rotates to the train's true
+    // bearing along the rail line; the illustration flips by the
+    // bearing's eastward component.
     final scale = (_mapZoom / 10).clamp(0.75, 1.35);
     final effectiveColor = estimated
         ? Colors.grey.shade700
         : stale
             ? const Color(0xFFD35400)
             : const Color(0xFF1E8E3E);
+    final bearingRad = bearingDeg * math.pi / 180;
+    final facingEast = math.sin(bearingRad) >= 0;
     final trainImage = Image.asset(
       facingEast
           ? 'assets/images/train_marker.png'
@@ -467,12 +1020,13 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
-                        facingEast
-                            ? Icons.arrow_forward
-                            : Icons.arrow_back,
-                        color: Colors.white,
-                        size: 13,
+                      Transform.rotate(
+                        angle: bearingRad,
+                        child: const Icon(
+                          Icons.navigation,
+                          color: Colors.white,
+                          size: 13,
+                        ),
                       ),
                       const SizedBox(width: 3),
                       Flexible(
@@ -952,7 +1506,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
           color: const Color(0xFF1E8E3E),
           estimated: false,
           stale: stale,
-          facingEast: _facingEast[report.train.slug] ?? true,
+          bearingDeg: _bearings[report.train.slug] ?? 90,
           onTap: () => _selectLive(report),
         ),
       ));
@@ -967,7 +1521,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               '${est.train.trainNumber} ${est.train.nameFor(lang)} • ${strings.get('estimated')}',
           color: Colors.grey.shade600,
           estimated: true,
-          facingEast: _facingEast[est.train.slug] ?? true,
+          bearingDeg: _bearings[est.train.slug] ?? 90,
           onTap: () => _selectEstimated(est),
         ),
       ));
@@ -1049,6 +1603,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     final mapType = appState.mapType;
     final hasSelection =
         _selectedLive != null || _selectedEstimated != null;
+    // This device's own active share (amber "you are here" marker).
+    final myReport = _store?.myActiveReport;
 
     return Scaffold(
       appBar: AppBar(
@@ -1127,9 +1683,76 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                 MarkerLayer(markers: _stationDotMarkers(lang)),
               if (_layers != null && _showJunctions)
                 MarkerLayer(markers: _junctionMarkers(lang)),
+              // My position accuracy circle (v2.18.0), under the
+              // markers; radius is the GPS accuracy in metres.
+              if (_showMyLocation && _myPosition != null)
+                CircleLayer(
+                  circles: [
+                    CircleMarker(
+                      point: _myPosition!,
+                      radius: _myAccuracyM ?? 30,
+                      useRadiusInMeter: true,
+                      color: const Color(0xFF1565C0).withValues(alpha: 0.15),
+                      borderColor: const Color(0xFF1565C0),
+                      borderStrokeWidth: 1.5,
+                    ),
+                  ],
+                ),
               MarkerLayer(
                 markers: [
                   ..._clusteredTrainMarkers(strings, lang),
+                  // My own position (v2.18.0): blue pin, distinct
+                  // from the amber sharing marker below.
+                  if (_showMyLocation && _myPosition != null)
+                    Marker(
+                      point: _myPosition!,
+                      width: 120,
+                      height: 64,
+                      alignment: Alignment.bottomCenter,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1565C0),
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(
+                                color: Colors.white,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Text(
+                              strings.get('my_location'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1565C0),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white,
+                                width: 2,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.my_location,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   // The user's own position (if they are sharing now)
                   // uses a distinct icon — other users see only the
                   // train marker; this one is visible only to the
@@ -1275,35 +1898,130 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               ),
             ),
           ),
-          // Map layers (v2.18.0): toggle the full Bangladesh
-          // network layers.
-          if (_layers != null)
-            Positioned(
-              top: 64,
-              right: 12,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
+          // Map controls (v2.18.0): layers, my location, refresh
+          // modes and voice announcements. The card renders even
+          // without the layers asset so refresh/voice controls are
+          // always reachable.
+          Positioned(
+            top: 64,
+            right: 12,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                FloatingActionButton.small(
+                  heroTag: 'mapLayers',
+                  onPressed: () =>
+                      setState(() => _layersOpen = !_layersOpen),
+                  child: const Icon(Icons.layers),
+                ),
+                const SizedBox(height: 8),
+                FloatingActionButton.small(
+                  heroTag: 'myLocation',
+                  tooltip: strings.get('my_location'),
+                  onPressed: _locating ? null : _toggleMyLocation,
+                  child: _locating
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          _showMyLocation
+                              ? Icons.my_location
+                              : Icons.location_searching,
+                        ),
+                ),
+                if (_refreshMode == MapRefreshMode.manual) ...[
+                  const SizedBox(height: 8),
                   FloatingActionButton.small(
-                    heroTag: 'mapLayers',
-                    onPressed: () =>
-                        setState(() => _layersOpen = !_layersOpen),
-                    child: const Icon(Icons.layers),
+                    heroTag: 'manualRefresh',
+                    tooltip: strings.get('refresh'),
+                    onPressed: _load,
+                    child: const Icon(Icons.refresh),
                   ),
-                  if (_layersOpen)
-                    Card(
-                      child: SizedBox(
-                        width: 230,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
+                ],
+                if (_layersOpen)
+                  Card(
+                    child: SizedBox(
+                      width: 250,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 520),
+                        child: SingleChildScrollView(
+                          child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                  left: 8, top: 6, bottom: 4),
+                              child: Text(
+                                strings.get('refresh_mode_title'),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final mode in MapRefreshMode.values)
+                                    ChoiceChip(
+                                      label: Text(
+                                        strings.get(mode.labelKey),
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      selected: mode == _refreshMode,
+                                      onSelected: (_) =>
+                                          _setRefreshMode(mode),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (_refreshMode == MapRefreshMode.eco)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                    8, 6, 8, 2),
+                                child: Text(
+                                  strings.get('eco_data_note'),
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            if (_refreshMode == MapRefreshMode.manual)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                    8, 6, 8, 2),
+                                child: Text(
+                                  strings.get('manual_refresh_hint'),
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
+                            SwitchListTile(
+                              dense: true,
+                              contentPadding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              title: Text(
+                                strings.get('voice_announce'),
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                              subtitle: Text(
+                                '${strings.get('ai_voice_label')} · '
+                                '${strings.get('voice_announce_note')}',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                              value: _voiceOn,
+                              onChanged: _setVoiceOn,
+                            ),
+                            if (_layers != null) ...[
+                              const Divider(height: 8),
                               Padding(
                                 padding: const EdgeInsets.only(
-                                    left: 8, top: 6, bottom: 2),
+                                    left: 8, top: 2, bottom: 2),
                                 child: Text(
                                   strings.get('map_layers'),
                                   style: const TextStyle(
@@ -1341,13 +2059,16 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                                 (v) => setState(() => _showRoads = v),
                               ),
                             ],
+                          ],
+                        ),
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
+          ),
           // Live-count glass chip (v2.13.1): live passenger reports
           // vs timetable estimates, always labelled separately.
           Positioned(
@@ -1732,6 +2453,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     }
 
     final nextStop = progress.nextStop;
+    final evidence = _delayEvidence(stops, progress, journeyDate);
     String? etaText;
     if (nextStop != null) {
       final eta = nextStopEta(
@@ -1744,11 +2466,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
       });
       etaText = eta == null
           ? '$label: ${strings.get('unknown_data')}'
-          : '$label: ${DateFormat.Hm().format(eta)} · '
-              '${strings.get(etaIsLiveCorrected(progress) ? 'eta_live_basis' : 'eta_timetable_basis')}';
+          : '$label: ${_etaText(strings, eta, evidence.uncertainty, evidence.gpsValidated)}';
     }
 
-    final delay = progress.delayMinutes;
+    final delay = evidence.delay;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1792,14 +2513,69 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         const SizedBox(height: 6),
         Text(speedText),
         if (etaText != null) Text(etaText),
-        if (delay != null)
-          Text(
-            delay == 0
-                ? '${strings.get('delay')}: ${strings.get('on_time')}'
-                : delay > 0
-                    ? '${strings.get('delay')}: ${strings.get('minutes_late', {'n': fmtNum(delay)})}'
-                    : '${strings.get('delay')}: ${strings.get('minutes_early', {'n': fmtNum(-delay)})}',
-          ),
+        Text(_delayText(strings, delay)),
+      ],
+    );
+  }
+
+  /// "My position vs train" lines for the selected card: distance
+  /// from the user to the train, and when the train reaches the
+  /// station nearest the user (timetable-based, labelled
+  /// আনুমানিক; GPS delay applied when known).
+  Widget _myPositionBlock(
+    AppStrings strings,
+    String lang,
+    List<TrainStop> stops,
+    LatLng trainPos,
+  ) {
+    final me = _myPosition;
+    if (!_showMyLocation || me == null) return const SizedBox.shrink();
+    final fmtNum = context.read<AppState>().formatNumber;
+    final distanceKm = haversineKm(
+      me.latitude,
+      me.longitude,
+      trainPos.latitude,
+      trainPos.longitude,
+    );
+    final selected = _selectedProgress(stops);
+    final nearest = _nearestStop(stops, me, lang);
+    String? reachText;
+    if (nearest != null && selected != null) {
+      final stopIndex = stops.indexOf(nearest.stop);
+      final passed = selected.progress.lastPassedIndex != null &&
+          stopIndex <= selected.progress.lastPassedIndex!;
+      if (passed) {
+        reachText = strings.get('station_already_passed');
+      } else {
+        final scheduled = stopDateTime(
+          nearest.stop,
+          selected.journeyDate,
+          useArrival: true,
+        );
+        if (scheduled != null) {
+          final evidence = _delayEvidence(
+            stops,
+            selected.progress,
+            selected.journeyDate,
+          );
+          final eta = scheduled.add(
+            Duration(minutes: evidence.delay ?? 0),
+          );
+          reachText =
+              '${strings.get('train_reaches_station', {'station': nearest.stop.station.nameFor(lang)})}: '
+              '${_etaText(strings, eta, evidence.uncertainty, evidence.gpsValidated)}';
+        }
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 6),
+        Text(
+          '${strings.get('distance_from_me')}: '
+          '${fmtNum(distanceKm.round())} ${strings.get('km')}',
+        ),
+        if (reachText != null) Text(reachText),
       ],
     );
   }
@@ -1844,7 +2620,12 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
             ),
           ],
         ),
-        child: Padding(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.58,
+          ),
+          child: SingleChildScrollView(
+            child: Padding(
           padding: const EdgeInsets.all(16),
           child: DefaultTextStyle(
             style: const TextStyle(color: Colors.white),
@@ -1874,22 +2655,28 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              if (live != null)
-                Row(
-                  children: [
-                    const PassengerGpsBadge(),
-                    const SizedBox(width: 8),
-                    GpsAgeText(
-                      reportedAt: live.position.reportedAt,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                )
-              else
-                const EstimatedBadge(onDark: true),
+              // Source tier + age + sharer count (v2.18.0): every
+              // position says where it came from. Estimates show
+              // the timetable basis instead of an age.
+              Builder(
+                builder: (context) {
+                  final selected = _selectedProgress(stops);
+                  final evidence = selected == null
+                      ? null
+                      : _delayEvidence(
+                          stops,
+                          selected.progress,
+                          selected.journeyDate,
+                        );
+                  return SourceTierBadge(
+                    slug: train.slug,
+                    hasGps: live != null,
+                    routeValidated: evidence?.gpsValidated ?? false,
+                    reportedAt: live?.position.reportedAt,
+                    onDark: true,
+                  );
+                },
+              ),
               const SizedBox(height: 8),
               if (nearest != null)
                 Text(
@@ -1900,6 +2687,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                   '${nearest.direction}',
                 ),
               _journeyProgressBlock(strings, lang, stops),
+              if (pos != null) _myPositionBlock(strings, lang, stops, pos),
               if (live != null) ...[
                 if (reported != null)
                   Text('${strings.get('reported_at')}: $reported'),
@@ -1980,6 +2768,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                 ),
               ],
             ],
+            ),
+          ),
             ),
           ),
         ),

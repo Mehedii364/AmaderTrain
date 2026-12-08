@@ -20,8 +20,9 @@ class AppConfig {
   static const Duration shareRefreshInterval = Duration(seconds: 30);
 
   /// How often an active passenger GPS session publishes a fresh
-  /// position while sharing is on (foreground only — no background
-  /// location tracking). Each report still expires after
+  /// position while sharing is on. The session runs in the
+  /// background behind a visible foreground-service notification
+  /// (consent sheet says so); each report still expires after
   /// [liveReportTtl], so a missed publish never leaves a stale dot.
   static const Duration passengerGpsInterval = Duration(seconds: 45);
 

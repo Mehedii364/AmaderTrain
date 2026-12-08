@@ -10,7 +10,13 @@
          foreground service while the alarm monitors, so it keeps
          working with the app in the background. The service itself is
          declared by the geolocator plugin (foregroundServiceType=
-         "location"); these permissions are required on Android 14+. -->
+         "location"); these permissions are required on Android 14+.
+         v2.18.0 passenger GPS sharing (PassengerGpsService) uses the
+         same foreground service + POST_NOTIFICATIONS above: a consent
+         session keeps publishing in the background behind a visible
+         notification and stops at the destination or on the stop
+         button. No ACCESS_BACKGROUND_LOCATION: the foreground
+         service started from the foreground consent tap is enough. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- Voice search (speech_to_text): microphone for Bangla voice input. -->

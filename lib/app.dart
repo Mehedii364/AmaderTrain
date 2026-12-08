@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
+import 'models/feedback.dart';
 import 'providers/app_state.dart';
 import 'screens/about_screen.dart';
 import 'screens/admin_panel_screen.dart';
@@ -253,8 +254,14 @@ class TrainTrackerApp extends StatelessWidget {
               settings: settings,
             );
           case '/feedback':
+            final args = settings.arguments as Map<String, String?>?;
             return MaterialPageRoute(
-              builder: (_) => const FeedbackScreen(),
+              builder: (_) => FeedbackScreen(
+                initialText: args?['prefill'],
+                initialKind: args?['kind'] == 'problem'
+                    ? FeedbackKind.problem
+                    : null,
+              ),
               settings: settings,
             );
           case '/route-planner':

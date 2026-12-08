@@ -14,7 +14,9 @@ import '../services/location_service.dart';
 import '../services/passenger_gps_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
+import '../services/passenger_gps_logic.dart';
 import '../widgets/passenger_gps_badge.dart';
+import '../widgets/position_vote_row.dart';
 import '../widgets/premium.dart';
 
 enum _LiveFilter { all, onTime, late }
@@ -378,10 +380,12 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
-                  if (row.isLive)
-                    const PassengerGpsBadge()
-                  else
-                    const EstimatedBadge(),
+                  ReliabilityBadge(
+                    tier: _store?.tierFor(train.slug) ??
+                        (row.isLive
+                            ? ReliabilityTier.singleReport
+                            : ReliabilityTier.estimate),
+                  ),
                 ],
               ),
               if (train.nameBn.isNotEmpty && lang == 'en') ...[
@@ -407,6 +411,11 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
                     const SizedBox(width: 8),
                     GpsAgeText(
                       reportedAt: row.live!.reportedAt,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(width: 8),
+                    SharerCountText(
+                      count: _store?.sharerCountFor(train.slug) ?? 1,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -447,6 +456,10 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
                   ),
                 ],
               ),
+              if (row.isLive) ...[
+                const SizedBox(height: 8),
+                PositionVoteRow(trainSlug: train.slug),
+              ],
             ],
           ),
         ),
@@ -467,7 +480,15 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
       text = strings.get('delay_unknown');
     } else if (delay > 0) {
       color = Colors.red.shade700;
-      text = strings.get('minutes_late', {'n': '$delay'});
+      // The ETA range rides beside the delay: ±3 verified GPS,
+      // ±6 single report — never an exact-looking number.
+      final uncertainty = etaUncertaintyMinutes(
+        gpsValidated:
+            _store?.tierFor(row.train.slug) == ReliabilityTier.gpsVerified,
+        hasGps: row.isLive,
+      );
+      text = '${strings.get('minutes_late', {'n': '$delay'})} '
+          '(${strings.get('eta_uncertainty', {'n': '$uncertainty'})})';
     } else {
       color = Colors.green.shade700;
       text = strings.get('on_time');
