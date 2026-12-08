@@ -34,6 +34,15 @@ class RideSoundService {
   final AudioPlayer _rain = AudioPlayer();
   final AudioPlayer _crickets = AudioPlayer();
   String _ambienceKind = 'field';
+  // Soundscape pack 2 (v2.18.2 expansion): dawn birds, evening
+  // market, rain on coach roof, bridge echo, station ambience by
+  // size. All synthesized offline loops.
+  final AudioPlayer _dawn = AudioPlayer();
+  final AudioPlayer _evening = AudioPlayer();
+  final AudioPlayer _rainRoof = AudioPlayer();
+  final AudioPlayer _bridgeEcho = AudioPlayer();
+  final AudioPlayer _stationSmall = AudioPlayer();
+  final AudioPlayer _stationMajor = AudioPlayer();
   final FlutterTts _tts = FlutterTts();
 
   bool _enabled = false;
@@ -50,7 +59,7 @@ class RideSoundService {
   Future<void> _prepare() async {
     if (_started) return;
     _started = true;
-    for (final p in [_clack, _hum, _wind, _bridge, _ambience, _river, _market, _rain, _crickets]) {
+    for (final p in [_clack, _hum, _wind, _bridge, _ambience, _river, _market, _rain, _crickets, _dawn, _evening, _rainRoof, _bridgeEcho, _stationSmall, _stationMajor]) {
       await p.setReleaseMode(ReleaseMode.loop);
       await p.setVolume(0);
     }
@@ -77,8 +86,14 @@ class RideSoundService {
       await _market.play(AssetSource('audio/ride/market.wav'));
       await _rain.play(AssetSource('audio/ride/rain.wav'));
       await _crickets.play(AssetSource('audio/ride/crickets.wav'));
+      await _dawn.play(AssetSource('audio/ride/dawn_birds.wav'));
+      await _evening.play(AssetSource('audio/ride/evening_market.wav'));
+      await _rainRoof.play(AssetSource('audio/ride/rain_roof.wav'));
+      await _bridgeEcho.play(AssetSource('audio/ride/bridge_echo.wav'));
+      await _stationSmall.play(AssetSource('audio/ride/station_small.wav'));
+      await _stationMajor.play(AssetSource('audio/ride/station_major.wav'));
     } else {
-      for (final p in [_clack, _hum, _wind, _bridge, _ambience, _oneshot, _river, _market, _rain, _crickets]) {
+      for (final p in [_clack, _hum, _wind, _bridge, _ambience, _oneshot, _river, _market, _rain, _crickets, _dawn, _evening, _rainRoof, _bridgeEcho, _stationSmall, _stationMajor]) {
         await p.stop();
       }
       try {
@@ -88,7 +103,7 @@ class RideSoundService {
   }
 
   Future<void> dispose() async {
-    for (final p in [_clack, _hum, _wind, _bridge, _ambience, _oneshot, _river, _market, _rain, _crickets]) {
+    for (final p in [_clack, _hum, _wind, _bridge, _ambience, _oneshot, _river, _market, _rain, _crickets, _dawn, _evening, _rainRoof, _bridgeEcho, _stationSmall, _stationMajor]) {
       await p.dispose();
     }
   }
@@ -134,7 +149,30 @@ class RideSoundService {
     _market.setVolume(kind == 'market' ? 0.5 : 0.0);
     _rain.setVolume(kind == 'rain' ? 0.5 : 0.0);
     _crickets.setVolume(kind == 'crickets' ? 0.4 : 0.0);
+    _dawn.setVolume(kind == 'dawn' ? 0.45 : 0.0);
+    _evening.setVolume(kind == 'evening' ? 0.5 : 0.0);
+    _rainRoof.setVolume(kind == 'rainroof' ? 0.55 : 0.0);
+    _bridgeEcho.setVolume(kind == 'bridgeecho' ? 0.6 : 0.0);
+    _stationSmall.setVolume(kind == 'station_small' ? 0.45 : 0.0);
+    _stationMajor.setVolume(kind == 'station_major' ? 0.55 : 0.0);
   }
+
+  Future<void> guardWhistle() =>
+      _playOnce('audio/ride/guard_whistle.wav', volume: 0.6);
+
+  Future<void> brakeScreech() =>
+      _playOnce('audio/ride/brake_screech.wav', volume: 0.5);
+
+  Future<void> couplingClank() =>
+      _playOnce('audio/ride/coupling.wav', volume: 0.6);
+
+  /// Synthesized passing-train whoosh (doppler-style effect).
+  Future<void> passingWhoosh() =>
+      _playOnce('audio/ride/passing_whoosh.wav', volume: 0.55);
+
+  /// Playful chime for kids mode (synthesized pentatonic tones).
+  Future<void> kidsChime() =>
+      _playOnce('audio/ride/kids_chime.wav', volume: 0.5);
 
   Future<void> announce(String stationBn) async {
     await _playOnce('audio/ride/chime.wav', volume: 0.8);
@@ -166,9 +204,15 @@ class RideSoundService {
     final moving = speedKmh > 2;
     final sf = (speedKmh / 100).clamp(0.0, 1.2);
 
-    // Departure: long horn when leaving a station.
+    // Departure: guard whistle, then long horn.
     if (_wasDwelling && !dwelling) {
-      horn(long: true);
+      guardWhistle();
+      Future<void>.delayed(
+          const Duration(milliseconds: 900), () => horn(long: true));
+    }
+    // Arrival settle: coupling clank as the train stops.
+    if (!_wasDwelling && dwelling) {
+      couplingClank();
     }
     // Arrival: brake squeal once as we roll to a stop.
     if (_wasMoving && !moving && dwelling) {
@@ -198,7 +242,11 @@ class RideSoundService {
     if (braking && moving && speedKmh < 25 &&
         now.difference(_lastBrakeAt).inSeconds > 6) {
       _lastBrakeAt = now;
-      _playOnce('audio/ride/brake.wav', volume: 0.25);
+      if (speedKmh > 12) {
+        brakeScreech();
+      } else {
+        _playOnce('audio/ride/brake.wav', volume: 0.25);
+      }
     }
   }
 }
