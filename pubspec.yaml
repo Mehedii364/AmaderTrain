@@ -73,7 +73,6 @@ flutter:
     - assets/images/sprites/
     - assets/audio/safety/
     - assets/audio/ride/
-    - assets/audio/train/
 
   fonts:
     - family: NotoSansBengali

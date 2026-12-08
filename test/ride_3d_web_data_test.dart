@@ -30,7 +30,9 @@ TrainStop _stop(
       dayOffset: dayOffset,
     );
 
-TrainDetail _detail(List<TrainStop> stops, {String? offDay}) => TrainDetail(
+TrainDetail _detail(List<TrainStop> stops,
+        {String? offDay, List<Fare> fares = const []}) =>
+    TrainDetail(
       train: TrainSummary(
         id: 1,
         slug: '1-test',
@@ -41,7 +43,7 @@ TrainDetail _detail(List<TrainStop> stops, {String? offDay}) => TrainDetail(
         scheduleAvailable: stops.isNotEmpty,
       ),
       stops: stops,
-      fares: const [],
+      fares: fares,
       scheduleAvailable: stops.isNotEmpty,
     );
 

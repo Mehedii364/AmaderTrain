@@ -12,7 +12,6 @@ import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/local_data_service.dart';
 import '../services/ride_3d_web_data.dart';
-import '../services/train_sound_service.dart';
 import '../widgets/error_view.dart';
 
 /// Real 3D ride (v2.17.0): a true Three.js 3D scene in a WebView.
@@ -50,17 +49,9 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
   TrainDetail? _detail;
   int? _sentJourneyMs;
 
-  /// Journey sound layer (v2.18.0): driven by events from the 3D
-  /// scene (crossings, bridges, stations) over the JS bridge.
-  final TrainSoundService _sound = TrainSoundService();
-  bool _soundPanelOpen = false;
-  String? _nextStationBn;
-  DateTime? _curveUntil;
-
   @override
   void initState() {
     super.initState();
-    unawaited(_sound.init());
     _future = context.read<ApiService>().getTrainDetail(widget.slug);
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -94,7 +85,6 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
   void dispose() {
     _readyTimeout?.cancel();
     _refreshTimer?.cancel();
-    unawaited(_sound.dispose());
     super.dispose();
   }
 
@@ -127,63 +117,10 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
         _refreshLive();
       } else if (type == 'webgl-fail' || type == 'error') {
         _fail();
-      } else if (type == 'ride-event') {
-        _onRideEvent(decoded);
-      } else if (type == 'ride-state') {
-        _onRideState(decoded);
       }
     } catch (_) {
       // Ignore malformed bridge messages.
     }
-  }
-
-  /// Sound events from the 3D scene (v2.18.0). The scene knows the
-  /// estimated position along the real track, so crossings, bridges
-  /// and stations fire at their true places on the route.
-  void _onRideEvent(Map<String, dynamic> e) {
-    if (!_sound.enabled) return;
-    final event = e['event'] as String?;
-    switch (event) {
-      case 'crossingApproach':
-        unawaited(_sound.crossingApproach());
-      case 'crossingClear':
-        unawaited(_sound.crossingPassed());
-      case 'stationArrive':
-        final name = e['stationBn'] as String?;
-        if (name != null && name.isNotEmpty) unawaited(_sound.arrival(name));
-      case 'doorClose':
-        unawaited(_sound.doorClose());
-      case 'stationDepart':
-        unawaited(_sound.guardWhistle());
-        unawaited(Future<void>.delayed(
-            const Duration(milliseconds: 1200), () {
-          if (mounted) unawaited(_sound.horn());
-        }));
-        final next = _nextStationBn;
-        if (next != null && next.isNotEmpty) {
-          unawaited(Future<void>.delayed(const Duration(seconds: 4), () {
-            if (mounted) unawaited(_sound.announceNext(next));
-          }));
-        }
-      case 'curveEnter':
-        _curveUntil = DateTime.now().add(const Duration(seconds: 6));
-      case 'brakeStart':
-        unawaited(_sound.brakeSqueal());
-      case 'opposingTrainPass':
-        unawaited(_sound.horn());
-    }
-  }
-
-  /// 250 ms state stream from the scene: speed, bridge, dwelling.
-  void _onRideState(Map<String, dynamic> e) {
-    _nextStationBn = e['nextStationBn'] as String?;
-    if (!_sound.enabled) return;
-    _sound.update(
-      speedKmh: (e['speedKmh'] as num?)?.toDouble() ?? 0,
-      onBridge: e['onBridge'] == true,
-      onCurve: _curveUntil != null && DateTime.now().isBefore(_curveUntil!),
-      dwelling: e['dwelling'] == true,
-    );
   }
 
   Future<void> _injectData() async {
@@ -203,7 +140,6 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
         now: now,
         offDayLabel: strings.weekdayLabel(detail.train.offDay),
         geometry: local.trackGeometry,
-        layers: local.mapLayers,
       );
       _sentJourneyMs = payload['journeyDateMs'] as int;
       await _controller.runJavaScript(
@@ -299,78 +235,6 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
           return Stack(
             children: [
               WebViewWidget(controller: _controller),
-              // Train sound controls (v2.18.0): on/off + volume.
-              // Announcements use an AI voice — labelled in the panel.
-              if (_ready)
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      FloatingActionButton.small(
-                        heroTag: 'rideSound',
-                        onPressed: () => setState(
-                            () => _soundPanelOpen = !_soundPanelOpen),
-                        child: Icon(_sound.enabled
-                            ? Icons.volume_up
-                            : Icons.volume_off),
-                      ),
-                      if (_soundPanelOpen)
-                        Card(
-                          child: SizedBox(
-                            width: 220,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  SwitchListTile(
-                                    dense: true,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                        horizontal: 8),
-                                    title: Text(strings.get('train_sound'),
-                                        style: const TextStyle(fontSize: 13)),
-                                    value: _sound.enabled,
-                                    onChanged: (v) async {
-                                      await _sound.setEnabled(v);
-                                      if (mounted) setState(() {});
-                                    },
-                                  ),
-                                  if (_sound.enabled) ...[
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.volume_up, size: 18),
-                                        Expanded(
-                                          child: Slider(
-                                            value: _sound.volume,
-                                            onChanged: (v) async {
-                                              await _sound.setVolume(v);
-                                              if (mounted) setState(() {});
-                                            },
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                          left: 8, bottom: 6),
-                                      child: Text(
-                                        strings.get('ai_voice_note'),
-                                        style: const TextStyle(fontSize: 11),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
               if (!_ready)
                 Positioned.fill(
                   child: ColoredBox(

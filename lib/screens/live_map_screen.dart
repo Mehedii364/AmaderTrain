@@ -22,7 +22,6 @@ import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/live_report_store.dart';
 import '../services/local_data_service.dart';
-import '../services/train_sound_service.dart';
 import '../widgets/live_widgets.dart';
 import '../widgets/passenger_gps_badge.dart';
 
@@ -76,11 +75,6 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   bool _showRoads = false;
   bool _layersOpen = false;
 
-  /// Train sound layer (v2.18.0): journey sounds for the selected
-  /// train, driven by its timetable-estimated progress.
-  final TrainSoundService _sound = TrainSoundService();
-  String? _soundTrainSlug;
-  bool _soundDwelling = false;
   Map<String, List<TrainStop>> _liveStops = {};
   bool _loading = true;
   bool _loadInFlight = false;
@@ -124,7 +118,6 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_sound.init());
     // RTDB passenger-GPS merges land in the store between the
     // 60-second API refreshes; reload so a fresh GPS dot (or an
     // expiry fallback) shows without waiting for the timer.
@@ -154,7 +147,6 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     _store?.removeListener(_onStoreChanged);
     _refreshTimer?.cancel();
     _tickTimer?.cancel();
-    unawaited(_sound.dispose());
     _mapController.dispose();
     super.dispose();
   }
@@ -216,90 +208,6 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     }
 
     setState(() => _displayPositions = next);
-    _driveSound(now);
-  }
-
-  /// Train sound (v2.18.0): for the selected estimated train, play
-  /// arrival/departure sounds as its timetable progress crosses
-  /// stops, and keep the wheel loop matched to its estimated speed.
-  /// Sounds follow the same timetable estimate as the marker —
-  /// never a GPS claim.
-  void _driveSound(DateTime now) {
-    if (!_sound.enabled) return;
-    final est = _selectedEstimated;
-    if (est == null) {
-      _sound.update(
-          speedKmh: 0, onBridge: false, onCurve: false, dwelling: false);
-      return;
-    }
-    final progress = JourneyProgress.compute(
-      stops: est.stops,
-      journeyDate: est.journeyDate,
-      now: now,
-    );
-    final lang = context.read<AppState>().language;
-    final stops = est.stops;
-    final stopIndex = progress.nextStopIndex ?? -1;
-    // Dwelling: the next stop's scheduled arrival has passed but
-    // its departure has not (timetable estimate, like the marker).
-    var dwelling = false;
-    if (stopIndex >= 0) {
-      final arr = stopDateTime(stops[stopIndex], est.journeyDate,
-          useArrival: true);
-      final dep = stopDateTime(stops[stopIndex], est.journeyDate,
-          useArrival: false);
-      dwelling = arr != null &&
-          dep != null &&
-          !now.isBefore(arr) &&
-          now.isBefore(dep);
-    }
-    if (_soundTrainSlug != est.train.slug) {
-      _soundTrainSlug = est.train.slug;
-      _soundDwelling = dwelling;
-    } else {
-      if (dwelling && !_soundDwelling && stopIndex >= 0) {
-        unawaited(_sound.arrival(stops[stopIndex].station.nameFor(lang)));
-      }
-      if (!dwelling && _soundDwelling && stopIndex >= 0) {
-        unawaited(_sound.departure());
-        unawaited(
-            _sound.announceNext(stops[stopIndex].station.nameFor(lang)));
-      }
-      _soundDwelling = dwelling;
-    }
-    // Segment speed from timetable distances/times (estimate).
-    var speed = 0.0;
-    final lastIdx = progress.lastPassedIndex;
-    if (!dwelling && lastIdx != null && stopIndex > lastIdx) {
-      final fromKm = stops[lastIdx].distanceKm;
-      final toKm = stops[stopIndex].distanceKm;
-      final depAt = stopDateTime(stops[lastIdx], est.journeyDate,
-          useArrival: false);
-      final arrAt = stopDateTime(stops[stopIndex], est.journeyDate,
-          useArrival: true);
-      if (fromKm != null && toKm != null && depAt != null && arrAt != null) {
-        final hours = arrAt.difference(depAt).inMinutes / 60.0;
-        if (hours > 0 && toKm > fromKm) speed = (toKm - fromKm) / hours;
-      }
-    }
-    final pos = _displayPositions[est.train.slug];
-    var onBridge = false;
-    if (pos != null && _layers != null) {
-      for (final b in _layers!.bridges) {
-        final dLat = (b.point.latitude - pos.latitude).abs();
-        final dLng = (b.point.longitude - pos.longitude).abs();
-        if (dLat < 0.01 && dLng < 0.01) {
-          onBridge = true;
-          break;
-        }
-      }
-    }
-    _sound.update(
-      speedKmh: dwelling ? 0 : speed,
-      onBridge: onBridge,
-      onCurve: false,
-      dwelling: dwelling,
-    );
   }
 
   void _load() {
@@ -1367,8 +1275,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               ),
             ),
           ),
-          // Map layers + train sound (v2.18.0): toggle the full
-          // Bangladesh network layers and the journey sounds.
+          // Map layers (v2.18.0): toggle the full Bangladesh
+          // network layers.
           if (_layers != null)
             Positioned(
               top: 64,
@@ -1432,39 +1340,6 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                                 _showRoads,
                                 (v) => setState(() => _showRoads = v),
                               ),
-                              const Divider(height: 8),
-                              _layerSwitch(
-                                strings.get('train_sound'),
-                                _sound.enabled,
-                                (v) async {
-                                  await _sound.setEnabled(v);
-                                  if (mounted) setState(() {});
-                                },
-                              ),
-                              if (_sound.enabled) ...[
-                                Row(
-                                  children: [
-                                    const Icon(Icons.volume_up, size: 18),
-                                    Expanded(
-                                      child: Slider(
-                                        value: _sound.volume,
-                                        onChanged: (v) async {
-                                          await _sound.setVolume(v);
-                                          if (mounted) setState(() {});
-                                        },
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                      left: 8, bottom: 6),
-                                  child: Text(
-                                    strings.get('ai_voice_note'),
-                                    style: const TextStyle(fontSize: 11),
-                                  ),
-                                ),
-                              ],
                             ],
                           ),
                         ),
