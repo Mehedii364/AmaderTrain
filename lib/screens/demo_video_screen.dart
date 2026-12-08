@@ -13,7 +13,7 @@ class DemoVideoScreen extends StatefulWidget {
   const DemoVideoScreen({super.key});
 
   static const String videoUrl =
-      'https://amadertrain.site.je/assets/video/Amader-Train-Final-Video-720p.mp4';
+      'https://mehedii364.github.io/AmaderTrain/assets/Amader-Train-Final-Video-720p.mp4';
 
   @override
   State<DemoVideoScreen> createState() => _DemoVideoScreenState();
@@ -83,9 +83,14 @@ class _DemoVideoScreenState extends State<DemoVideoScreen> {
                   ? Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.asset(
-                          'assets/images/demo_poster.jpg',
+                        Image.network(
+                          'https://mehedii364.github.io/AmaderTrain/img/final-video-poster.png',
                           fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Image.asset(
+                            'assets/images/demo_poster.jpg',
+                            fit: BoxFit.cover,
+                          ),
                         ),
                         Center(
                           child: _starting
