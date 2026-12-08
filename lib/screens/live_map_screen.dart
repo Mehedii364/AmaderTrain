@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import '../config/app_config.dart';
 import '../l10n/app_strings.dart';
 import '../map/estimated_position.dart';
+import '../map/track_geometry.dart';
 import '../map/map_type.dart';
 import '../models/journey.dart';
 import '../models/live_report.dart';
@@ -53,6 +54,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
 
   List<LiveReport> _reports = [];
   List<_EstimatedTrain> _estimated = [];
+
+  /// Rail-following track geometry (v2.17.1), loaded with the local
+  /// dataset; null until loaded or when the asset is unavailable.
+  TrackGeometry? _geometry;
   Map<String, List<TrainStop>> _liveStops = {};
   bool _loading = true;
   String? _error;
@@ -144,6 +149,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         stops: est.stops,
         journeyDate: est.journeyDate,
         now: now,
+        geometry: _geometry,
       );
       if (position == null) {
         final previous = _displayPositions[slug];
@@ -176,6 +182,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     List<RunningTrain> running = [];
     try {
       running = await local.trainsRunningNow();
+      _geometry = local.trackGeometry;
     } catch (_) {
       running = [];
     }
@@ -189,6 +196,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         stops: rt.detail.stops,
         journeyDate: rt.journeyDate,
         now: now,
+        geometry: local.trackGeometry,
       );
       if (position == null) continue;
       final progress = JourneyProgress.compute(
@@ -255,16 +263,24 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     });
   }
 
-  List<LatLng> _routePointsFor(List<TrainStop> stops) => [
-        for (final stop in stops)
-          if (stop.station.hasCoordinates)
-            LatLng(stop.station.lat!, stop.station.lng!),
-      ];
+  List<LatLng> _routePointsFor(List<TrainStop> stops) {
+    // Rail-following route line (v2.17.1): the assembled track along
+    // the real OSM rail line; straight station points only when no
+    // geometry is available.
+    final track = assembleTrack(stops, _geometry);
+    if (track.isUsable) return track.points;
+    return [
+      for (final stop in stops)
+        if (stop.station.hasCoordinates)
+          LatLng(stop.station.lat!, stop.station.lng!),
+    ];
+  }
 
   Future<void> _selectLive(LiveReport report) async {
     final local = context.read<LocalDataService>();
     await local.ensureLoaded();
     if (!mounted) return;
+    _geometry = local.trackGeometry;
     setState(() {
       _selectedLive = report;
       _selectedEstimated = null;
@@ -479,14 +495,19 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     final lines = <Polyline>[];
     final seen = <String>{};
     void addRoute(List<TrainStop> stops, LatLng? trainPos) {
-      final pts = <LatLng>[];
-      final slugs = <String>[];
-      for (final s in stops) {
-        if (s.station.hasCoordinates) {
-          pts.add(LatLng(s.station.lat!, s.station.lng!));
-          slugs.add(s.station.slug);
-        }
-      }
+      // Rail-following route line (v2.17.1).
+      final track = assembleTrack(stops, _geometry);
+      final pts = track.isUsable
+          ? track.points
+          : <LatLng>[
+              for (final s in stops)
+                if (s.station.hasCoordinates)
+                  LatLng(s.station.lat!, s.station.lng!),
+            ];
+      final slugs = <String>[
+        for (final s in stops)
+          if (s.station.hasCoordinates) s.station.slug,
+      ];
       if (pts.length < 2) return;
       final key = '${pts.first.latitude}_${pts.last.latitude}_${pts.length}';
       // Concept glow (v2.14.0): soft green halo + gold casing so
@@ -507,14 +528,26 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         strokeWidth: 3.2,
       ));
       // Bridge segments in gold on top.
-      for (var i = 0; i + 1 < pts.length; i++) {
-        if (_isBridgeSegment(slugs[i], slugs[i + 1])) {
-          lines.add(Polyline(
-            points: [pts[i], pts[i + 1]],
-            color: const Color(0xFFC9A227),
-            strokeWidth: 4.5,
-          ));
+      final coordStopIndexes = <int>[
+        for (var i = 0; i < stops.length; i++)
+          if (stops[i].station.hasCoordinates) i,
+      ];
+      for (var k = 0; k + 1 < slugs.length; k++) {
+        if (!_isBridgeSegment(slugs[k], slugs[k + 1])) continue;
+        List<LatLng> bridgePts;
+        if (track.isUsable) {
+          final from = track.stopPointIndex[coordStopIndexes[k]];
+          final to = track.stopPointIndex[coordStopIndexes[k + 1]];
+          if (from == null || to == null || to <= from) continue;
+          bridgePts = pts.sublist(from, to + 1);
+        } else {
+          bridgePts = [pts[k], pts[k + 1]];
         }
+        lines.add(Polyline(
+          points: bridgePts,
+          color: const Color(0xFFC9A227),
+          strokeWidth: 4.5,
+        ));
       }
       // Travelled portion dimmed: stops before the nearest
       // stop to the train position.

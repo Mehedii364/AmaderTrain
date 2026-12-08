@@ -51,6 +51,7 @@ class _LiveStatsCardState extends State<LiveStatsCard> {
           running: running,
           reports: reports,
           now: DateTime.now(),
+          geometry: local.trackGeometry,
         );
         _loading = false;
       });

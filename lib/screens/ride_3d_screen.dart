@@ -20,6 +20,7 @@ import '../models/journey.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
+import '../services/local_data_service.dart';
 import '../services/notification_settings_service.dart';
 import '../services/ride_sound_service.dart';
 import '../services/weather_service.dart';
@@ -528,6 +529,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
 
   Future<void> _tick() async {
     if (!mounted) return;
+    final local = context.read<LocalDataService>();
     final detail = await _future;
     if (detail.stops.isEmpty) return;
     try {
@@ -549,6 +551,7 @@ class _Ride3DScreenState extends State<Ride3DScreen>
               stops: detail.stops,
               journeyDate: journeyDate,
               now: now,
+              geometry: local.trackGeometry,
             );
       setState(() {
         _progress = progress;

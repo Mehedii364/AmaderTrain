@@ -31,6 +31,7 @@ import 'package:train_tracker_bd/services/chat_service.dart';
 import 'package:train_tracker_bd/services/connectivity_service.dart';
 import 'package:train_tracker_bd/services/crowding_service.dart';
 import 'package:train_tracker_bd/services/diary_service.dart';
+import 'package:train_tracker_bd/services/favourite_alerts_service.dart';
 import 'package:train_tracker_bd/services/favourites_service.dart';
 import 'package:train_tracker_bd/services/feedback_service.dart';
 import 'package:train_tracker_bd/services/history_service.dart';
@@ -166,6 +167,13 @@ void main() {
         ChangeNotifierProvider<FavouritesService>.value(
           value: FavouritesService(prefs: prefs),
         ),
+        Provider<FavouriteAlertsService>.value(
+          value: FavouriteAlertsService(
+            notifications: LocalNotificationService(),
+            favourites: FavouritesService(prefs: prefs),
+            data: LocalDataService(),
+          ),
+        ),
         ChangeNotifierProvider<ChatService>.value(
           value: ChatService(prefs: prefs),
         ),
@@ -237,12 +245,12 @@ void main() {
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.light.copyWith(
-          textTheme: AppTheme.light.textTheme.apply(
+        theme: AppTheme.dark.copyWith(
+          textTheme: AppTheme.dark.textTheme.apply(
             fontFamilyFallback: const ['Roboto', 'NotoColorEmoji'],
           ),
-          appBarTheme: AppTheme.light.appBarTheme.copyWith(
-            titleTextStyle: AppTheme.light.appBarTheme.titleTextStyle
+          appBarTheme: AppTheme.dark.appBarTheme.copyWith(
+            titleTextStyle: AppTheme.dark.appBarTheme.titleTextStyle
                 ?.copyWith(
               fontFamilyFallback: const ['Roboto', 'NotoColorEmoji'],
             ),

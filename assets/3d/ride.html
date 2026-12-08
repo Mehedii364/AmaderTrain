@@ -161,6 +161,7 @@ function haversineKm(a,b){
 var DATA=null;          // normalized train data
 var STOPS=[];           // normalized stops with abs times + effective km
 var COORD_STOPS=[];     // stops with verified coords (curve anchors)
+var TRACK_POINTS=null;  // rail-following polyline [lat,lng] pairs (v2.17.1)
 var TOTAL_KM=0, T_START=0, T_END=0;
 var delayMinutes=null;
 var journeyDateMs=0;    // epoch ms of journey date 00:00 (device local = Asia/Dhaka on user phones)
@@ -190,7 +191,8 @@ function normalizeData(d){
       km:(s.km===null||s.km===undefined)?null:+s.km,
       lat:(s.lat===null||s.lat===undefined)?null:+s.lat,
       lng:(s.lng===null||s.lng===undefined)?null:+s.lng,
-      effKm:0, u:null
+      tp:(s.tp===null||s.tp===undefined)?null:+s.tp,
+      effKm:0, u:null, railDist:null
     };
   });
   // effective km: fill nulls by time-interpolation between known values,
@@ -227,6 +229,18 @@ function normalizeData(d){
   T_START=(first.depM!==null?first.depM:first.arrM)||0;
   T_END=(last.arrM!==null?last.arrM:last.depM)||T_START;
   COORD_STOPS=STOPS.filter(function(s){return s.lat!==null&&s.lng!==null;});
+  // Rail-following track (v2.17.1): dense polyline along the real OSM
+  // rail line, assembled by the app. Absent on older payloads -> the
+  // station-curve fallback below keeps working.
+  TRACK_POINTS=null;
+  if(Array.isArray(d.trackPoints)&&d.trackPoints.length>=2){
+    var tpOk=true;
+    for(var ti=0;ti<d.trackPoints.length;ti++){
+      var tp=d.trackPoints[ti];
+      if(!Array.isArray(tp)||tp.length<2||!isFinite(+tp[0])||!isFinite(+tp[1])){ tpOk=false; break; }
+    }
+    if(tpOk) TRACK_POINTS=d.trackPoints;
+  }
 }
 
 // Timetable state at absolute minute m: km covered, speed, phase.
@@ -315,13 +329,44 @@ var bbox=null;            // {minX,maxX,minZ,maxZ, cx, cz, w, h} in scene units
 var projInfo=null;        // {lat0,lng0,unit} unit = metres per scene unit
 var rng=Math.random;
 
+function mercY(lat){
+  var r=Math.max(-85,Math.min(85,lat))*Math.PI/180;
+  return Math.log(Math.tan(Math.PI/4+r/2));
+}
 function project(lat,lng){
-  var x=(lng-projInfo.lng0)*Math.cos(projInfo.lat0*Math.PI/180)*111320/projInfo.unit;
-  var z=-(lat-projInfo.lat0)*110540/projInfo.unit;
+  // Web Mercator, matching the satellite tile grid exactly (v2.17.1).
+  var x=(lng-projInfo.lng0)*Math.PI/180*6378137/projInfo.unit;
+  var z=-(mercY(lat)-mercY(projInfo.lat0))*6378137/projInfo.unit;
   return new THREE.Vector3(x,0,z);
 }
-function curvePoint(u){ return curve.getPointAt(Math.max(0,Math.min(1,u))); }
-function curveTangent(u){ return curve.getTangentAt(Math.max(0.0001,Math.min(0.9999,u))).normalize(); }
+var trackPts=null, trackCum=null;  // rail polyline in scene units + cumulative lengths
+function pointAtDist(d){
+  var pts=trackPts, cum=trackCum;
+  if(d<=0) return pts[0].clone();
+  if(d>=curveLen) return pts[pts.length-1].clone();
+  var lo=0, hi=cum.length-1;
+  while(lo<hi-1){ var mid=(lo+hi)>>1; if(cum[mid]<=d) lo=mid; else hi=mid; }
+  var segLen=cum[lo+1]-cum[lo];
+  var f=segLen>0?(d-cum[lo])/segLen:0;
+  return pts[lo].clone().lerp(pts[lo+1],f);
+}
+function curvePoint(u){
+  u=Math.max(0,Math.min(1,u));
+  if(trackPts) return pointAtDist(u*curveLen);
+  return curve.getPointAt(u);
+}
+function curveTangent(u){
+  u=Math.max(0.0001,Math.min(0.9999,u));
+  if(trackPts){
+    var w=Math.min(8,Math.max(2,curveLen*0.002));
+    var d=u*curveLen;
+    var a=pointAtDist(Math.max(0,d-w)), b=pointAtDist(Math.min(curveLen,d+w));
+    var t=b.sub(a); t.y=0;
+    if(t.lengthSq()<1e-9) t.set(0,0,1);
+    return t.normalize();
+  }
+  return curve.getTangentAt(u).normalize();
+}
 function kmToU(km){
   var cs=COORD_STOPS;
   if(!cs.length) return 0;
@@ -330,7 +375,15 @@ function kmToU(km){
     var a=cs[i], b=cs[i+1];
     if(km>=a.effKm&&km<=b.effKm){
       var span=(b.effKm-a.effKm)||1;
-      return a.u+(b.u-a.u)*((km-a.effKm)/span);
+      var f=(km-a.effKm)/span;
+      // Rail track: timetable km maps onto cumulative distance along
+      // the real rail polyline between the two stations' projected
+      // positions, so the train stops exactly at each station and
+      // follows the line's bends in between (v2.17.1).
+      if(trackPts&&a.railDist!==null&&b.railDist!==null){
+        return (a.railDist+(b.railDist-a.railDist)*f)/curveLen;
+      }
+      return a.u+(b.u-a.u)*f;
     }
   }
   return cs[cs.length-1].u;
@@ -395,6 +448,12 @@ function satGrid(){
     latMin=Math.min(latMin,s.lat); latMax=Math.max(latMax,s.lat);
     lngMin=Math.min(lngMin,s.lng); lngMax=Math.max(lngMax,s.lng);
   });
+  if(TRACK_POINTS){
+    TRACK_POINTS.forEach(function(p){
+      latMin=Math.min(latMin,+p[0]); latMax=Math.max(latMax,+p[0]);
+      lngMin=Math.min(lngMin,+p[1]); lngMax=Math.max(lngMax,+p[1]);
+    });
+  }
   var padLat=(latMax-latMin)*0.18+0.01, padLng=(lngMax-lngMin)*0.18+0.01;
   latMin-=padLat; latMax+=padLat; lngMin-=padLng; lngMax+=padLng;
   function tileX(lng,z){ return Math.floor((lng+180)/360*Math.pow(2,z)); }
@@ -483,7 +542,7 @@ function loadSatelliteLocal(){
 }
 
 function buildTrack(){
-  var N=420, pos=[], idx=[];
+  var N=Math.min(1600,Math.max(420,Math.round(curveLen*1.2))), pos=[], idx=[];
   for(var i=0;i<=N;i++){
     var u=i/N, p=curvePoint(u), t=curveTangent(u);
     var n=new THREE.Vector3(-t.z,0,t.x).normalize();
@@ -498,23 +557,31 @@ function buildTrack(){
   var ballast=new THREE.Mesh(geo, new THREE.MeshLambertMaterial({color:0x8d8378}));
   ballast.receiveShadow=true; worldGroup.add(ballast);
   var railMat=new THREE.MeshPhongMaterial({color:0xc7d0d9, shininess:90, specular:0xffffff});
+  // Rails as ribbons following the track polyline exactly (v2.17.1):
+  // a smoothed tube could drift off the rail line on bends.
   [-0.75,0.75].forEach(function(off){
-    var rp=[];
-    for(var i=0;i<=160;i++){
-      var u=i/160,p=curvePoint(u),t=curveTangent(u);
+    var rpos=[], ridx=[];
+    for(var i=0;i<=N;i++){
+      var u=i/N,p=curvePoint(u),t=curveTangent(u);
       var n=new THREE.Vector3(-t.z,0,t.x).normalize();
-      var q=p.clone().addScaledVector(n,off); q.y=0.17; rp.push(q);
+      var c=p.clone().addScaledVector(n,off);
+      var a=c.clone().addScaledVector(n,0.09); a.y=0.17;
+      var b=c.clone().addScaledVector(n,-0.09); b.y=0.17;
+      rpos.push(a.x,a.y,a.z,b.x,b.y,b.z);
+      if(i<N){ var k=i*2; ridx.push(k,k+1,k+2, k+1,k+3,k+2); }
     }
-    worldGroup.add(new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rp),300,0.07,5), railMat));
+    var rgeo=new THREE.BufferGeometry();
+    rgeo.setAttribute('position', new THREE.Float32BufferAttribute(rpos,3));
+    rgeo.setIndex(ridx); rgeo.computeVertexNormals();
+    worldGroup.add(new THREE.Mesh(rgeo, railMat));
   });
-  var count=Math.max(10,Math.floor(curveLen/1.15));
+  var count=Math.min(2600,Math.max(10,Math.floor(curveLen/1.15)));
   var sleepers=new THREE.InstancedMesh(
     new THREE.BoxGeometry(2.5,0.09,0.55),
     new THREE.MeshLambertMaterial({color:0x5d4a36}), count);
   var m=new THREE.Matrix4(), q=new THREE.Quaternion(), up=new THREE.Vector3(0,1,0);
   for(var j=0;j<count;j++){
-    var u2=(j*1.15)/curveLen, p2=curvePoint(u2), t2=curveTangent(u2);
+    var u2=j/count, p2=curvePoint(u2), t2=curveTangent(u2);
     q.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0,0,0), t2, up));
     m.compose(new THREE.Vector3(p2.x,0.08,p2.z), q, new THREE.Vector3(1,1,1));
     sleepers.setMatrixAt(j,m);
@@ -690,6 +757,9 @@ function buildWorld(){
   COORD_STOPS.forEach(function(s){ latSum+=s.lat; lngSum+=s.lng; });
   projInfo={lat0:latSum/COORD_STOPS.length, lng0:lngSum/COORD_STOPS.length, unit:1};
   var raw=COORD_STOPS.map(function(s){ return project(s.lat,s.lng); });
+  if(TRACK_POINTS){
+    TRACK_POINTS.forEach(function(p){ raw.push(project(+p[0],+p[1])); });
+  }
   var minX=1e18,maxX=-1e18,minZ=1e18,maxZ=-1e18;
   raw.forEach(function(p){
     minX=Math.min(minX,p.x); maxX=Math.max(maxX,p.x);
@@ -697,14 +767,40 @@ function buildWorld(){
   });
   var diagM=Math.sqrt((maxX-minX)*(maxX-minX)+(maxZ-minZ)*(maxZ-minZ))||1000;
   projInfo.unit=diagM/1500;
-  var pts=COORD_STOPS.map(function(s){ return project(s.lat,s.lng); });
-  curve=new THREE.CatmullRomCurve3(pts,false,'catmullrom',0.3);
-  curveLen=curve.getLength();
-  samples=[]; for(var i=0;i<=1200;i++) samples.push(curvePoint(i/1200));
+  trackPts=null; trackCum=null; curve=null;
+  if(TRACK_POINTS){
+    var tp=[];
+    TRACK_POINTS.forEach(function(p){
+      var v=project(+p[0],+p[1]);
+      if(!tp.length||tp[tp.length-1].distanceToSquared(v)>1e-6) tp.push(v);
+    });
+    if(tp.length>=2){
+      trackPts=tp; trackCum=[0];
+      for(var ci=1;ci<tp.length;ci++){
+        trackCum.push(trackCum[ci-1]+tp[ci].distanceTo(tp[ci-1]));
+      }
+      curveLen=trackCum[trackCum.length-1];
+      if(!(curveLen>0)){ trackPts=null; trackCum=null; }
+    }
+  }
+  if(!trackPts){
+    var pts=COORD_STOPS.map(function(s){ return project(s.lat,s.lng); });
+    curve=new THREE.CatmullRomCurve3(pts,false,'catmullrom',0.3);
+    curveLen=curve.getLength();
+  }
+  var NSAMP=2400;
+  samples=[]; for(var i=0;i<=NSAMP;i++) samples.push(curvePoint(i/NSAMP));
   COORD_STOPS.forEach(function(s){
+    if(trackPts&&s.tp!==null&&s.tp>=0&&s.tp<trackCum.length){
+      // Station sits at its rail-projected position on the track.
+      s.railDist=trackCum[s.tp];
+      s.u=s.railDist/curveLen;
+      return;
+    }
     var p=project(s.lat,s.lng); var best=0,bd=1e18;
     samples.forEach(function(q,qi){ var d=q.distanceToSquared(p); if(d<bd){bd=d;best=qi;} });
-    s.u=best/1200;
+    s.u=best/NSAMP;
+    s.railDist=trackPts?s.u*curveLen:null;
   });
   minX=1e18;maxX=-1e18;minZ=1e18;maxZ=-1e18;
   samples.forEach(function(p){

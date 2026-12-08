@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'package:train_tracker_bd/map/estimated_position.dart';
+import 'package:train_tracker_bd/map/track_geometry.dart';
 import 'package:train_tracker_bd/models/station.dart';
 import 'package:train_tracker_bd/models/train.dart';
 
@@ -144,6 +145,39 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    test('with geometry: estimate follows the rail bend, not the chord', () {
+      final stops = [
+        _stop(id: 1, sequence: 1, departure: '08:00:00', distanceKm: 0,
+            lat: 23.0, lng: 90.0),
+        _stop(id: 2, sequence: 2, arrival: '10:00:00', distanceKm: 100,
+            lat: 24.0, lng: 91.0),
+      ];
+      final geometry = TrackGeometry.fromJson(<String, dynamic>{
+        'stations': <String, dynamic>{
+          '1': <double>[23.0, 90.0],
+          '2': <double>[24.0, 91.0],
+        },
+        'pairs': <String, dynamic>{
+          '1-2': <List<double>>[
+            <double>[23.0, 90.0],
+            <double>[23.5, 90.9],
+            <double>[24.0, 91.0],
+          ],
+        },
+      });
+      final pos = estimateTrainPosition(
+        stops: stops,
+        journeyDate: date,
+        now: DateTime(2026, 12, 1, 9, 0),
+        geometry: geometry,
+      );
+      expect(pos, isNotNull);
+      // Halfway along the bent rail line the train is well east of
+      // the straight chord midpoint (lng 90.5), heading for the
+      // bend at lng 90.9.
+      expect(pos!.longitude, greaterThan(90.6));
     });
   });
 }

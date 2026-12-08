@@ -138,6 +138,7 @@ class _RadarScreenState extends State<RadarScreen>
           running: running,
           reports: reports,
           now: DateTime.now(),
+          geometry: local.trackGeometry,
         ).where((row) => row.position != null).toList();
         _stations = stations;
         _myPos = myPos;

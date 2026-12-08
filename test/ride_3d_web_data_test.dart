@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:train_tracker_bd/map/track_geometry.dart';
 import 'package:train_tracker_bd/models/station.dart';
 import 'package:train_tracker_bd/models/train.dart';
 import 'package:train_tracker_bd/services/ride_3d_web_data.dart';
@@ -151,6 +152,45 @@ void main() {
       expect(second['km'], isNull);
       expect(second['lat'], isNull);
       expect(second['lng'], isNull);
+    });
+
+    test('carries rail track points and station indexes with geometry', () {
+      final detail = _detail([
+        _stop(1, dep: '10:00:00', km: 0),
+        _stop(2, arr: '11:00:00', dep: '11:02:00', km: 50),
+        _stop(3, arr: '12:00:00', km: 100),
+      ]);
+      final geometry = TrackGeometry.fromJson(<String, dynamic>{
+        'stations': <String, dynamic>{
+          '1': <double>[23.9, 90.5],
+          '2': <double>[24.0, 90.6],
+          '3': <double>[24.1, 90.7],
+        },
+        'pairs': <String, dynamic>{
+          '1-2': <List<double>>[
+            <double>[23.9, 90.5],
+            <double>[23.95, 90.58],
+            <double>[24.0, 90.6],
+          ],
+          '2-3': <List<double>>[
+            <double>[24.0, 90.6],
+            <double>[24.1, 90.7],
+          ],
+        },
+      });
+      final payload = buildRide3dWebPayload(
+        detail: detail,
+        now: DateTime(2026, 12, 7, 10, 30),
+        offDayLabel: '',
+        geometry: geometry,
+      );
+      final trackPoints = payload['trackPoints'] as List<dynamic>;
+      expect(trackPoints.length, 4);
+      expect(payload['trackFallbackSegments'], 0);
+      final stations = payload['stations'] as List<dynamic>;
+      expect((stations[0] as Map<String, dynamic>)['tp'], 0);
+      expect((stations[1] as Map<String, dynamic>)['tp'], 2);
+      expect((stations[2] as Map<String, dynamic>)['tp'], 3);
     });
 
     test('passes a live-report delay through untouched', () {

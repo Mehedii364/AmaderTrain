@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 
 import '../map/estimated_position.dart';
+import '../map/track_geometry.dart';
 import '../models/journey.dart';
 import '../models/live_report.dart';
 import '../models/train.dart';
@@ -106,6 +107,7 @@ List<LiveTrainRow> buildLiveTrainRows({
   required List<RunningTrain> running,
   required List<LiveReport> reports,
   required DateTime now,
+  TrackGeometry? geometry,
 }) {
   final bySlug = <String, LiveReport>{};
   for (final report in reports) {
@@ -129,6 +131,7 @@ List<LiveTrainRow> buildLiveTrainRows({
             stops: stops,
             journeyDate: rt.journeyDate,
             now: now,
+            geometry: geometry,
           );
     rows.add(
       LiveTrainRow(

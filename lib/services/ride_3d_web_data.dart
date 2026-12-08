@@ -1,3 +1,4 @@
+import '../map/track_geometry.dart';
 import '../models/journey.dart';
 import '../models/train.dart';
 
@@ -109,13 +110,25 @@ String? _hhmm(String? raw) {
 /// off-day name (AppStrings.weekdayLabel), shown in the off-day
 /// banner. [delayMinutes] is the live-report delay estimate, or
 /// null when no live data exists — delay is never invented.
+///
+/// When [geometry] is supplied (v2.17.1), the payload also carries
+/// `trackPoints`: the train's track assembled along the real OSM
+/// rail line, plus each station's `tp` index into that polyline.
+/// The 3D page then runs the train on the rail line itself instead
+/// of a curve through station points. Segments without routed
+/// geometry are straight station-to-station lines and counted in
+/// `trackFallbackSegments`.
 Map<String, dynamic> buildRide3dWebPayload({
   required TrainDetail detail,
   required DateTime now,
   required String offDayLabel,
   int? delayMinutes,
+  TrackGeometry? geometry,
 }) {
   final journey = selectRide3dWebJourney(detail: detail, now: now);
+  final track = geometry == null
+      ? null
+      : assembleTrack(detail.stops, geometry);
   return <String, dynamic>{
     'trainNo': detail.train.trainNumber,
     'nameBn': detail.train.nameBn,
@@ -126,17 +139,25 @@ Map<String, dynamic> buildRide3dWebPayload({
     'journeyDateMs': journey.journeyDate.millisecondsSinceEpoch,
     'nowMs': now.millisecondsSinceEpoch,
     'delayMinutes': delayMinutes,
+    if (track != null && track.isUsable) ...<String, dynamic>{
+      'trackPoints': <List<double>>[
+        for (final p in track.points) <double>[p.latitude, p.longitude],
+      ],
+      'trackFallbackSegments': track.fallbackSegments,
+    },
     'stations': <Map<String, dynamic>>[
-      for (final stop in detail.stops)
+      for (var i = 0; i < detail.stops.length; i++)
         <String, dynamic>{
-          'nameBn': stop.station.nameBn,
-          'nameEn': stop.station.nameEn,
-          'arr': _hhmm(stop.arrivalTime),
-          'dep': _hhmm(stop.departureTime),
-          'km': stop.distanceKm,
-          'dayOffset': stop.dayOffset,
-          'lat': stop.station.lat,
-          'lng': stop.station.lng,
+          'id': detail.stops[i].station.id,
+          'nameBn': detail.stops[i].station.nameBn,
+          'nameEn': detail.stops[i].station.nameEn,
+          'arr': _hhmm(detail.stops[i].arrivalTime),
+          'dep': _hhmm(detail.stops[i].departureTime),
+          'km': detail.stops[i].distanceKm,
+          'dayOffset': detail.stops[i].dayOffset,
+          'lat': detail.stops[i].station.lat,
+          'lng': detail.stops[i].station.lng,
+          'tp': track?.stopPointIndex[i],
         },
     ],
   };

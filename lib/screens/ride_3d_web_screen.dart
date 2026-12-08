@@ -10,6 +10,7 @@ import '../models/journey.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
+import '../services/local_data_service.dart';
 import '../services/ride_3d_web_data.dart';
 import '../widgets/error_view.dart';
 
@@ -130,11 +131,15 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
       _detail = detail;
       if (!ride3dWebEligible(detail)) return;
       final strings = context.read<AppState>().strings;
+      final local = context.read<LocalDataService>();
+      await local.ensureLoaded();
+      if (!mounted) return;
       final now = DateTime.now();
       final payload = buildRide3dWebPayload(
         detail: detail,
         now: now,
         offDayLabel: strings.weekdayLabel(detail.train.offDay),
+        geometry: local.trackGeometry,
       );
       _sentJourneyMs = payload['journeyDateMs'] as int;
       await _controller.runJavaScript(

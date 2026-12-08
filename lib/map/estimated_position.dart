@@ -2,6 +2,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/journey.dart';
 import '../models/train.dart';
+import 'track_geometry.dart';
 
 /// A train that is running right now, with the journey date its
 /// timetable times belong to. Built by [LocalDataService.trainsRunningNow]
@@ -30,10 +31,15 @@ class RunningTrain {
 ///   stations have verified coordinates.
 /// - This is an ESTIMATE from the timetable, never a live position.
 ///   The UI must label it "অনুমান — সময়সূচি অনুযায়ী".
+/// - When [geometry] is supplied, the estimate is placed along the
+///   real rail line between the bracketing stations (v2.17.1);
+///   segments without routed geometry keep the straight
+///   interpolation between the two stations.
 LatLng? estimateTrainPosition({
   required List<TrainStop> stops,
   required DateTime journeyDate,
   required DateTime now,
+  TrackGeometry? geometry,
 }) {
   if (stops.isEmpty) return null;
 
@@ -118,6 +124,18 @@ LatLng? estimateTrainPosition({
     fraction = ((coveredKm - coordPrev.distanceKm!) /
             (coordNext.distanceKm! - coordPrev.distanceKm!))
         .clamp(0.0, 1.0);
+  }
+
+  // Place the estimate on the real rail line when geometry covers
+  // this stretch; otherwise fall back to straight interpolation.
+  if (geometry != null) {
+    final track = assembleTrack(stops, geometry);
+    final fromIndex = track.stopPointIndex[coordPrevIndex];
+    final toIndex = track.stopPointIndex[coordNextIndex];
+    if (fromIndex != null && toIndex != null) {
+      final onRail = pointAlongTrack(track, fromIndex, toIndex, fraction);
+      if (onRail != null) return onRail;
+    }
   }
 
   final prevLat = coordPrev.station.lat!;

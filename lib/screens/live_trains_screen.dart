@@ -79,6 +79,7 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
           running: running,
           reports: reports,
           now: DateTime.now(),
+          geometry: local.trackGeometry,
         );
         _loading = false;
         _error = null;
@@ -94,6 +95,7 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
             running: running,
             reports: const [],
             now: DateTime.now(),
+            geometry: local.trackGeometry,
           );
           _loading = false;
           _error = localizedApiError(context.read<AppState>().strings, e);

@@ -4,6 +4,7 @@ import 'dart:io' show gzip;
 import 'package:flutter/services.dart';
 
 import '../map/estimated_position.dart';
+import '../map/track_geometry.dart';
 import '../models/station.dart';
 import '../models/train.dart';
 import 'api_service.dart';
@@ -39,8 +40,15 @@ class LocalDataService {
   final Map<int, List<TrainStop>> _stopsByTrain = {};
   final Map<int, List<Fare>> _faresByTrain = {};
   String _source = '';
+  TrackGeometry? _trackGeometry;
 
   bool get isLoaded => _loaded;
+
+  /// Rail-following track geometry (assets/data/track_geometry.json,
+  /// OpenStreetMap), or null when the asset is missing/broken — the
+  /// map estimate and the 3D ride then fall back to straight
+  /// station-to-station segments.
+  TrackGeometry? get trackGeometry => _trackGeometry;
 
   String get source => _source;
 
@@ -111,6 +119,18 @@ class LocalDataService {
       }
     } catch (_) {
       // No verified coordinates available; stations stay coordinate-less.
+    }
+
+    // Rail-following track geometry (v2.17.1): polylines along the
+    // real OSM rail line between stations. A missing or broken
+    // asset is not fatal: estimates fall back to straight segments.
+    try {
+      final geometryJson = jsonDecode(
+        await _loadDataString('assets/data/track_geometry.json'),
+      ) as Map<String, dynamic>;
+      _trackGeometry = TrackGeometry.fromJson(geometryJson);
+    } catch (_) {
+      _trackGeometry = null;
     }
 
     for (final row in (stationsJson['stations'] as List<dynamic>)) {
