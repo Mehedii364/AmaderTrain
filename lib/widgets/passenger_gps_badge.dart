@@ -167,6 +167,7 @@ class StopSharingBanner extends StatelessWidget {
     if (session == null || !session.isSharing || train == null) {
       return const SizedBox.shrink();
     }
+    final activeSession = session;
     return Card(
       color: const Color(0xFFFFF3E0),
       child: Padding(
@@ -197,7 +198,7 @@ class StopSharingBanner extends StatelessWidget {
                 backgroundColor: const Color(0xFFC62828),
                 foregroundColor: Colors.white,
               ),
-              onPressed: () => unawaited(session.stopSession()),
+              onPressed: () => unawaited(activeSession.stopSession()),
               icon: const Icon(Icons.stop, size: 18),
               label: Text(strings.get('stop_sharing')),
             ),

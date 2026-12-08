@@ -55,6 +55,16 @@ class LivePosition {
   bool get isExpired => expiredAt(expiresAt, DateTime.now());
 
   bool isActiveAt(DateTime now) => !expiredAt(expiresAt, now);
+
+  /// Age of this report at [now], or null when it carries no
+  /// report time. Drives the "২ মিনিট আগে" freshness label: a GPS
+  /// dot always says how old it is.
+  Duration? ageAt(DateTime now) {
+    final at = reportedAt;
+    if (at == null) return null;
+    final age = now.difference(at);
+    return age.isNegative ? Duration.zero : age;
+  }
 }
 
 /// One entry of GET /api/v1/live: a train plus its newest unexpired

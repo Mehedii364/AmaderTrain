@@ -220,6 +220,7 @@ class TrainRepository extends ApiService {
     required double lat,
     required double lng,
     double? speedKmh,
+    bool recordShareEvent = true,
   }) async {
     final now = DateTime.now();
     final train = _local.trainBySlug(slug);
@@ -242,6 +243,7 @@ class TrainRepository extends ApiService {
       speedKmh: speedKmh,
       reportedAt: now,
       mine: true,
+      recordShareEvent: recordShareEvent,
     );
     // Best-effort server sync — a failed sync never blocks local sharing.
     try {
