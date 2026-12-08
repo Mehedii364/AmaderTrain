@@ -14,6 +14,7 @@ import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/local_data_service.dart';
 import '../services/ride_3d_web_data.dart';
+import '../services/ride_sound_service.dart';
 import '../widgets/error_view.dart';
 import '../widgets/premium.dart';
 
@@ -58,6 +59,11 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
   Timer? _hudTimer;
   String _camMode = 'demo';
   bool _satOn = false;
+  // Area graphics (v2.18.2): district/bridge banner + ambience
+  // sound driven by the 3D scene's bridge messages.
+  final RideSoundService _rideSound = RideSoundService();
+  bool _soundOn = false;
+  String _areaBanner = '';
   bool _playing = true;
   bool _liveMode = true;
   int? _rate;
@@ -109,6 +115,7 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
     _readyTimeout?.cancel();
     _refreshTimer?.cancel();
     _hudTimer?.cancel();
+    _rideSound.dispose();
     super.dispose();
   }
 
@@ -149,6 +156,48 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
         _tickHud();
       } else if (type == 'webgl-fail' || type == 'error') {
         _fail();
+      } else if (type == 'area') {
+        final onBridge = decoded['onBridge'] == true;
+        final bridgeName = decoded['bridgeNameBn'] as String? ?? '';
+        final river = decoded['riverBn'] as String? ?? '';
+        final district = decoded['districtBn'] as String? ?? '';
+        final landmark = decoded['landmark'] as String? ?? '';
+        final ambience = decoded['ambience'] as String? ?? 'field';
+        _rideSound.setAmbience(ambience);
+        if (mounted) {
+          setState(() {
+            _areaBanner = onBridge && bridgeName.isNotEmpty
+                ? '🌉 $bridgeName${river.isNotEmpty ? ' — $river' : ''}'
+                : district.isNotEmpty
+                    ? '📍 $district জেলা${landmark.isNotEmpty ? ' · $landmark' : ''}'
+                    : '';
+          });
+        }
+      } else if (type == 'bridgeState') {
+        if (decoded['on'] == true) {
+          _rideSound.setAmbience('bridgeecho');
+        }
+      } else if (type == 'weather') {
+        final mode = decoded['mode'] as String? ?? 'clear';
+        // Weather-driven ambience: rain on the coach roof while
+        // moving, dawn birds in foggy mornings, crickets at night.
+        if (mode == 'rain') {
+          _rideSound.setAmbience('rainroof');
+        } else if (mode == 'fog') {
+          _rideSound.setAmbience('dawn');
+        } else if (mode == 'night') {
+          _rideSound.setAmbience('crickets');
+        } else if (mode == 'golden') {
+          _rideSound.setAmbience('evening');
+        }
+      } else if (type == 'passing') {
+        _rideSound.passingWhoosh();
+      } else if (type == 'crossing') {
+        if (decoded['bell'] == true) {
+          _rideSound.crossingBell();
+        } else {
+          _rideSound.horn();
+        }
       }
     } catch (_) {
       // Ignore malformed bridge messages.
@@ -232,7 +281,7 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
     try {
       await _controller.runJavaScript(
         'var st=document.createElement(\'style\');'
-        'st.textContent=\'.topbar,.pill,#clock,.panel,.progress,'
+        'st.textContent=\'.topbar,.pill,#clock,.panel,.progress,#areaBanner,#rainBtn,'
         '.controls,.cams,#hint{display:none!important}'
         '.stations{bottom:212px!important}'
         '#offBanner{top:150px!important}\';'
@@ -411,6 +460,45 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
                 Positioned.fill(child: _loadingView(strings, overlay: true))
               else
                 Positioned.fill(child: _hud(context, detail, strings)),
+              if (_ready && _areaBanner.isNotEmpty)
+                Positioned(
+                  top: 10,
+                  left: 0,
+                  right: 0,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.green900.withValues(alpha: 0.88),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: AppColors.gold400),
+                      ),
+                      child: Text(
+                        _areaBanner,
+                        style: const TextStyle(
+                          color: AppColors.gold400,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (_ready)
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: IconButton.filled(
+                    onPressed: () {
+                      setState(() => _soundOn = !_soundOn);
+                      _rideSound.setEnabled(_soundOn);
+                    },
+                    icon: Icon(_soundOn ? Icons.volume_up : Icons.volume_off),
+                    tooltip: strings.get(
+                        _soundOn ? 'ride_3d_sound_on' : 'ride_3d_sound_off'),
+                  ),
+                ),
             ],
           );
         },

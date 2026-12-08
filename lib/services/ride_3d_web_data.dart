@@ -180,6 +180,8 @@ Map<String, dynamic> buildRide3dWebPayload({
               'toKm': _routeKmAt(detail.stops, track, b.point)! +
                   ((b.lengthM ?? 100) / 2000).clamp(0.03, 3.0),
               'major': b.major,
+              'lengthM': b.lengthM,
+              'riverEn': b.riverEn,
             },
       ],
     },
@@ -196,6 +198,17 @@ Map<String, dynamic> buildRide3dWebPayload({
           'lat': detail.stops[i].station.lat,
           'lng': detail.stops[i].station.lng,
           'tp': track?.stopPointIndex[i],
+          // Area graphics (v2.18.2): verified district + junction
+          // from the map-layer station record; null when the
+          // dataset has no district — the 3D page then shows no
+          // district banner rather than guessing one.
+          'districtBn': layers?.stationMeta[detail.stops[i].station.id]
+              ?.districtBn,
+          'districtEn': layers?.stationMeta[detail.stops[i].station.id]
+              ?.districtEn,
+          'junction': layers?.stationMeta[detail.stops[i].station.id]
+                  ?.junction ??
+              false,
         },
     ],
   };

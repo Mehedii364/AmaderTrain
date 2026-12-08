@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>আমাদের ট্রেন — যাত্রীর অনুভূতি</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#07130d;font-family:'Noto Sans Bengali','Hind Siliguri',sans-serif;color:#fff}
+#wrap{position:absolute;inset:0;display:flex;flex-direction:column}
+#stage{position:relative;flex:1;min-height:0;background:#07130d}
+canvas#scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;display:flex;gap:8px;pointer-events:none;z-index:4}
+#hudTop{top:10px;left:10px;right:10px;justify-content:space-between;align-items:flex-start}
+.pill{background:rgba(5,22,15,.82);border:1px solid rgba(255,215,106,.45);border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.45;backdrop-filter:blur(3px)}
+.pill b{color:#ffd76a}
+.pill .sub{font-size:12px;opacity:.9}
+#hudRight{text-align:right}
+.badge{display:inline-block;background:#ffd76a;color:#14301f;font-weight:700;border-radius:6px;padding:1px 7px;font-size:11px;margin-left:4px}
+.badge.ghost{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.35)}
+#hudBottom{left:10px;right:10px;bottom:10px;flex-direction:column;gap:6px}
+#progWrap{background:rgba(5,22,15,.82);border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:8px 12px 6px}
+#prog{position:relative;height:8px;background:rgba(255,255,255,.16);border-radius:99px}
+#progBar{position:absolute;left:0;top:0;height:100%;width:0%;background:linear-gradient(90deg,#34d399,#ffd76a);border-radius:99px}
+.stopDot{position:absolute;top:50%;width:9px;height:9px;border-radius:50%;background:#9ca3af;border:2px solid #07130d;transform:translate(-50%,-50%)}
+.stopDot.done{background:#34d399}
+.stopDot.now{background:#ffd76a;width:13px;height:13px}
+#stopInfo{display:flex;justify-content:space-between;font-size:12.5px;margin-top:5px;gap:8px}
+#caption{position:absolute;left:50%;transform:translateX(-50%);bottom:118px;max-width:88%;background:rgba(0,0,0,.78);border:1px solid rgba(255,215,106,.65);border-radius:12px;padding:10px 18px;font-size:21px;line-height:1.55;text-align:center;display:none;z-index:6}
+#caption .ai{font-size:12px;color:#ffd76a;display:block;margin-bottom:2px}
+#announce{position:absolute;left:50%;transform:translateX(-50%);top:86px;max-width:92%;background:rgba(5,22,15,.9);border:1px solid #ffd76a;border-radius:12px;padding:9px 16px;font-size:17px;text-align:center;display:none;z-index:6;line-height:1.5}
+#announce .ai{font-size:11px;color:#ffd76a;display:block}
+#panel{background:#0b2e20;border-top:2px solid #ffd76a;padding:8px 10px 10px;z-index:5}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+.lbl{font-size:12.5px;opacity:.9;min-width:58px}
+button{background:#14532d;color:#fff;border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:7px 13px;font-size:13.5px;font-family:inherit;cursor:pointer}
+button.on{background:#ffd76a;color:#14301f;font-weight:700;border-color:#ffd76a}
+button:active{transform:scale(.97)}
+select{background:#14532d;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:8px;padding:6px 8px;font-family:inherit;font-size:13px;max-width:190px}
+input[type=range]{flex:1;min-width:80px;accent-color:#ffd76a}
+#note{font-size:11.5px;opacity:.85;margin-top:5px;line-height:1.5}
+#districtBoard{position:absolute;left:50%;transform:translateX(-50%);top:218px;background:rgba(5,22,15,.92);border:2px solid #ffd76a;border-radius:12px;padding:8px 20px;font-size:19px;font-weight:700;color:#ffd76a;display:none;z-index:6;text-align:center}
+#fps{position:absolute;top:86px;right:10px;font-size:11px;background:rgba(0,0,0,.55);border-radius:8px;padding:3px 8px;z-index:4;pointer-events:none}
+#overlay{position:absolute;inset:0;background:rgba(3,14,9,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:22px;z-index:9}
+#overlay h1{font-size:27px;color:#ffd76a;line-height:1.4}
+#overlay p{font-size:15.5px;line-height:1.75;max-width:560px}
+#startBtn{font-size:17px;padding:12px 30px;background:#ffd76a;color:#14301f;font-weight:700;border:none}
+#titleCard{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;z-index:8;background:radial-gradient(ellipse at center,rgba(3,14,9,.25),rgba(3,14,9,.78));padding:20px}
+#titleCard h1{font-size:44px;color:#ffd76a;text-shadow:0 3px 18px rgba(0,0,0,.7);line-height:1.35}
+#titleCard .t2{font-size:22px}
+#titleCard .t3{font-size:15px;opacity:.92}
+#credits{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;z-index:8;background:rgba(3,14,9,.82);padding:20px}
+#credits .big{font-size:26px;color:#ffd76a;font-weight:700}
+#credits .sm{font-size:15px;line-height:1.8}
+body.video #panel,body.video #overlay{display:none}
+body.video #caption{bottom:64px;font-size:30px;max-width:80%}
+body.video #hudBottom{bottom:auto;top:86px}
+body.video #announce{display:none!important}
+body.video #fps{display:none}
+@media (max-width:640px){.pill{font-size:12px;max-width:49%}#caption{font-size:16px;bottom:132px}#overlay h1{font-size:21px}#fps{top:150px}#districtBoard{top:238px;font-size:16px}}
+</style>
+</head>
+<body>
+<div id="wrap">
+<div id="stage">
+<canvas id="scene"></canvas>
+<div class="hud" id="hudTop">
+<div class="pill"><b id="hudTrain">৭৫২ লালমনি এক্সপ্রেস</b><span class="badge">ডেমো</span><br><span class="sub" id="hudRoute">লালমনিরহাট → ঢাকা · টাইমটেবিল ৫৪</span><br><span class="sub">অবস্থান: <b>আনুমানিক</b> (জিপিএস নয়)</span><br><span class="sub" id="hudDistrict"></span></div>
+<div class="pill" id="hudRight"><span id="hudClock">সময় ১০:৪০</span><br><b id="hudSpeed">গতি ০ কিলোমিটার/ঘণ্টা</b><br><span class="sub" id="hudNext">পরের স্টেশন: —</span></div>
+</div>
+<div id="fps">FPS — · মান: উচ্চ</div>
+<div id="announce"></div>
+<div id="districtBoard"></div>
+<div id="caption"></div>
+<div class="hud" id="hudBottom">
+<div id="progWrap"><div id="prog"><div id="progBar"></div></div>
+<div id="stopInfo"><span id="stopNow">লালমনিরহাট</span><span id="stopMid">যাত্রাবিরতি —</span><span id="stopEta">ঢাকা পৌঁছানো আনুমানিক ১৯:৫৫</span></div></div>
+</div>
+<div id="titleCard"><h1>আমাদের ট্রেন — যাত্রীর অনুভূতি</h1><div class="t2">৭৫২ লালমনি এক্সপ্রেস · লালমনিরহাট → ঢাকা</div><div class="t3">প্রতিটি স্টেশনে থেমে সম্পূর্ণ যাত্রা · টাইমটেবিল ৫৪ অনুযায়ী · অবস্থান আনুমানিক</div></div>
+<div id="credits"><div class="big">MD. MEHEDI HASAN · Mehedi364 · WAFA ZONE</div><div class="sm">আমাদের ট্রেন — যাত্রীর অনুভূতি<br>কণ্ঠ: এআই (কৃত্রিম) · অবস্থান আনুমানিক — টাইমটেবিল ৫৪ অনুযায়ী ডেমো<br>ধন্যবাদ — শুভ যাত্রা</div></div>
+<div id="overlay">
+<h1>আমাদের ট্রেন — যাত্রীর অনুভূতি</h1>
+<p>ট্রেনে বসে যাত্রা করলে যা অনুভব করা যায় — জানালা, ঝাঁকুনি, শব্দ, ঘোষণা, লেভেল ক্রসিং, যমুনা সেতু — সবই এখানে।<br>
+<b>৭৫২ লালমনি এক্সপ্রেস</b> লালমনিরহাট থেকে ঢাকা পর্যন্ত <b>প্রতিটি স্টেশনে থামবে</b> (মোট ২০টি স্টেশন)।<br>
+সময় ও দূরত্ব টাইমটেবিল ৫৪ অনুযায়ী। অবস্থান <b>আনুমানিক</b> — আসল জিপিএস নয়। সাপ্তাহিক বন্ধ: শনিবার।</p>
+<button id="startBtn">যাত্রা শুরু করুন</button>
+<p style="font-size:12.5px;opacity:.85">শব্দ ব্রাউজারেই তৈরি হয় (কোনো রেকর্ডিং নয়) · ঘোষণায় এআই কণ্ঠ ব্যবহার হতে পারে</p>
+</div>
+</div>
+<div id="panel">
+<div class="row"><span class="lbl">দৃশ্য</span>
+<button data-view="seat" class="on">আসন থেকে</button><button data-view="door">দরজা থেকে</button><button data-view="inside">কোচের ভেতর</button><button data-view="chase">বাইরে থেকে</button>
+<span class="lbl" style="min-width:52px">জানালা</span>
+<button data-win="open" class="on">খোলা</button><button data-win="closed">বন্ধ</button><button data-win="ac">এসি</button></div>
+<div class="row"><span class="lbl">শব্দ</span><button id="sndBtn" class="on">শব্দ চালু</button><input type="range" id="vol" min="0" max="100" value="70">
+<span class="lbl" style="min-width:52px">গতি</span><button data-ts="1" class="on">১×</button><button data-ts="2">২×</button><button data-ts="4">৪×</button>
+<button id="pauseBtn">বিরতি</button><button id="restartBtn">আবার শুরু</button></div>
+<div class="row"><span class="lbl">আবহ</span>
+<button data-weather="auto" class="on">স্বয়ংক্রিয়</button><button data-weather="fog">কুয়াশা</button><button data-weather="rain">বৃষ্টি</button><button data-weather="evening">সন্ধ্যার সোনালি আলো</button><button data-weather="night">রাত</button></div>
+<div class="row"><span class="lbl">স্টেশন</span><select id="jumpSel"></select><button id="jumpBtn">যান</button>
+<span id="note">জানালা বন্ধ থাকলে বাইরে প্রায় দেখা যায় না — শব্দও মৃদু হয়ে যায়। এসি কোচে কাচ সবসময় বন্ধ থাকে।</span></div>
+</div>
+</div>
+<script>
+"use strict";
+/* ============ DATA: generic stop list (app can feed any train) ============ */
+const TRAIN={no:"752",no_bn:"৭৫২",name_bn:"লালমনি এক্সপ্রেস",from_bn:"লালমনিরহাট",to_bn:"ঢাকা",offday_bn:"শনিবার",timetable_bn:"৫৪"};
+const STOPS=[
+{name_bn:"লালমনিরহাট",name_en:"LALMONIRHAT",arr:null,dep:"10:40",km:0.0,district_bn:"লালমনিরহাট",district_en:"Lalmonirhat",junction:false},
+{name_bn:"তিস্তা",name_en:"TISTA",arr:"11:02",dep:"11:04",km:12.5,district_bn:"লালমনিরহাট",district_en:"Lalmonirhat",junction:false},
+{name_bn:"কাউনিয়া",name_en:"KAUNIA",arr:"11:15",dep:"11:17",km:16.5,district_bn:"রংপুর",district_en:"Rangpur",junction:true},
+{name_bn:"পীরগাছা",name_en:"PIRGACHA",arr:"11:38",dep:"11:40",km:30.9,district_bn:"রংপুর",district_en:"Rangpur",junction:false},
+{name_bn:"বামনডাঙ্গা",name_en:"BAMANDANGA",arr:"11:54",dep:"11:56",km:45.5,district_bn:"গাইবান্ধা",district_en:"Gaibandha",junction:false},
+{name_bn:"গাইবান্ধা",name_en:"GAIBANDHA",arr:"12:27",dep:"12:29",km:70.1,district_bn:"গাইবান্ধা",district_en:"Gaibandha",junction:false},
+{name_bn:"বোনারপাড়া",name_en:"BONARPARA",arr:"12:50",dep:"12:53",km:89.8,district_bn:"গাইবান্ধা",district_en:"Gaibandha",junction:true},
+{name_bn:"সোনাতলা",name_en:"SONATALA",arr:"13:09",dep:"13:11",km:104.5,district_bn:"বগুড়া",district_en:"Bogura",junction:false},
+{name_bn:"বগুড়া",name_en:"BOGURA",arr:"13:40",dep:"13:42",km:133.0,district_bn:"বগুড়া",district_en:"Bogura",junction:false},
+{name_bn:"সান্তাহার",name_en:"SANTAHAR",arr:"14:20",dep:"14:23",km:172.7,district_bn:"বগুড়া",district_en:"Bogura",junction:true},
+{name_bn:"নাটোর",name_en:"NATORE",arr:"15:20",dep:"15:22",km:218.1,district_bn:"নাটোর",district_en:"Natore",junction:false},
+{name_bn:"আজিমনগর",name_en:"AZIMNAGAR",arr:"15:49",dep:"15:51",km:242.1,district_bn:"নাটোর",district_en:"Natore",junction:false},
+{name_bn:"বড়াল ব্রিজ",name_en:"BARAL BRIDGE",arr:"16:39",dep:"16:41",km:283.5,district_bn:"পাবনা",district_en:"Pabna",junction:false},
+{name_bn:"উল্লাপাড়া",name_en:"ULLAPARA",arr:"17:01",dep:"17:05",km:304.6,district_bn:"সিরাজগঞ্জ",district_en:"Sirajganj",junction:false},
+{name_bn:"শহীদ এম. মনসুর আলী",name_en:"SHAHID M. MANSUR ALI",arr:"17:24",dep:"17:27",km:323.4,district_bn:"সিরাজগঞ্জ",district_en:"Sirajganj",junction:false},
+{name_bn:"ইব্রাহিমাবাদ",name_en:"IBRAHIMABAD",arr:"17:45",dep:"17:47",km:337.0,district_bn:"টাঙ্গাইল",district_en:"Tangail",junction:false},
+{name_bn:"টাঙ্গাইল",name_en:"TANGAIL",arr:"18:02",dep:"18:04",km:357.5,district_bn:"টাঙ্গাইল",district_en:"Tangail",junction:false},
+{name_bn:"জয়দেবপুর",name_en:"JOYDEBPUR",arr:"19:05",dep:"19:07",km:420.6,district_bn:"গাজীপুর",district_en:"Gazipur",junction:true},
+{name_bn:"ঢাকা বিমানবন্দর",name_en:"DHAKA AIRPORT",arr:"19:32",dep:"19:37",km:437.0,district_bn:"ঢাকা",district_en:"Dhaka",junction:false},
+{name_bn:"ঢাকা",name_en:"DHAKA",arr:"19:55",dep:null,km:455.4,district_bn:"ঢাকা",district_en:"Dhaka",junction:true}];
+const PASSTHROUGH=[{name_bn:"মহিমাগঞ্জ",name_en:"MAHIMAGANJ",km:80.0},{name_bn:"আক্কেলপুর",name_en:"AKKELPUR",km:195.0},{name_bn:"মির্জাপুর",name_en:"MIRZAPUR",km:390.0}];
+const BRIDGE={km0:325.6,km1:335.4,name_bn:"যমুনা সেতু"};
+const CROSSINGS=[60.0,150.0,262.0,398.0];
+let TOTAL_KM=STOPS[STOPS.length-1].km;
+function is752(){return TRAIN.no==="752"}
+let BRIDGES=[];
+function currentBridge(){for(const b of BRIDGES)if(S.km>b.km0&&S.km<b.km1)return b;return null}
+function bridgeNameBn(){const b=currentBridge();if(b)return b.name_bn||"সেতু";return "যমুনা সেতু"}
+function onBridgeAt(km){if(BRIDGES.length){for(const b of BRIDGES)if(km>b.km0&&km<b.km1)return true;return false}return is752()&&km>BRIDGE.km0&&km<BRIDGE.km1}
+function tmin(s){if(!s)return null;const[a,b]=s.split(":").map(Number);return a*60+b}
+STOPS.forEach(s=>{s.arrM=tmin(s.arr);s.depM=tmin(s.dep);s.dwell=(s.arrM!=null&&s.depM!=null)?(s.depM-s.arrM):0});
+function bn(n){return String(n).replace(/[0-9]/g,d=>"০১২৩৪৫৬৭৮৯"[+d])}
+function bnTime(mins){mins=Math.round(mins);let h=Math.floor(mins/60)%24,m=mins%60;return bn(String(h).padStart(2,"0"))+":"+bn(String(m).padStart(2,"0"))}
+function clockAt(km){for(let i=0;i<STOPS.length-1;i++){const a=STOPS[i],b=STOPS[i+1];if(km>=a.km&&km<=b.km){const t0=a.depM!=null?a.depM:a.arrM;const t1=b.arrM!=null?b.arrM:b.depM;if(t0==null||t1==null)return S.clock;const u=(km-a.km)/Math.max(.001,b.km-a.km);return t0+u*(t1-t0)+(S.delayMin||0)}}const last=STOPS[STOPS.length-1];return (last.arrM!=null?last.arrM:last.depM)+(S.delayMin||0)}
+function segAvgSpeed(i){const a=STOPS[i],b=STOPS[i+1];const t0=a.depM!=null?a.depM:a.arrM;const t1=b.arrM!=null?b.arrM:b.depM;if(t0==null||t1==null||t1<=t0)return 55;const v=(b.km-a.km)/((t1-t0)/60);return isFinite(v)&&v>0?Math.min(v,110):55}
+/* seeded rng */
+function srand(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+/* ============ STATE ============ */
+const S={km:0,speed:0,view:"seat",win:"open",phase:"dwell",stopIdx:0,segIdx:0,segT:0,segDur:6,dwellT:0,dwellDur:5,doorT:0,running:false,paused:false,timeScale:1,clock:640,braking:false,accel:0,onBridge:false,passing:0,quality:2,fps:60,video:false,announcedPre:false,curve:0,delayMin:0,weather:"auto",districtBn:null,districtEn:null,corridor:null};
+let TL=null,TLstart=0;
+const cv=document.getElementById("scene"),ctx=cv.getContext("2d");
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(window.devicePixelRatio||1,S.quality===0?1:1.5);const r=cv.parentElement.getBoundingClientRect();W=Math.max(320,r.width);H=Math.max(240,r.height);cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0)}
+window.addEventListener("resize",resize);
+function lightPhase(clock){if(clock<1040)return{t:0,name:"day"};if(clock<1095)return{t:(clock-1040)/55,name:"dusk"};return{t:1,name:"night"}}
+/* Weather (v2.18.3): evening/night override the clock light;
+   fog/rain keep the clock light and add overlays + sound. */
+function effLight(clock){if(S.weather==="evening")return{t:.35,name:"dusk"};if(S.weather==="night")return{t:1,name:"night"};return lightPhase(clock)}
+function lerp(a,b,u){return a+(b-a)*u}
+function lerpC(c1,c2,u){return[rgb(lerp(c1[0],c2[0],u)),rgb(lerp(c1[1],c2[1],u)),rgb(lerp(c1[2],c2[2],u))]}
+function rgb(v){return Math.max(0,Math.min(255,Math.round(v)))}
+function css(c,a){return a===undefined?`rgb(${c[0]},${c[1]},${c[2]})`:`rgba(${c[0]},${c[1]},${c[2]},${a})`}
+const SKY={day:{top:[86,165,225],mid:[168,216,245],bot:[225,243,252],sun:[255,236,160],ground:[106,168,84],field:[140,190,100],tree:[52,120,60]},dusk:{top:[70,70,140],mid:[235,140,90],bot:[255,190,120],sun:[255,150,70],ground:[80,110,62],field:[105,130,72],tree:[40,82,48]},night:{top:[8,14,38],mid:[16,28,62],bot:[30,44,80],sun:[230,238,255],ground:[26,44,32],field:[32,54,38],tree:[18,40,26]}};
+function skyColors(clock){const p=effLight(clock);if(p.name==="day")return SKY.day;if(p.name==="night")return SKY.night;const o={};for(const k in SKY.day)o[k]=lerpC(SKY.day[k],SKY.dusk[k],p.t<.5?p.t*2:1);if(p.t>=.5)for(const k in SKY.day)o[k]=lerpC(SKY.dusk[k],SKY.night[k],(p.t-.5)*2);return o}
+/* ============ AREA SCENES: districts + corridors (v2.18.3) ============ */
+/* District names come from the verified station record (payload);
+   corridor scenery is an illustration (চিত্রায়ণ) keyed by district. */
+const CORRIDORS=[
+{id:"sylhet",label:"চা-বাগান ও হাওর এলাকা",districts:["Sylhet","Moulvibazar","Habiganj","Sunamganj"]},
+{id:"cox",label:"সাগর ও পাহাড় এলাকা",districts:["Cox's Bazar","Chattogram","Bandarban","Rangamati","Khagrachhari"]},
+{id:"khulna",label:"সুন্দরবন প্রান্ত",districts:["Khulna","Bagerhat","Satkhira"]},
+{id:"padma",label:"পদ্মা তীর এলাকা",districts:["Rajshahi","Chapainawabganj","Natore","Pabna","Kushtia","Rajbari","Faridpur"]},
+{id:"brahmaputra",label:"ব্রহ্মপুত্র এলাকা",districts:["Mymensingh","Jamalpur","Sherpur","Netrokona","Gaibandha","Kurigram","Lalmonirhat"]},
+{id:"city",label:"শহর এলাকা",districts:["Dhaka","Gazipur","Narayanganj","Cumilla","Narsingdi"]}];
+function corridorOf(districtEn){if(!districtEn)return null;for(const c of CORRIDORS)if(c.districts.includes(districtEn))return c;return null}
+function currentDistrictStop(){let cur=STOPS[0];for(const s of STOPS){if(S.km>=s.km-.001)cur=s;else break}return cur}
+let districtBoardTimer=null;
+function showDistrictBoard(bn){const el=$("districtBoard");el.textContent="জেলা: "+bn;el.style.display="block";clearTimeout(districtBoardTimer);districtBoardTimer=setTimeout(()=>el.style.display="none",4500)}
+function updateDistrict(){const st=currentDistrictStop();const b=st?st.district_bn:null,e=st?st.district_en:null;if(b!==S.districtBn||e!==S.districtEn){const first=S.districtBn===null&&S.districtEn===null;S.districtBn=b;S.districtEn=e;S.corridor=corridorOf(e);if(b&&S.running&&!first)showDistrictBoard(b)}}
+function drawCorridorLayer(sc,horizon){const c=S.corridor;if(!c)return;const night=effLight(S.clock).name==="night";
+if(c.id==="sylhet"){/* tea hills: rolling green mounds with tea rows */
+for(let layer=0;layer<2;layer++){const base=horizon-layer*8,off=S.km*1000*(.16+layer*.07);ctx.fillStyle=css(lerpC(sc.tree,sc.field,.25+layer*.3));ctx.beginPath();ctx.moveTo(0,base);for(let x=0;x<=W;x+=18){const wx=x+off;ctx.lineTo(x,base-16-Math.abs(Math.sin(wx*.0035+layer*2))*30)}ctx.lineTo(W,base);ctx.closePath();ctx.fill();
+ctx.strokeStyle=css(lerpC(sc.tree,[0,0,0],.25),.55);ctx.lineWidth=1.4;for(let i=0;i<7;i++){ctx.beginPath();for(let x=0;x<=W;x+=24){const wx=x+off;const y=base-4-i*4.5-Math.abs(Math.sin(wx*.0035+layer*2))*30;if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.stroke()}}}
+else if(c.id==="cox"){/* sea band + hills */
+const g=ctx.createLinearGradient(W*.45,0,W,0);g.addColorStop(0,"rgba(77,147,189,0)");g.addColorStop(.5,night?"rgba(22,64,107,.85)":"rgba(77,147,189,.9)");g.addColorStop(1,night?"rgba(14,44,71,.95)":"rgba(53,119,158,.95)");ctx.fillStyle=g;ctx.fillRect(W*.45,horizon-16,W*.55,20);
+ctx.strokeStyle=night?"rgba(160,200,240,.4)":"rgba(255,255,255,.65)";ctx.lineWidth=1.6;const off=S.km*1000*.5;for(let i=0;i<6;i++){const x=W*.55+((i*97-off)%(W*.45)+(W*.45))%(W*.45);ctx.beginPath();ctx.moveTo(x,horizon-12+(i%3)*5);ctx.lineTo(x+26,horizon-12+(i%3)*5);ctx.stroke()}
+ctx.fillStyle=css(lerpC(sc.tree,sc.mid,.3));ctx.beginPath();ctx.moveTo(0,horizon);for(let x=0;x<=W*.5;x+=22){ctx.lineTo(x,horizon-14-Math.abs(Math.sin(x*.012+S.km*2))*34)}ctx.lineTo(W*.5,horizon);ctx.closePath();ctx.fill()}
+else if(c.id==="khulna"){/* mangrove edge: dense dark tree line + river glint */
+ctx.fillStyle=css(lerpC(sc.tree,[0,0,0],.3));const off=S.km*1000*.2;for(let i=0;i<Math.ceil(W/16)+2;i++){const x=i*16-(off%16);const h=20+Math.sin(i*3.7)*7;ctx.beginPath();ctx.arc(x,horizon-h*.4,11,0,7);ctx.fill();ctx.fillRect(x-1.5,horizon-h*.4,3,h*.4)}
+ctx.fillStyle=night?"rgba(22,64,107,.8)":"rgba(77,147,189,.75)";ctx.fillRect(0,horizon-4,W,5)}
+else if(c.id==="padma"||c.id==="brahmaputra"){/* wide river band + boats + char sand */
+const ry=horizon-14;const g=ctx.createLinearGradient(0,ry,0,horizon+8);g.addColorStop(0,night?"#16406b":"#4d93bd");g.addColorStop(1,night?"#0a1f33":"#35779e");ctx.fillStyle=g;ctx.fillRect(0,ry,W,22);
+ctx.strokeStyle=night?"rgba(160,200,240,.35)":"rgba(255,255,255,.5)";ctx.lineWidth=1.6;const off=S.km*1000*.45;for(let i=0;i<9;i++){const x=((i*131-off)%(W+120)+(W+120))%(W+120)-60;ctx.beginPath();ctx.moveTo(x,ry+6+(i%3)*5);ctx.lineTo(x+34,ry+6+(i%3)*5);ctx.stroke()}
+ctx.fillStyle=night?"#3a3f35":"#d9c48f";for(let i=0;i<3;i++){const x=((i*311-off*.7)%(W+200)+(W+200))%(W+200)-100;ctx.beginPath();ctx.ellipse(x,ry+16,42,5,0,0,7);ctx.fill()}
+const bx=((420-off*.3)%(W+160)+(W+160))%(W+160)-80;ctx.fillStyle=night?"#22262e":"#5b3a24";ctx.beginPath();ctx.moveTo(bx,ry+12);ctx.lineTo(bx+30,ry+12);ctx.lineTo(bx+24,ry+17);ctx.lineTo(bx+5,ry+17);ctx.closePath();ctx.fill();ctx.fillStyle=night?"#8a93a5":"#f8fafc";ctx.beginPath();ctx.moveTo(bx+15,ry+11);ctx.lineTo(bx+15,ry-4);ctx.lineTo(bx+26,ry+11);ctx.closePath();ctx.fill()}
+else if(c.id==="city"){/* building silhouettes */
+const off=S.km*1000*.14;ctx.fillStyle=css(lerpC(sc.tree,sc.mid,.45));for(let i=0;i<Math.ceil(W/64)+2;i++){const r=srand(i*131+7);const x=i*64-(off%64);const h=26+r()*46;ctx.fillRect(x,horizon-h,44,h);
+ctx.fillStyle=night||effLight(S.clock).name==="dusk"?"rgba(255,215,106,.85)":"rgba(255,255,255,.35)";for(let wy=0;wy<3;wy++)for(let wx2=0;wx2<3;wx2++)if(r()>.45)ctx.fillRect(x+6+wx2*13,horizon-h+7+wy*13,6,7);ctx.fillStyle=css(lerpC(sc.tree,sc.mid,.45))}}}
+/* ============ SIDE-VIEW RENDERER (seat / door / station scenes) ============ */
+function drawSky(sc,clock,horizon){const g=ctx.createLinearGradient(0,0,0,horizon);g.addColorStop(0,css(sc.top));g.addColorStop(.6,css(sc.mid));g.addColorStop(1,css(sc.bot));ctx.fillStyle=g;ctx.fillRect(0,0,W,horizon+2);
+const p=effLight(clock);
+if(p.name==="night"){ctx.fillStyle="rgba(255,255,255,.85)";const r=srand(77);for(let i=0;i<70;i++){const x=r()*W,y=r()*horizon*.7;ctx.fillRect(x,y,1.6,1.6)}ctx.beginPath();ctx.arc(W*.82,H*.14,20,0,7);ctx.fillStyle="#e8eefc";ctx.fill();ctx.beginPath();ctx.arc(W*.82-9,H*.13,17,0,7);ctx.fillStyle=css(sc.top);ctx.fill()}
+else{const sx=W*.8,sy=p.name==="dusk"?horizon*.72:H*.16;const rg=ctx.createRadialGradient(sx,sy,4,sx,sy,90);rg.addColorStop(0,css(sc.sun,.95));rg.addColorStop(.25,css(sc.sun,.55));rg.addColorStop(1,css(sc.sun,0));ctx.fillStyle=rg;ctx.fillRect(sx-95,sy-95,190,190);ctx.beginPath();ctx.arc(sx,sy,22,0,7);ctx.fillStyle=css(sc.sun);ctx.fill();
+ctx.fillStyle=p.name==="dusk"?"rgba(255,180,140,.5)":"rgba(255,255,255,.75)";const r=srand(31);for(let i=0;i<6;i++){const cx=((r()*W*1.4 - S.km*3000*.02)%(W*1.4)+W*1.4)%(W*1.4)-W*.2,cy=20+r()*horizon*.35,cw=60+r()*90;ctx.beginPath();ctx.ellipse(cx,cy,cw,13,0,0,7);ctx.ellipse(cx+cw*.4,cy+6,cw*.6,10,0,0,7);ctx.fill()}}}
+function drawFarLayer(sc,horizon){ctx.fillStyle=css(lerpC(sc.tree,sc.mid,.35));ctx.beginPath();ctx.moveTo(0,horizon);const off=S.km*1000*.12;for(let x=0;x<=W;x+=26){const wx=x+off;const h=14+Math.sin(wx*.004)*10+Math.sin(wx*.0013+2)*16;ctx.lineTo(x,horizon-h)}ctx.lineTo(W,horizon);ctx.closePath();ctx.fill()}
+function drawFieldLayer(sc,horizon){const g=ctx.createLinearGradient(0,horizon,0,H);g.addColorStop(0,css(sc.field));g.addColorStop(1,css(sc.ground));ctx.fillStyle=g;ctx.fillRect(0,horizon,W,H-horizon);
+const cell=26,off=S.km*1000*.42,start=Math.floor(off/cell);ctx.strokeStyle=css(lerpC(sc.ground,[0,0,0],.18),.5);ctx.lineWidth=1;
+for(let i=start;i<start+Math.ceil(W/cell)+2;i++){const x=i*cell-off;ctx.beginPath();ctx.moveTo(x,H);ctx.lineTo(x+(x-W/2)*.25,horizon);ctx.stroke()}
+const r=srand(900);for(let i=0;i<26;i++){const base=r()*9000;const x=((base-off)%(W+240)+(W+240))%(W+240)-120;const y=horizon+8+r()*26,s=.5+r()*.8;drawTree(x,y,s,sc)}}
+function drawTree(x,y,s,sc){ctx.fillStyle="#5a4030";ctx.fillRect(x-2*s,y-14*s,4*s,14*s);ctx.fillStyle=css(sc.tree);ctx.beginPath();ctx.arc(x,y-24*s,13*s,0,7);ctx.arc(x-10*s,y-16*s,9*s,0,7);ctx.arc(x+10*s,y-16*s,9*s,0,7);ctx.fill()}
+function drawHouse(x,y,s,sc,night){ctx.fillStyle=night?"#3a3f4a":"#d8cfc0";ctx.fillRect(x,y-20*s,34*s,20*s);ctx.fillStyle=night?"#23262e":"#8a4a3a";ctx.beginPath();ctx.moveTo(x-3*s,y-20*s);ctx.lineTo(x+17*s,y-32*s);ctx.lineTo(x+37*s,y-20*s);ctx.closePath();ctx.fill();ctx.fillStyle=night?"#ffd76a":"#334155";ctx.fillRect(x+6*s,y-14*s,7*s,7*s);ctx.fillRect(x+21*s,y-14*s,7*s,7*s)}
+function stationAt(km){for(const s of STOPS)if(Math.abs(s.km-km)<.45)return s;return null}
+function passAt(km){if(!is752())return null;for(const s of PASSTHROUGH)if(Math.abs(s.km-km)<.45)return s;return null}
+function drawSignboard(cx,y,nameBn,nameEn,scale,sub,yellow){const w=Math.max(150,ctx.measureText(nameBn).width+70)*scale;ctx.save();ctx.translate(cx,y);ctx.scale(scale,scale);
+ctx.fillStyle="#374151";ctx.fillRect(-w/2+8,26,7,58);ctx.fillRect(w/2-15,26,7,58);
+ctx.fillStyle=yellow?"#facc15":"#f8fafc";ctx.strokeStyle="#0f5132";ctx.lineWidth=4;roundRect(-w/2,-34,w,62,8);ctx.fill();ctx.stroke();
+ctx.fillStyle="#0b3d24";ctx.textAlign="center";ctx.font="700 27px 'Noto Sans Bengali',sans-serif";ctx.fillText(nameBn,0,-2);
+ctx.font="600 12px sans-serif";ctx.fillStyle="#475569";ctx.fillText(nameEn,0,17);
+if(sub){ctx.font="700 15px 'Noto Sans Bengali',sans-serif";ctx.fillStyle="#b91c1c";ctx.fillText(sub,0,48)}
+ctx.restore()}
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function drawPerson(x,y,s,color,walk){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y-26*s,5.2*s,0,7);ctx.fill();roundRect(x-4.6*s,y-21*s,9.2*s,17*s,4*s);ctx.fill();const lp=walk?Math.sin(S.km*900+x)*3*s:0;ctx.fillRect(x-4*s+lp,y-4*s,3.4*s,9*s);ctx.fillRect(x+1*s-lp,y-4*s,3.4*s,9*s)}
+function drawTeaStall(x,y,s,night){ctx.fillStyle=night?"#4a3520":"#7c4a2d";ctx.fillRect(x,y-26*s,52*s,26*s);ctx.fillStyle=night?"#6b4a1f":"#b45309";ctx.beginPath();ctx.moveTo(x-4*s,y-26*s);ctx.lineTo(x+26*s,y-38*s);ctx.lineTo(x+56*s,y-26*s);ctx.closePath();ctx.fill();ctx.fillStyle=night?"#ffd76a":"#fef3c7";ctx.fillRect(x+5*s,y-21*s,42*s,9*s);ctx.fillStyle="#7c2d12";ctx.font=`700 ${9*s}px 'Noto Sans Bengali',sans-serif`;ctx.textAlign="center";ctx.fillText("চায়ের দোকান",x+26*s,y-13.5*s);ctx.fillStyle=night?"#ffe9a8":"#e5e7eb";for(let i=0;i<4;i++)ctx.fillRect(x+7*s+i*11*s,y-10*s,5*s,6*s)}
+function drawStationScene(st,sc,horizon,doorView){const night=effLight(S.clock).name==="night",dusk=effLight(S.clock).name==="dusk";
+const dx=(st.km-S.km)*1000;const px=W/2+dx*2.2;const platY=doorView?H*.78:H*.8;
+ctx.fillStyle=night?"#4b5563":"#9ca3af";ctx.fillRect(px-560,platY,1120,H-platY);ctx.fillStyle="#facc15";ctx.fillRect(px-560,platY,1120,5);
+ctx.fillStyle=night?"#374151":"#6b7280";ctx.fillRect(px-560,platY+16,1120,4);
+/* building */
+const bx=px-330,by=platY;ctx.fillStyle=night?"#2f3542":"#e7ddc8";ctx.fillRect(bx,by-92,250,92);ctx.fillStyle=night?"#1f2937":"#14532d";ctx.beginPath();ctx.moveTo(bx-12,by-92);ctx.lineTo(bx+125,by-122);ctx.lineTo(bx+262,by-92);ctx.closePath();ctx.fill();
+ctx.fillStyle=night?"#ffd76a":"#334155";for(let i=0;i<4;i++)ctx.fillRect(bx+18+i*58,by-72,30,34);
+ctx.fillStyle=night?"#f8fafc":"#0b3d24";ctx.font="700 16px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";ctx.fillText(st.name_bn+" স্টেশন",bx+125,by-78);
+/* signboard */
+drawSignboard(doorView?px+36:px+150,platY-118,st.name_bn,st.name_en,doorView?.92:1.15,null,!st.junction);
+/* tea stall + bench + lamps */
+drawTeaStall(px+345,platY,1.5,night);
+ctx.fillStyle="#5b3a24";ctx.fillRect(px-60,platY-12,86,7);ctx.fillRect(px-52,platY-5,8,5);ctx.fillRect(px+14,platY-5,8,5);
+for(const lx of[px-420,px+40,px+470]){ctx.fillStyle="#1f2937";ctx.fillRect(lx,platY-86,5,86);ctx.beginPath();ctx.arc(lx+2,platY-92,8,0,7);ctx.fillStyle=(night||dusk)?"#ffd76a":"#e5e7eb";ctx.fill();if(night||dusk){const g=ctx.createRadialGradient(lx+2,platY-92,2,lx+2,platY-92,70);g.addColorStop(0,"rgba(255,215,106,.4)");g.addColorStop(1,"rgba(255,215,106,0)");ctx.fillStyle=g;ctx.fillRect(lx-70,platY-162,144,144)}}
+/* station life (v2.18.3): crowd follows junction + stoppage;
+   junctions get a footbridge and a rickshaw stand */
+if(st.junction){ctx.strokeStyle=night?"#64748b":"#8fa5bb";ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(px-170,platY);ctx.lineTo(px-130,platY-96);ctx.lineTo(px+90,platY-96);ctx.lineTo(px+130,platY);ctx.stroke();ctx.lineWidth=3;for(let i=0;i<6;i++){const fx=px-118+i*40;ctx.beginPath();ctx.moveTo(fx,platY-96);ctx.lineTo(fx,platY-76);ctx.stroke()}drawPerson(px-40,platY-98,.8,"#334155",true)}
+if(st.junction||(st.dwell||0)>=2){for(const rx of[px-500,px-452]){ctx.fillStyle="#059669";roundRect(rx,platY-24,34,18,5);ctx.fill();ctx.fillStyle="#f8fafc";ctx.fillRect(rx+4,platY-30,26,7);ctx.fillStyle="#1f2937";ctx.beginPath();ctx.arc(rx+8,platY-3,6,0,7);ctx.arc(rx+27,platY-3,6,0,7);ctx.fill()}ctx.fillStyle=night?"#e5e7eb":"#334155";ctx.font="700 11px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";ctx.fillText("রিকশা স্ট্যান্ড",px-476,platY-38)}
+/* people */
+const cols=["#2563eb","#dc2626","#059669","#7c3aed","#ea580c","#0f766e","#be185d","#334155"];const r=srand(st.km*1000|0);
+const crowdBase=st.junction?14:(st.dwell||0)>=3?10:6;const n=S.quality===0?Math.ceil(crowdBase/2):crowdBase;for(let i=0;i<n;i++){const x=px-430+r()*880;const walking=S.phase==="dwell"&&i%3===0;drawPerson(x,platY-2,.95+r()*.3,cols[i%cols.length],walking)}
+if(S.phase==="dwell"){drawPerson(px+90,platY-2,1.1,"#b91c1c",false);ctx.fillStyle="#111827";ctx.fillRect(px+118,platY-16,7,16)}}
+function drawPassBoard(st,horizon){const dx=(st.km-S.km)*1000;const px=W/2+dx*2.2;drawSignboard(px,horizon+66,st.name_bn,st.name_en,.95,"থামবে না")}
+function drawCrossing(ckm,horizon){const dx=(ckm-S.km)*1000;if(Math.abs(dx)>420)return;const px=W/2+dx*2.2;const gy=H*.82;
+ctx.fillStyle="#4b5563";ctx.fillRect(px-14,gy,150,H-gy);
+ctx.fillStyle="#1f2937";ctx.fillRect(px-40,gy-86,6,86);
+const blink=(performance.now()/400|0)%2===0;ctx.beginPath();ctx.arc(px-37,gy-96,7,0,7);ctx.fillStyle=blink?"#ef4444":"#7f1d1d";ctx.fill();ctx.beginPath();ctx.arc(px-37,gy-112,7,0,7);ctx.fillStyle=blink?"#7f1d1d":"#ef4444";ctx.fill();
+ctx.save();ctx.translate(px-37,gy-80);ctx.rotate(-.06);ctx.fillStyle="#f8fafc";ctx.fillRect(0,-4,150,8);ctx.fillStyle="#dc2626";for(let i=0;i<5;i++)ctx.fillRect(8+i*30,-4,14,8);ctx.restore();
+/* waiting vehicles */
+ctx.fillStyle="#f59e0b";roundRect(px+40,gy-30,54,26,6);ctx.fill();ctx.fillStyle="#1f2937";ctx.beginPath();ctx.arc(px+54,gy-2,8,0,7);ctx.arc(px+82,gy-2,8,0,7);ctx.fill();
+ctx.fillStyle="#059669";roundRect(px+104,gy-22,34,18,5);ctx.fill();ctx.beginPath();ctx.arc(px+112,gy-2,6,0,7);ctx.arc(px+130,gy-2,6,0,7);ctx.fill();
+ctx.fillStyle="#111827";ctx.font="700 13px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";ctx.fillText("লেভেল ক্রসিং",px+30,gy-122)}
+function drawSignal(km,horizon){const dx=(km-S.km)*1000;if(Math.abs(dx)>500||dx<-60)return;const px=W/2+dx*2.2;const gy=H*.84;ctx.fillStyle="#1f2937";ctx.fillRect(px,gy-92,6,92);ctx.fillStyle="#111827";roundRect(px-9,gy-128,24,40,5);ctx.fill();const green=S.phase!=="dwell"||S.doorT<.2;ctx.beginPath();ctx.arc(px+3,gy-116,6,0,7);ctx.fillStyle=green?"#374151":"#ef4444";ctx.fill();ctx.beginPath();ctx.arc(px+3,gy-99,6,0,7);ctx.fillStyle=green?"#22c55e":"#374151";ctx.fill()}
+function drawTrackside(sc,horizon){const gy=H*.86;ctx.fillStyle=css(lerpC(sc.ground,[0,0,0],.25));ctx.fillRect(0,gy,W,H-gy);
+ctx.fillStyle="#6b7280";const off=S.km*1000*2.2;for(let x=-((off)%34);x<W;x+=34)ctx.fillRect(x,gy+8,20,5);
+ctx.fillStyle="#d1d5db";ctx.fillRect(0,gy+6,W,3);ctx.fillRect(0,gy+15,W,3);
+/* poles */
+const pOff=S.km*1000*2.2;for(let x=-((pOff)%(45*2.2));x<W;x+=45*2.2){ctx.fillStyle="#374151";ctx.fillRect(x,gy-118,5,118);ctx.fillRect(x-16,gy-112,38,4)}
+/* near trees/houses */
+const cell=90,nOff=S.km*1000*1.0,start=Math.floor(nOff/cell);const night=effLight(S.clock).name==="night";
+for(let i=start;i<start+Math.ceil(W/cell)+2;i++){const r=srand(i*7919+13);const v=r();const x=i*cell-nOff+r()*40;const y=gy-4-r()*10;if(v<.5)drawTree(x,y,.9+r()*.7,sc);else if(v<.68)drawHouse(x,y,.9+r()*.5,sc,night)}
+for(const ck of CROSSINGS)drawCrossing(ck,horizon);
+for(const st of STOPS)drawSignal(st.km-.35,horizon);
+const pst=passAt(S.km);if(pst)drawPassBoard(pst,horizon);
+const st=stationAt(S.km);if(st)drawStationScene(st,sc,horizon,S.view==="door");
+/* foreground streaks when fast + window open */
+if(S.speed>40&&S.win==="open"&&S.quality>0){ctx.fillStyle="rgba(20,40,26,.35)";const fOff=S.km*1000*3.4;for(let x=-((fOff)%170);x<W;x+=170)ctx.fillRect(x,gy-60,7,H-gy+60)}}
+function drawBridgeSide(sc,horizon){const night=effLight(S.clock).name==="night";const gy=H*.86;
+const wy=horizon+26;const g=ctx.createLinearGradient(0,wy,0,H);g.addColorStop(0,night?"#16406b":"#4d93bd");g.addColorStop(1,night?"#0a1f33":"#2c5f80");ctx.fillStyle=g;ctx.fillRect(0,wy,W,H-wy);
+ctx.fillStyle=night?"#1d3a2a":"#5d9153";ctx.fillRect(0,wy-8,W,10);
+ctx.strokeStyle=night?"rgba(160,200,240,.35)":"rgba(255,255,255,.5)";ctx.lineWidth=2;const off=S.km*1000*1.4;for(let i=0;i<14;i++){const x=((i*137-off)%(W+160)+(W+160))%(W+160)-80;const y=gy+14+(i%4)*12;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+44,y);ctx.stroke()}
+/* trusses */
+ctx.strokeStyle=night?"#5b6b7d":"#7d8ea3";ctx.lineWidth=7;const tOff=S.km*1000*2.2;const span=150;
+for(let x=-((tOff)%span);x<W+span;x+=span){ctx.beginPath();ctx.moveTo(x,gy+4);ctx.lineTo(x,gy-190);ctx.lineTo(x+span,gy-190);ctx.lineTo(x+span,gy+4);ctx.moveTo(x,gy-190);ctx.lineTo(x+span,gy+4);ctx.moveTo(x+span,gy-190);ctx.lineTo(x,gy+4);ctx.stroke()}
+ctx.fillStyle="#9fb2c8";ctx.fillRect(0,gy-196,W,7);
+ctx.fillStyle="#f8fafc";ctx.strokeStyle="#0f5132";ctx.lineWidth=3;const bx=W/2;roundRect(bx-120,gy-252,240,44,8);ctx.fill();ctx.stroke();ctx.fillStyle="#0b3d24";ctx.font="700 24px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";ctx.fillText(bridgeNameBn(),bx,gy-222)}
+function renderSide(vib){const sc=skyColors(S.clock);const horizon=H*.52+vib*.4;
+drawSky(sc,S.clock,horizon);drawFarLayer(sc,horizon);drawCorridorLayer(sc,horizon);drawFieldLayer(sc,horizon);drawFogBands(horizon);
+if(S.onBridge)drawBridgeSide(sc,horizon);else drawTrackside(sc,horizon);
+drawDistrictRoadBoard(horizon);drawRainStreaks(W,H)}
+function drawDistrictRoadBoard(horizon){for(let i=1;i<STOPS.length;i++){const st=STOPS[i];if(!st.district_bn)continue;if(STOPS[i-1].district_bn===st.district_bn)continue;const dx=(st.km+.3-S.km)*1000;if(Math.abs(dx)>460)continue;const px=W/2+dx*2.2;drawSignboard(px,horizon+52,"জেলা: "+st.district_bn,st.district_en||"",.8,null)}}
+/* ============ INSIDE-COACH VIEW ============ */
+function renderInside(vib){const sc=skyColors(S.clock);const night=effLight(S.clock).name==="night"||effLight(S.clock).name==="dusk";
+ctx.fillStyle=night?"#1c2431":"#e8e2d4";ctx.fillRect(0,0,W,H);
+/* windows row showing side scenery */
+const winY=H*.16,winH=H*.4,winW=W*.21,gap=W*.045;let wx=W*.06;
+for(let i=0;i<4;i++){ctx.save();roundRect(wx,winY,winW,winH,14);ctx.clip();
+ctx.translate(wx,winY);ctx.scale(winW/W,winH/H);drawSky(sc,S.clock,H*.52);drawFarLayer(sc,H*.52);drawCorridorLayer(sc,H*.52);drawFieldLayer(sc,H*.52);drawFogBands(H*.52);if(S.onBridge)drawBridgeSide(sc,H*.52);else drawTrackside(sc,H*.52);drawRainStreaks(W,H);
+ctx.restore();
+ctx.strokeStyle=night?"#0b1220":"#8a7f68";ctx.lineWidth=7;roundRect(wx,winY,winW,winH,14);ctx.stroke();
+if(S.win!=="open"){ctx.fillStyle=S.win==="ac"?"rgba(140,200,230,.28)":"rgba(178,198,216,.78)";roundRect(wx,winY,winW,winH,14);ctx.fill();if(S.win==="closed"){ctx.fillStyle="rgba(20,42,30,.8)";ctx.fillRect(wx,winY,winW,winH*.22);ctx.fillStyle="rgba(25,38,50,.18)";ctx.beginPath();ctx.arc(wx+winW*.68,winY+winH*.45,winW*.09,0,7);ctx.fill()}
+const gg=ctx.createLinearGradient(wx,winY,wx+winW,winY+winH);gg.addColorStop(0,"rgba(255,255,255,.28)");gg.addColorStop(.45,"rgba(255,255,255,0)");gg.addColorStop(1,"rgba(255,255,255,.12)");ctx.fillStyle=gg;roundRect(wx,winY,winW,winH,14);ctx.fill()}
+wx+=winW+gap}
+/* ceiling, lights, fans */
+ctx.fillStyle=night?"#111827":"#d8d0bc";ctx.fillRect(0,0,W,H*.13);
+for(let i=0;i<4;i++){const lx=W*.12+i*W*.24;ctx.fillStyle=night?"#ffd76a":"#f8fafc";roundRect(lx,H*.045,W*.13,10,5);ctx.fill();if(night){const g=ctx.createRadialGradient(lx+W*.065,H*.06,4,lx+W*.065,H*.06,130);g.addColorStop(0,"rgba(255,215,106,.28)");g.addColorStop(1,"rgba(255,215,106,0)");ctx.fillStyle=g;ctx.fillRect(lx-60,0,W*.13+120,190)}}
+const fanA=performance.now()*.02*(S.speed>2?1:.15);
+for(let i=0;i<3;i++){const fx=W*.2+i*W*.3,fy=H*.1;ctx.strokeStyle=night?"#9ca3af":"#6b7280";ctx.lineWidth=4;for(let b=0;b<3;b++){const a=fanA+b*2.09;ctx.beginPath();ctx.moveTo(fx,fy);ctx.lineTo(fx+Math.cos(a)*30,fy+Math.sin(a)*7);ctx.stroke()}ctx.fillStyle="#374151";ctx.beginPath();ctx.arc(fx,fy,4,0,7);ctx.fill()}
+/* luggage rack + bags */
+ctx.fillStyle=night?"#374151":"#9a8f78";ctx.fillRect(W*.05,H*.575,W*.9,7);
+const bagCols=["#b91c1c","#1d4ed8","#047857","#b45309"];for(let i=0;i<5;i++){ctx.fillStyle=bagCols[i%4];roundRect(W*.1+i*W*.17,H*.53,W*.1,H*.045,5);ctx.fill()}
+/* seats + passengers */
+const seatY=H*.66;for(let row=0;row<2;row++){const sy=seatY+row*H*.17,s=.8+row*.35;
+for(let i=0;i<4;i++){const sx=W*.07+i*W*.24;ctx.fillStyle=row?"#14532d":"#166534";roundRect(sx,sy,W*.17,H*.15,12);ctx.fill();ctx.fillStyle="rgba(255,255,255,.14)";roundRect(sx,sy,W*.17,H*.04,10);ctx.fill();
+if((i+row)%2===0){const hx=sx+W*.085,hy=sy-8+vib*.6;ctx.fillStyle="#2b2118";ctx.beginPath();ctx.arc(hx,hy,13*s,0,7);ctx.fill();ctx.fillStyle=["#334155","#7f1d1d","#164e63","#3f3f46"][(i+row)%4];roundRect(hx-17*s,hy+8*s,34*s,20*s,8*s);ctx.fill()}}}
+ctx.fillStyle=night?"rgba(255,215,106,.92)":"#0b3d24";ctx.font="700 15px 'Noto Sans Bengali',sans-serif";ctx.textAlign="left";ctx.fillText("কোচের ভেতর",14,H-14)}
+/* ============ CHASE / FORWARD 3D VIEW ============ */
+function project(x,y,z){const f=H*1.05;const s=f/Math.max(1,z);return{x:W/2+x*s,y:H*.54-y*s,s}}
+function curveOff(z){return Math.sin((S.km*1000+z)*.00045)*22*(S.curve||0)+Math.sin((S.km*1000+z)*.00012)*10}
+function renderChase(vib){const sc=skyColors(S.clock);const night=effLight(S.clock).name==="night";
+drawSky(sc,S.clock,H*.54);
+ctx.fillStyle=css(sc.field);ctx.fillRect(0,H*.54,W,H*.46);
+/* distant treeline */
+ctx.fillStyle=css(lerpC(sc.tree,sc.mid,.3));ctx.beginPath();ctx.moveTo(0,H*.54);for(let x=0;x<=W;x+=30)ctx.lineTo(x,H*.54-10-Math.sin(x*.01+S.km)*7);ctx.lineTo(W,H*.54);ctx.closePath();ctx.fill();
+const camY=9.5+vib*.02,camX=2.6;
+function P(x,y,z){const f=H*1.02;const s=f/Math.max(2,z);return{x:W/2+(x-camX+curveOff(z))*s,y:H*.54-(y-camY)*s,s}}
+/* ground strips + sleepers far to near */
+const zMax=S.quality===0?260:420;
+for(let z=zMax;z>6;z-=6){const z2=z-6;const p1=P(-9,0,z),p2=P(9,0,z),p3=P(9,0,z2),p4=P(-9,0,z2);
+ctx.fillStyle=css(lerpC(sc.ground,[0,0,0],((z/6|0)%2)?.08:.02));ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);ctx.lineTo(p3.x,p3.y);ctx.lineTo(p4.x,p4.y);ctx.closePath();ctx.fill();
+const onB=S.onBridge||(is752()&&S.km*1000+z>BRIDGE.km0*1000&&S.km*1000+z<BRIDGE.km1*1000);
+if(onB){const w1=P(-60,-3,z),w2=P(60,-3,z),w3=P(60,-3,z2),w4=P(-60,-3,z2);ctx.fillStyle=night?"#0e2c47":"#35779e";ctx.beginPath();ctx.moveTo(w1.x,w1.y);ctx.lineTo(w2.x,w2.y);ctx.lineTo(w3.x,w3.y);ctx.lineTo(w4.x,w4.y);ctx.closePath();ctx.fill()}
+/* ballast + rails */
+const b1=P(-2.6,0,z),b2=P(2.6,0,z),b3=P(2.6,0,z2),b4=P(-2.6,0,z2);ctx.fillStyle="#6b7280";ctx.beginPath();ctx.moveTo(b1.x,b1.y);ctx.lineTo(b2.x,b2.y);ctx.lineTo(b3.x,b3.y);ctx.lineTo(b4.x,b4.y);ctx.closePath();ctx.fill();
+ctx.fillStyle="#4b5563";const s1=P(-1.1,.06,z),s2=P(1.1,.06,z),s3=P(1.1,.06,z2),s4=P(-1.1,.06,z2);ctx.beginPath();ctx.moveTo(s1.x,s1.y);ctx.lineTo(s2.x,s2.y);ctx.lineTo(s3.x,s3.y);ctx.lineTo(s4.x,s4.y);ctx.closePath();ctx.fill();
+ctx.strokeStyle="#e5e7eb";ctx.lineWidth=Math.max(1,s1.s*.07);for(const rx of[-.75,.75]){const r1=P(rx,.12,z),r2=P(rx,.12,z2);ctx.beginPath();ctx.moveTo(r1.x,r1.y);ctx.lineTo(r2.x,r2.y);ctx.stroke()}
+/* adjacent track */
+ctx.strokeStyle="#9ca3af";ctx.lineWidth=Math.max(1,s1.s*.05);for(const rx of[-5.2,-3.7]){const r1=P(rx,.1,z),r2=P(rx,.1,z2);ctx.beginPath();ctx.moveTo(r1.x,r1.y);ctx.lineTo(r2.x,r2.y);ctx.stroke()}}
+/* poles, trees, signals, bridge trusses */
+for(let z=zMax;z>8;z-=14){const wz=S.km*1000+z;const r=srand((wz/14|0)*31+7);const v=r();
+const onB=is752()&&wz>BRIDGE.km0*1000&&wz<BRIDGE.km1*1000;
+if(onB){for(const sx of[-4.2,4.2]){const a=P(sx,0,z),b=P(sx,9,z),c=P(sx,9,z-14),d=P(sx,0,z-14);ctx.strokeStyle=night?"#64748b":"#8fa5bb";ctx.lineWidth=Math.max(1.5,a.s*.12);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.lineTo(d.x,d.y);ctx.moveTo(b.x,b.y);ctx.lineTo(d.x,d.y);ctx.stroke()}}
+else if(v<.4){const p=P(6.5,0,z),p2=P(6.5,7,z);ctx.strokeStyle="#374151";ctx.lineWidth=Math.max(1,p.s*.09);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p2.x,p2.y);ctx.stroke();ctx.beginPath();const q=P(5.4,6.4,z),q2=P(7.6,6.4,z);ctx.moveTo(q.x,q.y);ctx.lineTo(q2.x,q2.y);ctx.stroke()}
+else if(v<.72){const p=P(-8-r()*6,0,z);drawTree(p.x,p.y,Math.max(.25,p.s*.05),sc)}
+else if(v<.82){const p=P(9+r()*5,0,z);drawHouse(p.x,p.y,Math.max(.25,p.s*.045),sc,night)}}
+/* station platform in chase */
+const st=stationAt(S.km);if(st){const dz=(st.km-S.km)*1000;const a=P(3.4,1.1,Math.max(10,dz+120)),b=P(3.4,1.1,Math.max(8,dz-120));ctx.fillStyle="#9ca3af";ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(a.x+40*a.s*.02,a.y);ctx.lineTo(b.x+40*b.s*.02,b.y);ctx.lineTo(b.x,b.y);ctx.closePath();ctx.fill();
+const sp=P(5,4.4,Math.max(14,dz+30));drawSignboard(sp.x,sp.y,st.name_bn,st.name_en,Math.max(.3,Math.min(1.1,sp.s*.02)),null)}
+/* passing train on adjacent track */
+if(S.passing>0){const pz=250-S.passing*280;for(let c=0;c<5;c++){const z0=pz+c*26;if(z0<6||z0>zMax)continue;const a=P(-5.9,0,z0),b=P(-3.0,0,z0),t=P(-3.0,3.7,z0),t2=P(-5.9,3.7,z0);ctx.fillStyle=c===0?"#14532d":"#991b1b";ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(t.x,t.y);ctx.lineTo(t2.x,t2.y);ctx.closePath();ctx.fill();ctx.fillStyle="#f8fafc";const sy=P(-3.02,2.9,z0);ctx.fillRect(sy.x-1,sy.y,Math.max(2,sy.s*.05),Math.max(1.5,sy.s*.03));ctx.fillStyle=night?"#ffd76a":"#bfdbfe";const wy=P(-3.05,2.3,z0);ctx.fillRect(wy.x-2,wy.y,Math.max(2,wy.s*.06),Math.max(2,wy.s*.05))}}
+/* our train: coaches receding to loco */
+for(let c=5;c>=0;c--){const z0=30+c*24,z1=z0+22;const a=P(-1.5,0,z1),b=P(1.5,0,z1),t=P(1.5,3.7,z1),t2=P(-1.5,3.7,z1);const a0=P(-1.5,0,z0),b0=P(1.5,0,z0),t0=P(1.5,3.7,z0),t20=P(-1.5,3.7,z0);
+ctx.fillStyle=c===5?"#14532d":"#166534";ctx.beginPath();ctx.moveTo(a0.x,a0.y);ctx.lineTo(a.x,a.y);ctx.lineTo(t2.x,t2.y);ctx.lineTo(t20.x,t20.y);ctx.closePath();ctx.fill();
+ctx.beginPath();ctx.moveTo(b0.x,b0.y);ctx.lineTo(b.x,b.y);ctx.lineTo(t.x,t.y);ctx.lineTo(t0.x,t0.y);ctx.closePath();ctx.fillStyle=c===5?"#0f4023":"#14532d";ctx.fill();
+ctx.fillStyle="#dc2626";ctx.beginPath();ctx.moveTo(a0.x,a0.y-(a0.y-t20.y)*.32);ctx.lineTo(a.x,a.y-(a.y-t2.y)*.32);ctx.lineTo(a.x,a.y-(a.y-t2.y)*.44);ctx.lineTo(a0.x,a0.y-(a0.y-t20.y)*.44);ctx.closePath();ctx.fill();
+ctx.fillStyle=night?"#ffd76a":"#bfdbfe";for(let wi=0;wi<4;wi++){const wz2=z0+4+wi*5;const wp=P(-1.52,2.5,wz2);ctx.fillRect(wp.x-1,wp.y,Math.max(1.5,wp.s*.06),Math.max(1.5,wp.s*.05))}}
+/* rear face of last coach + roof line */
+{const ra=P(-1.5,0,30),rb=P(1.5,0,30),rt=P(1.5,3.7,30),rt2=P(-1.5,3.7,30);ctx.fillStyle="#0f4023";ctx.beginPath();ctx.moveTo(ra.x,ra.y);ctx.lineTo(rb.x,rb.y);ctx.lineTo(rt.x,rt.y);ctx.lineTo(rt2.x,rt2.y);ctx.closePath();ctx.fill();ctx.fillStyle="#dc2626";ctx.fillRect(ra.x,ra.y-(ra.y-rt2.y)*.3,rb.x-ra.x,(ra.y-rt2.y)*.1);ctx.fillStyle=night?"#ffd76a":"#bfdbfe";ctx.fillRect(ra.x+(rb.x-ra.x)*.3,rt2.y+(ra.y-rt2.y)*.18,(rb.x-ra.x)*.4,(ra.y-rt2.y)*.2);ctx.fillStyle="#f8fafc";ctx.font=`700 ${Math.max(9,(rb.x-ra.x)*.09)}px 'Noto Sans Bengali',sans-serif`;ctx.textAlign="center";ctx.fillText("লালমনি এক্সপ্রেস",(ra.x+rb.x)/2,ra.y-(ra.y-rt2.y)*.52)}
+/* headlight at night */
+if(night){const hp=P(0,3.2,150);const g=ctx.createRadialGradient(hp.x,hp.y,4,hp.x,hp.y,H*.34);g.addColorStop(0,"rgba(255,240,190,.34)");g.addColorStop(1,"rgba(255,240,190,0)");ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+if(S.onBridge){ctx.fillStyle="rgba(5,22,15,.85)";roundRect(W/2-130,150,260,40,10);ctx.fill();ctx.fillStyle="#ffd76a";ctx.font="700 20px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";ctx.fillText(bridgeNameBn()+" পার হচ্ছে",W/2,177)}
+drawFogBands(H*.54);drawRainStreaks(W,H)}
+/* ============ WEATHER OVERLAYS (v2.18.3) ============ */
+const RAIN=[];function rainDrops(){if(!RAIN.length){for(let i=0;i<150;i++)RAIN.push({x:Math.random(),y:Math.random(),v:.55+Math.random()*.5,l:9+Math.random()*10})}return RAIN}
+function drawRainStreaks(w,h){if(S.weather!=="rain")return;const drops=rainDrops();const n=S.quality===0?60:S.quality===1?100:150;ctx.strokeStyle="rgba(190,220,245,.55)";ctx.lineWidth=1.3;ctx.beginPath();const slant=S.speed*.06;for(let i=0;i<n;i++){const d=drops[i];d.y+=d.v*.022;d.x+=slant*.0016;if(d.y>1){d.y=-.02;d.x=Math.random()}if(d.x>1)d.x=0;const x=d.x*w,y=d.y*h;ctx.moveTo(x,y);ctx.lineTo(x-slant*.4,y+d.l)}ctx.stroke()}
+function drawFogBands(horizon){if(S.weather!=="fog")return;const g=ctx.createLinearGradient(0,horizon-90,0,horizon+70);g.addColorStop(0,"rgba(225,232,238,0)");g.addColorStop(.55,"rgba(225,232,238,.78)");g.addColorStop(1,"rgba(225,232,238,.3)");ctx.fillStyle=g;ctx.fillRect(0,horizon-110,W,190);
+ctx.fillStyle="rgba(230,236,242,.24)";ctx.fillRect(0,0,W,H);
+const off=(performance.now()*.008)%(W+300);ctx.fillStyle="rgba(235,240,245,.2)";for(let i=0;i<3;i++){const x=((i*340+off)%(W+300))-150;ctx.beginPath();ctx.ellipse(x,horizon-30+i*16,190,20,0,0,7);ctx.fill()}}
+/* ============ WINDOW / DOOR OVERLAYS ============ */
+function drawWindowOverlay(){if(S.view!=="seat")return;
+const m=Math.min(W,H)*.055;ctx.save();
+ctx.fillStyle="#10231a";ctx.fillRect(0,0,W,m);ctx.fillRect(0,H-m,W,m);ctx.fillRect(0,0,m,H);ctx.fillRect(W-m,0,m,H);
+ctx.strokeStyle="#2c4a38";ctx.lineWidth=5;roundRect(m,m,W-2*m,H-2*m,26);ctx.stroke();
+ctx.strokeStyle="rgba(255,255,255,.12)";ctx.lineWidth=2;roundRect(m+7,m+7,W-2*m-14,H-2*m-14,20);ctx.stroke();
+/* seat edge bottom */
+ctx.fillStyle="#14532d";roundRect(W*.04,H-m-34,W*.2,44,10);ctx.fill();ctx.fillStyle="rgba(255,255,255,.15)";roundRect(W*.04,H-m-34,W*.2,12,8);ctx.fill();
+if(S.win==="closed"){/* frosted glass: view blocked/blurred */
+ctx.save();roundRect(m,m,W-2*m,H-2*m,26);ctx.clip();
+ctx.fillStyle="rgba(175,195,212,.62)";ctx.fillRect(m,m,W-2*m,H-2*m);
+const fg=ctx.createLinearGradient(0,m,0,H-m);fg.addColorStop(0,"rgba(220,232,242,.35)");fg.addColorStop(.5,"rgba(200,215,228,.12)");fg.addColorStop(1,"rgba(165,185,202,.3)");ctx.fillStyle=fg;ctx.fillRect(m,m,W-2*m,H-2*m);
+const g=ctx.createLinearGradient(0,0,W,H);g.addColorStop(0,"rgba(255,255,255,.4)");g.addColorStop(.3,"rgba(255,255,255,.05)");g.addColorStop(.55,"rgba(255,255,255,.22)");g.addColorStop(1,"rgba(255,255,255,.03)");ctx.fillStyle=g;ctx.fillRect(m,m,W-2*m,H-2*m);
+/* faint passenger reflection */
+ctx.fillStyle="rgba(25,38,50,.16)";ctx.beginPath();ctx.arc(W*.7,H*.4,Math.min(W,H)*.07,0,7);ctx.fill();roundRect(W*.7-Math.min(W,H)*.09,H*.48,Math.min(W,H)*.18,Math.min(W,H)*.16,18);ctx.fill();
+/* shutter pulled partway down */
+ctx.fillStyle="rgba(20,42,30,.75)";ctx.fillRect(m,m,W-2*m,H*.13);ctx.fillStyle="rgba(255,255,255,.14)";for(let i=0;i<5;i++)ctx.fillRect(m+6,m+8+i*11,W-2*m-12,3);
+ctx.restore();
+if(S.weather==="rain"){ctx.fillStyle="rgba(200,228,250,.5)";const r=srand(55);for(let i=0;i<46;i++){const x=m+r()*(W-2*m),y=m+r()*(H-2*m);ctx.beginPath();ctx.arc(x,y,1.6+r()*2.6,0,7);ctx.fill()}ctx.strokeStyle="rgba(200,228,250,.4)";ctx.lineWidth=1.4;for(let i=0;i<9;i++){const x=m+r()*(W-2*m),y=m+r()*(H*.4);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-3,y+26+r()*30);ctx.stroke()}}
+ctx.fillStyle="rgba(15,45,32,.92)";ctx.font="700 13px 'Noto Sans Bengali',sans-serif";ctx.textAlign="right";ctx.fillText("জানালা বন্ধ — বাইরে প্রায় দেখা যায় না",W-m-14,m+24)}
+if(S.win==="ac"){ctx.fillStyle="rgba(120,190,225,.16)";roundRect(m,m,W-2*m,H-2*m,26);ctx.fill();
+const g=ctx.createLinearGradient(0,0,W,H*.7);g.addColorStop(0,"rgba(255,255,255,.22)");g.addColorStop(.5,"rgba(255,255,255,0)");ctx.fillStyle=g;roundRect(m,m,W-2*m,H-2*m,26);ctx.fill();
+if(S.weather==="rain"){ctx.fillStyle="rgba(200,228,250,.45)";const r=srand(91);for(let i=0;i<38;i++){const x=m+r()*(W-2*m),y=m+r()*(H-2*m);ctx.beginPath();ctx.arc(x,y,1.5+r()*2.4,0,7);ctx.fill()}}
+ctx.fillStyle="rgba(220,245,255,.9)";ctx.font="700 13px 'Noto Sans Bengali',sans-serif";ctx.textAlign="right";ctx.fillText("এসি কোচ — কাচ বন্ধ",W-m-14,m+24)}
+ctx.restore()}
+function drawDoorOverlay(){if(S.view!=="door")return;
+const dw=W*.16,open=S.doorT;ctx.save();
+ctx.fillStyle="#10231a";ctx.fillRect(0,0,dw,H);ctx.fillRect(W-dw,0,dw,H);ctx.fillRect(0,0,W,H*.07);
+/* sliding door panels */
+const slide=open*dw*.92;ctx.fillStyle="#166534";ctx.fillRect(dw-slide,H*.07,dw*.8,H*.93);
+ctx.fillStyle="#166534";ctx.fillRect(W-dw-dw*.8+slide,H*.07,dw*.8,H*.93);
+ctx.fillStyle="#bfdbfe";ctx.fillRect(dw-slide+12,H*.16,dw*.8-24,H*.22);ctx.fillRect(W-dw-dw*.8+slide+12,H*.16,dw*.8-24,H*.22);
+ctx.strokeStyle="#0b3d24";ctx.lineWidth=4;ctx.strokeRect(dw-slide,H*.07,dw*.8,H*.93);ctx.strokeRect(W-dw-dw*.8+slide,H*.07,dw*.8,H*.93);
+/* grab rails + step */
+ctx.strokeStyle="#d1d5db";ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(dw+16,H*.3);ctx.lineTo(dw+16,H*.75);ctx.moveTo(W-dw-16,H*.3);ctx.lineTo(W-dw-16,H*.75);ctx.stroke();
+ctx.fillStyle="#374151";ctx.fillRect(dw,H*.93,W-2*dw,H*.07);
+if(S.phase==="dwell"){ctx.fillStyle="#ffd76a";ctx.font="700 16px 'Noto Sans Bengali',sans-serif";ctx.textAlign="center";ctx.fillText(open>.5?"দরজা খোলা — যাত্রী ওঠানামা চলছে":"দরজা খুলছে",W/2,H*.12)}
+ctx.restore()}
+/* ============ AUDIO (all synthesized, offline) ============ */
+let AC=null,master=null,lpFilter=null,windGain=null,rumbleGain=null,rainGain=null,rainRoofGain=null,stationGain=null,sndOn=true,vol=.7,lastJoint=0,lastBell=0;
+function initAudio(){if(AC)return;try{AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=vol;lpFilter=AC.createBiquadFilter();lpFilter.type="lowpass";lpFilter.frequency.value=18000;master.connect(lpFilter);lpFilter.connect(AC.destination);
+const nb=AC.createBuffer(1,AC.sampleRate*2,AC.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+const wind=AC.createBufferSource();wind.buffer=nb;wind.loop=true;const wf=AC.createBiquadFilter();wf.type="bandpass";wf.frequency.value=600;wf.Q.value=.6;windGain=AC.createGain();windGain.gain.value=0;wind.connect(wf);wf.connect(windGain);windGain.connect(master);wind.start();
+const rum=AC.createBufferSource();rum.buffer=nb;rum.loop=true;rum.playbackRate.value=.3;const rf=AC.createBiquadFilter();rf.type="lowpass";rf.frequency.value=120;rumbleGain=AC.createGain();rumbleGain.gain.value=0;rum.connect(rf);rf.connect(rumbleGain);rumbleGain.connect(master);rum.start();
+const rain=AC.createBufferSource();rain.buffer=nb;rain.loop=true;const rf2=AC.createBiquadFilter();rf2.type="bandpass";rf2.frequency.value=1700;rf2.Q.value=.4;rainGain=AC.createGain();rainGain.gain.value=0;rain.connect(rf2);rf2.connect(rainGain);rainGain.connect(master);rain.start();
+const roof=AC.createBufferSource();roof.buffer=nb;roof.loop=true;roof.playbackRate.value=.7;const rff=AC.createBiquadFilter();rff.type="lowpass";rff.frequency.value=480;rainRoofGain=AC.createGain();rainRoofGain.gain.value=0;roof.connect(rff);rff.connect(rainRoofGain);rainRoofGain.connect(master);roof.start();
+const stn=AC.createBufferSource();stn.buffer=nb;stn.loop=true;stn.playbackRate.value=.5;const sf=AC.createBiquadFilter();sf.type="bandpass";sf.frequency.value=520;sf.Q.value=.8;stationGain=AC.createGain();stationGain.gain.value=0;stn.connect(sf);sf.connect(stationGain);stationGain.connect(master);stn.start();
+window.__noiseBuf=nb}catch(e){AC=null}}
+function noiseBurst(dur,freq,gain,type){if(!AC||!sndOn)return;const src=AC.createBufferSource();src.buffer=window.__noiseBuf;const f=AC.createBiquadFilter();f.type=type||"bandpass";f.frequency.value=freq;const g=AC.createGain();g.gain.setValueAtTime(gain,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+dur);src.connect(f);f.connect(g);g.connect(master);src.start();src.stop(AC.currentTime+dur+.05)}
+function tone(freq,dur,gain,type,slideTo){if(!AC||!sndOn)return;const o=AC.createOscillator();o.type=type||"sine";o.frequency.setValueAtTime(freq,AC.currentTime);if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,AC.currentTime+dur);const g=AC.createGain();g.gain.setValueAtTime(0,AC.currentTime);g.gain.linearRampToValueAtTime(gain,AC.currentTime+.03);g.gain.setValueAtTime(gain,AC.currentTime+Math.max(.03,dur-.08));g.gain.linearRampToValueAtTime(0,AC.currentTime+dur);o.connect(g);g.connect(master);o.start();o.stop(AC.currentTime+dur+.05)}
+function horn(){tone(370,1.4,.16,"sawtooth");tone(466,1.4,.13,"sawtooth");tone(185,1.4,.1,"square")}
+function whistle(){tone(2300,.55,.07,"sine",2600);setTimeout(()=>tone(2300,.4,.06,"sine",2500),650)}
+function bell(){tone(1560,.5,.06,"sine");tone(2340,.35,.03,"sine")}
+function clunk(){tone(90,.25,.22,"sine",55);noiseBurst(.12,300,.1,"lowpass")}
+function screech(){noiseBurst(.7,3200,.05,"bandpass")}
+function jointClick(){noiseBurst(.06,900,.12,"bandpass");setTimeout(()=>noiseBurst(.05,750,.09,"bandpass"),70)}
+function applyWindowAudio(){if(!AC)return;const f=S.win==="open"?18000:S.win==="ac"?900:380;lpFilter.frequency.setTargetAtTime(f,AC.currentTime,.15)}
+function audioTick(dt){if(!AC||!sndOn)return;const sp=S.speed;
+windGain.gain.setTargetAtTime(S.win==="open"?Math.min(.34,sp/240):S.win==="ac"?.012:.02,AC.currentTime,.2);
+/* Weather + window composition: every loop runs through the one
+   master gain and the window lowpass, so the single sound toggle
+   and volume govern rain too; a closed window makes roof rain
+   stronger while outside rain is muffled. */
+const raining=S.weather==="rain";
+rainGain.gain.setTargetAtTime(raining?(S.win==="open"?.13:S.win==="ac"?.05:.04):0,AC.currentTime,.3);
+rainRoofGain.gain.setTargetAtTime(raining?(S.win==="open"?.02:S.win==="ac"?.09:.12):0,AC.currentTime,.3);
+const dwellStop=STOPS[S.stopIdx];stationGain.gain.setTargetAtTime(S.phase==="dwell"?(dwellStop&&dwellStop.junction?.075:.045):0,AC.currentTime,.4);
+rumbleGain.gain.setTargetAtTime(S.onBridge?.30:Math.min(.1,sp/700),AC.currentTime,.2);
+if(sp>3){const jointEvery=12.5/(sp/3.6);lastJoint+=dt;if(lastJoint>=jointEvery){lastJoint=0;jointClick();if(S.onBridge)setTimeout(()=>tone(70,.18,.14,"sine",50),40)}}
+const nearCross=CROSSINGS.some(c=>Math.abs(c-S.km)<.12);if(nearCross&&sp>5){lastBell+=dt;if(lastBell>.55){lastBell=0;bell()}}
+if(S.braking&&sp>25&&Math.random()<dt*1.2)screech()}
+/* ============ ANNOUNCEMENTS ============ */
+const annEl=document.getElementById("announce"),capEl=document.getElementById("caption");let annTimer=null;
+function announce(text,useVoice){annEl.innerHTML='<span class="ai">ঘোষণা · এআই কণ্ঠ</span>'+text;annEl.style.display="block";clearTimeout(annTimer);annTimer=setTimeout(()=>annEl.style.display="none",5200);
+if(useVoice&&!S.video&&"speechSynthesis"in window){try{const u=new SpeechSynthesisUtterance(text);u.lang="bn-BD";const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith("bn"));if(v)u.voice=v;u.rate=.95;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}}
+function setCaption(text,ai){if(!text){capEl.style.display="none";return}capEl.innerHTML=(ai?'<span class="ai">এআই কণ্ঠ</span>':"")+text;capEl.style.display="block"}
+/* ============ JOURNEY STATE MACHINE (interactive) ============ */
+function runDuration(i){const d=STOPS[i+1].km-STOPS[i].km;return Math.max(4.5,Math.min(10,3.5+d*.16))}
+function startSegment(i){S.segIdx=i;S.phase="run";S.segT=0;S.segDur=runDuration(i);S.announcedPre=false;S.curve=(i%3===1)?1:.35;
+if(i===8&&is752())S.passing=.0001; /* Bogura->Santahar passing train (752) */
+announce(STOPS[i].name_bn+" থেকে ছেড়ে যাচ্ছে। পরের স্টেশন "+STOPS[i+1].name_bn+"।",true);whistle();setTimeout(horn,700)}
+function startDwell(i){S.stopIdx=i;S.phase="dwell";S.dwellT=0;S.speed=0;S.braking=false;const st=STOPS[i];
+S.dwellDur=i===STOPS.length-1?8:Math.max(4.5,st.dwell*2.2);
+clunk();announce("সম্মানিত যাত্রীগণ, আমরা "+st.name_bn+" স্টেশনে পৌঁছেছি।"+(st.dwell?" যাত্রাবিরতি "+bn(st.dwell)+" মিনিট।":""),true)}
+function updateJourney(dt){if(S.video)return updateVideo(dt);
+if(S.phase==="run"){S.segT+=dt;const u=Math.min(1,S.segT/S.segDur);const a=STOPS[S.segIdx],b=STOPS[S.segIdx+1];
+const e=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;S.km=a.km+(b.km-a.km)*e;
+const deriv=(u<.5?12*u*u:12*(1-u)*(1-u));S.speed=segAvgSpeed(S.segIdx)*deriv*.45;S.braking=u>.72;S.accel=u<.3?1:0;
+S.doorT=Math.max(0,S.doorT-dt*1.6);
+if(!S.announcedPre&&u>.62){S.announcedPre=true;announce("পরের স্টেশন "+b.name_bn+"।",false)}
+if(S.passing>0){S.passing+=dt/S.segDur*1.15;if(S.passing>1.05)S.passing=0}
+if(u>=1){S.km=b.km;startDwell(S.segIdx+1)}}
+else{S.dwellT+=dt;S.speed=0;const u=S.dwellT/S.dwellDur;
+S.doorT=u<.12?u/.12:u>.82?Math.max(0,1-(u-.82)/.18):1;
+if(S.dwellT>=S.dwellDur){if(S.stopIdx>=STOPS.length-1){announce(STOPS[STOPS.length-1].name_bn+" পৌঁছেছি — যাত্রা শেষ। আমাদের ট্রেনের সঙ্গে থাকার জন্য ধন্যবাদ।",true);S.running=false;document.getElementById("overlay").style.display="flex"}else startSegment(S.stopIdx)}}
+S.clock=clockAt(S.km);S.onBridge=onBridgeAt(S.km)}
+/* ============ VIDEO TIMELINE ============ */
+function updateVideo(dt){const t=(performance.now()-TLstart)/1000;if(!TL)return;
+let seg=TL.segments[TL.segments.length-1];for(const s of TL.segments){if(t>=s.t0&&t<s.t1){seg=s;break}}
+const u=Math.min(1,Math.max(0,(t-seg.t0)/Math.max(.01,seg.t1-seg.t0)));
+S.view=seg.view||S.view;S.win=seg.win||S.win;S.phase=seg.phase;
+if(seg.phase==="run"){const e=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;S.km=seg.km0+(seg.km1-seg.km0)*e;const deriv=(u<.5?12*u*u:12*(1-u)*(1-u));S.speed=(seg.avgSpeed||60)*deriv*.45;S.braking=u>.72;S.accel=u<.3?1:0;S.doorT=Math.max(0,1-u*6);S.stopIdx=seg.fromIdx;S.segIdx=seg.fromIdx}
+else{S.km=seg.km0;S.speed=0;S.braking=false;S.stopIdx=seg.stopIdx;S.doorT=u<.1?u/.1:u>.85?Math.max(0,1-(u-.85)/.15):1}
+S.curve=seg.curve||.35;S.passing=seg.passing?Math.min(1,Math.max(0,(u-.25)/.5)):0;
+S.clock=clockAt(S.km);S.onBridge=onBridgeAt(S.km);
+document.getElementById("titleCard").style.display=seg.title?"flex":"none";
+document.getElementById("credits").style.display=seg.credits?"flex":"none";
+let cap=null;for(const c of TL.captions){if(t>=c.t0&&t<c.t1){cap=c;break}}
+setCaption(cap?cap.text:null,true);
+if(t>=TL.duration){S.running=false;window.__videoDone=true}}
+/* ============ HUD ============ */
+const $=id=>document.getElementById(id);
+const progEl=$("prog");
+function buildDots(){progEl.querySelectorAll(".stopDot").forEach(d=>d.remove());STOPS.forEach((s,i)=>{const d=document.createElement("div");d.className="stopDot";d.style.left=(TOTAL_KM>0?s.km/TOTAL_KM*100:0)+"%";d.id="dot"+i;progEl.appendChild(d)})}
+buildDots();
+function updateHUD(){$("hudClock").textContent="সময় "+bnTime(S.clock);
+$("hudSpeed").textContent="গতি "+bn(Math.round(S.speed))+" কিলোমিটার/ঘণ্টা";
+const nx=S.phase==="run"?STOPS[S.segIdx+1]:STOPS[Math.min(STOPS.length-1,S.stopIdx+1)];
+if(S.phase==="dwell"&&S.stopIdx===STOPS.length-1)$("hudNext").textContent=STOPS[STOPS.length-1].name_bn+" পৌঁছেছি — যাত্রা শেষ";
+else if(nx)$("hudNext").textContent="পরের স্টেশন: "+nx.name_bn+(nx.arrM!=null?" · আনুমানিক "+bnTime(nx.arrM-2+(S.delayMin||0))+"–"+bnTime(nx.arrM+2+(S.delayMin||0)):" · সময় যাচাই বাকি");
+$("progBar").style.width=(S.km/TOTAL_KM*100)+"%";
+STOPS.forEach((s,i)=>{const d=$("dot"+i);d.className="stopDot"+(S.phase==="dwell"&&i===S.stopIdx?" now":S.km>=s.km?" done":"")});
+const cur=S.phase==="dwell"?STOPS[S.stopIdx]:null;
+$("stopNow").textContent=cur?cur.name_bn+" স্টেশন":"চলমান — "+STOPS[S.segIdx].name_bn+" থেকে "+STOPS[S.segIdx+1].name_bn;
+$("stopMid").textContent=cur?(cur.dwell?"যাত্রাবিরতি "+bn(cur.dwell)+" মিনিট":"শেষ স্টেশন"):(S.onBridge?bridgeNameBn()+" পার হচ্ছে":"জানালা: "+(S.win==="open"?"খোলা":S.win==="ac"?"এসি (বন্ধ)":"বন্ধ"));
+const lastStop=STOPS[STOPS.length-1];$("stopEta").textContent=lastStop.name_bn+" পৌঁছানো আনুমানিক "+(lastStop.arrM!=null?bnTime(lastStop.arrM+(S.delayMin||0)):"যাচাই বাকি");
+$("fps").textContent="FPS "+Math.round(S.fps)+" · মান: "+(S.quality===2?"উচ্চ":S.quality===1?"মাঝারি":"নিম্ন");
+$("hudDistrict").textContent=S.districtBn?("জেলা: "+S.districtBn+(S.corridor?" · "+S.corridor.label+" (চিত্রায়ণ)":"")):"";postState()}
+let lastPost=0;
+function postBridge(obj){try{if(window.JourneyFeelBridge)window.JourneyFeelBridge.postMessage(JSON.stringify(obj))}catch(e){}}
+function postState(){const now=performance.now();if(now-lastPost<400)return;lastPost=now;const nx=S.phase==="run"?S.segIdx+1:Math.min(STOPS.length-1,S.stopIdx+1);postBridge({type:"state",km:S.km,speed:Math.round(S.speed),phase:S.phase,stopIdx:S.stopIdx,segIdx:S.segIdx,nextIdx:nx,clock:Math.round(S.clock),running:S.running,paused:S.paused,view:S.view,win:S.win,onBridge:S.onBridge,district_bn:S.districtBn,district_en:S.districtEn,bridge_bn:S.onBridge?bridgeNameBn():null,weather:S.weather})}
+window.addEventListener("error",function(e){postBridge({type:"error",message:String(e.message||"error")})});
+/* ============ CONTROLS ============ */
+function setView(v){S.view=v;document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("on",b.dataset.view===v))}
+function setWin(w){S.win=w;document.querySelectorAll("[data-win]").forEach(b=>b.classList.toggle("on",b.dataset.win===w));applyWindowAudio()}
+function setWeather(w){S.weather=w;document.querySelectorAll("[data-weather]").forEach(b=>b.classList.toggle("on",b.dataset.weather===w))}
+document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>setView(b.dataset.view));
+document.querySelectorAll("[data-win]").forEach(b=>b.onclick=()=>setWin(b.dataset.win));
+document.querySelectorAll("[data-weather]").forEach(b=>b.onclick=()=>setWeather(b.dataset.weather));
+document.querySelectorAll("[data-ts]").forEach(b=>b.onclick=()=>{S.timeScale=+b.dataset.ts;document.querySelectorAll("[data-ts]").forEach(x=>x.classList.toggle("on",x===b))});
+$("sndBtn").onclick=()=>{sndOn=!sndOn;$("sndBtn").textContent=sndOn?"শব্দ চালু":"শব্দ বন্ধ";$("sndBtn").classList.toggle("on",sndOn);if(master)master.gain.value=sndOn?vol:0};
+$("vol").oninput=e=>{vol=e.target.value/100;if(master&&sndOn)master.gain.value=vol};
+$("pauseBtn").onclick=()=>{S.paused=!S.paused;$("pauseBtn").textContent=S.paused?"চালু করুন":"বিরতি"};
+$("restartBtn").onclick=()=>{S.km=0;S.stopIdx=0;S.running=true;startDwell(0)};
+const jumpSel=$("jumpSel");
+function buildJump(){jumpSel.innerHTML="";STOPS.forEach((s,i)=>{const o=document.createElement("option");o.value=i;o.textContent=bn(i+1)+". "+s.name_bn+" ("+((s.depM!=null?s.depM:s.arrM)!=null?bnTime(s.depM!=null?s.depM:s.arrM):"যাচাই বাকি")+")";jumpSel.appendChild(o)})}
+buildJump();
+$("jumpBtn").onclick=()=>{const i=+jumpSel.value;S.km=STOPS[i].km;S.running=true;$("overlay").style.display="none";startDwell(i)};
+$("startBtn").onclick=()=>{initAudio();if(AC&&AC.state==="suspended")AC.resume();applyWindowAudio();$("overlay").style.display="none";S.running=true;startDwell(0);setTimeout(horn,600)};
+window.addEventListener("keydown",e=>{if(e.key==="1")setView("seat");if(e.key==="2")setView("door");if(e.key==="3")setView("inside");if(e.key==="4")setView("chase");if(e.key===" "){e.preventDefault();$("pauseBtn").click()}});
+/* ============ MAIN LOOP ============ */
+let lastT=performance.now(),fpsAcc=0,fpsN=0,fpsT=0;
+function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-lastT)/1000);lastT=now;
+fpsAcc+=dt;fpsN++;fpsT+=dt;if(fpsT>=1){S.fps=fpsN/fpsAcc;fpsAcc=0;fpsN=0;fpsT=0;
+if(S.fps<24&&S.quality>0){S.quality--;resize()}else if(S.fps>50&&S.quality<2&&!S.video){S.quality++;resize()}}
+if(S.running&&!S.paused)updateJourney(dt*(S.video?1:S.timeScale));
+updateDistrict();
+audioTick(dt);
+/* vibration: rail joints + speed */
+const jointHz=S.speed>2?(S.speed/3.6)/12.5:0;const vib=S.speed>2?Math.sin(now/1000*jointHz*6.283)*Math.min(3.2,S.speed/22)+(Math.random()-.5)*Math.min(1.4,S.speed/50):0;
+const lean=S.curve*Math.min(1,S.speed/70)*.012;const pitch=S.braking?.006:(S.accel?-.004:0);
+ctx.save();ctx.translate(W/2,H/2);ctx.rotate(lean);ctx.translate(-W/2,-H/2+vib+pitch*H);
+if(S.view==="inside")renderInside(vib);else if(S.view==="chase")renderChase(vib);else renderSide(vib);
+ctx.restore();
+drawWindowOverlay();drawDoorOverlay();updateHUD()}
+resize();requestAnimationFrame(frame);
+/* ============ JF API (capture + app integration) ============ */
+window.JF={state:S,stops:STOPS,setView,setWin,setWeather,
+goTo(scene,t){const map={seat_open:["seat","open",70.1],seat_closed:["seat","closed",70.1],ac_bridge:["seat","ac",330.5],door_bridge:["door","open",330.5],inside:["inside","open",150],station:["door","open",70.1],night:["chase","open",400],passing:["chase","open",150],dusk:["seat","open",323.4],rain_station:["door","open",70.1,"rain"],fog_run:["seat","open",150,"fog"],rain_bridge:["seat","closed",330.5,"rain"],evening_bridge:["seat","open",330.5,"evening"],night_station:["door","open",357.5,"night"]};
+const m=map[scene];if(m){setView(m[0]);setWin(m[1]);setWeather(m[3]||"auto");S.km=m[2];S.clock=clockAt(S.km);S.onBridge=onBridgeAt(S.km);S.speed=scene==="station"?0:62;S.phase=scene==="station"?"dwell":"run";let si=0;for(let i=0;i<STOPS.length-1;i++)if(S.km>=STOPS[i].km)si=i;S.segIdx=si;S.stopIdx=scene==="station"?5:si;S.doorT=scene==="station"?1:0;if(scene==="passing")S.passing=.55;S.running=false}},
+loadTimeline(tl){TL=tl;S.video=true;document.body.classList.add("video");$("overlay").style.display="none";resize()},
+startVideo(){TLstart=performance.now();S.running=true;window.__videoDone=false},
+setStops(stops,train,bridges){/* app feeds any train's Timetable-54 stop list here */if(train)Object.assign(TRAIN,train);if(bridges&&bridges.length)BRIDGES=bridges;S.districtBn=null;S.districtEn=null;if(stops&&stops.length>1){STOPS.length=0;stops.forEach(s=>STOPS.push(s));STOPS.forEach(s=>{const off=(s.dayOffset||0)*1440;const a=tmin(s.arr),d=tmin(s.dep);s.arrM=a==null?null:a+off;s.depM=d==null?null:d+off;s.dwell=(s.arrM!=null&&s.depM!=null)?(s.depM-s.arrM<0?s.depM-s.arrM+1440:s.depM-s.arrM):0});TOTAL_KM=STOPS[STOPS.length-1].km;S.km=0;S.stopIdx=0;S.segIdx=0;S.clock=clockAt(0);buildDots();buildJump();refreshTrainTexts()}},
+startApp(opts){opts=opts||{};try{initAudio();if(AC&&AC.state==="suspended")AC.resume()}catch(e){}applyWindowAudio();$("overlay").style.display="none";S.delayMin=opts.delayMinutes||0;const i=Math.max(0,Math.min(STOPS.length-1,opts.startIndex||0));S.km=STOPS[i].km;S.running=true;S.paused=false;startDwell(i);S.clock=clockAt(S.km);postBridge({type:"started",startIndex:i})},
+setSound(on,v){sndOn=!!on;if(typeof v==="number")vol=Math.max(0,Math.min(1,v));const b=$("sndBtn");b.textContent=sndOn?"শব্দ চালু":"শব্দ বন্ধ";b.classList.toggle("on",sndOn);const r=$("vol");r.value=Math.round(vol*100);if(master)master.gain.value=sndOn?vol:0},
+setTimeScale(x){S.timeScale=x;document.querySelectorAll("[data-ts]").forEach(b=>b.classList.toggle("on",+b.dataset.ts===x))},
+setPaused(p){S.paused=!!p;$("pauseBtn").textContent=S.paused?"চালু করুন":"বিরতি"},
+jumpTo(i){i=Math.max(0,Math.min(STOPS.length-1,i|0));S.km=STOPS[i].km;S.running=true;S.paused=false;$("overlay").style.display="none";startDwell(i);S.clock=clockAt(S.km)},
+setDelay(m){S.delayMin=m||0;S.clock=clockAt(S.km)}};
+function refreshTrainTexts(){const last=STOPS[STOPS.length-1];$("hudTrain").textContent=(TRAIN.no_bn||TRAIN.no)+" "+TRAIN.name_bn;$("hudRoute").textContent=TRAIN.from_bn+" → "+TRAIN.to_bn+" · টাইমটেবিল "+(TRAIN.timetable_bn||"৫৪");const ov=document.querySelector("#overlay p");if(ov)ov.innerHTML="<b>"+(TRAIN.no_bn||TRAIN.no)+" "+TRAIN.name_bn+"</b> "+TRAIN.from_bn+" থেকে "+TRAIN.to_bn+" পর্যন্ত <b>প্রতিটি স্টেশনে থামবে</b> (মোট "+bn(STOPS.length)+"টি স্টেশন)।<br>সময় ও দূরত্ব টাইমটেবিল ৫৪ অনুযায়ী। অবস্থান <b>আনুমানিক</b> — আসল জিপিএস নয়।"+(TRAIN.offday_bn?" সাপ্তাহিক বন্ধ: "+TRAIN.offday_bn+"।":"");document.title="আমাদের ট্রেন — যাত্রার অনুভূতি"}
+const q=new URLSearchParams(location.search);
+if(q.get("autostart")==="1"){S.running=true;$("overlay").style.display="none";if(q.get("view"))setView(q.get("view"));if(q.get("window"))setWin(q.get("window"));if(q.get("km")){S.km=+q.get("km");S.clock=clockAt(S.km);S.onBridge=onBridgeAt(S.km)}if(q.get("paused")==="1"){S.running=false;S.speed=62;S.phase="run"}if(q.get("weather"))setWeather(q.get("weather"));if(q.get("scene"))JF.goTo(q.get("scene"))}
+if(q.get("video")==="1"){S.video=true;document.body.classList.add("video");$("overlay").style.display="none"}
+postBridge({type:"ready",stops:STOPS.length});
+</script>
+</body>
+</html>
