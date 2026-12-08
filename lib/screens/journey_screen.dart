@@ -15,6 +15,7 @@ import '../map/track_geometry.dart';
 import '../services/alert_service.dart';
 import '../services/api_service.dart';
 import '../services/history_service.dart';
+import '../services/journey_feel_data.dart';
 import '../services/live_report_store.dart';
 import '../services/local_data_service.dart';
 import '../services/notification_settings_service.dart';
@@ -478,6 +479,68 @@ class _JourneyScreenState extends State<JourneyScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
+                  // v2.18.1: Journey Feel entry for this journey's
+                  // train (passenger-seat journey experience).
+                  if (journeyFeelEligible(detail))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: AnimatedEntrance(
+                        index: 2,
+                        child: PremiumCard(
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  gradient: AppColors.goldGradient,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: const Icon(
+                                  Icons.airline_seat_recline_normal,
+                                  color: AppColors.green900,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      strings.get('journey_feel'),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      strings.get('journey_feel_note'),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton(
+                                onPressed: () => Navigator.pushNamed(
+                                  context,
+                                  '/journey-feel',
+                                  arguments: detail.train.slug,
+                                ),
+                                child: Text(
+                                  strings.get('journey_feel_view'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (journeyFeelEligible(detail))
+                    const SizedBox(height: 12),
                   // v2.0.9: journey share card (A) + offline timetable PDF (C).
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
