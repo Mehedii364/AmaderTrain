@@ -26,6 +26,14 @@ class RideSoundService {
   final AudioPlayer _bridge = AudioPlayer();
   final AudioPlayer _ambience = AudioPlayer();
   final AudioPlayer _oneshot = AudioPlayer();
+  // Area ambience layers (v2.18.2): river near bridges, market
+  // murmur at big/junction stations, rain mode, night crickets.
+  // All synthesized offline loops, same honesty note as above.
+  final AudioPlayer _river = AudioPlayer();
+  final AudioPlayer _market = AudioPlayer();
+  final AudioPlayer _rain = AudioPlayer();
+  final AudioPlayer _crickets = AudioPlayer();
+  String _ambienceKind = 'field';
   final FlutterTts _tts = FlutterTts();
 
   bool _enabled = false;
@@ -42,7 +50,7 @@ class RideSoundService {
   Future<void> _prepare() async {
     if (_started) return;
     _started = true;
-    for (final p in [_clack, _hum, _wind, _bridge, _ambience]) {
+    for (final p in [_clack, _hum, _wind, _bridge, _ambience, _river, _market, _rain, _crickets]) {
       await p.setReleaseMode(ReleaseMode.loop);
       await p.setVolume(0);
     }
@@ -65,8 +73,12 @@ class RideSoundService {
       await _wind.play(AssetSource('audio/ride/wind.wav'));
       await _bridge.play(AssetSource('audio/ride/bridge.wav'));
       await _ambience.play(AssetSource('audio/ride/ambience.wav'));
+      await _river.play(AssetSource('audio/ride/river.wav'));
+      await _market.play(AssetSource('audio/ride/market.wav'));
+      await _rain.play(AssetSource('audio/ride/rain.wav'));
+      await _crickets.play(AssetSource('audio/ride/crickets.wav'));
     } else {
-      for (final p in [_clack, _hum, _wind, _bridge, _ambience, _oneshot]) {
+      for (final p in [_clack, _hum, _wind, _bridge, _ambience, _oneshot, _river, _market, _rain, _crickets]) {
         await p.stop();
       }
       try {
@@ -76,7 +88,7 @@ class RideSoundService {
   }
 
   Future<void> dispose() async {
-    for (final p in [_clack, _hum, _wind, _bridge, _ambience, _oneshot]) {
+    for (final p in [_clack, _hum, _wind, _bridge, _ambience, _oneshot, _river, _market, _rain, _crickets]) {
       await p.dispose();
     }
   }
@@ -90,8 +102,39 @@ class RideSoundService {
     } catch (_) {}
   }
 
-  Future<void> horn({bool long = false}) =>
-      _playOnce(long ? 'audio/ride/horn_long.wav' : 'audio/ride/horn.wav');
+  Future<void> horn({bool long = false, String? variant}) {
+    // Horn variants are generic synthesized chords labelled by
+    // class family; used only when the train record names a
+    // matching loco class, otherwise the standard horn plays.
+    if (variant == '65xx') return _playOnce('audio/ride/horn_65xx.wav');
+    if (variant == '66xx') return _playOnce('audio/ride/horn_66xx.wav');
+    return _playOnce(
+        long ? 'audio/ride/horn_long.wav' : 'audio/ride/horn.wav');
+  }
+
+  Future<void> crossingBell() =>
+      _playOnce('audio/ride/crossing_bell.wav', volume: 0.7);
+
+  Future<void> signalBell() =>
+      _playOnce('audio/ride/signal_bell.wav', volume: 0.6);
+
+  Future<void> doorSound() =>
+      _playOnce('audio/ride/door.wav', volume: 0.6);
+
+  /// Synthesized vendor-call tones (not a real voice recording).
+  Future<void> vendorCall() =>
+      _playOnce('audio/ride/vendor.wav', volume: 0.45);
+
+  /// Area ambience from the 3D scene ('river' | 'market' |
+  /// 'rain' | 'crickets' | 'station' | 'field').
+  void setAmbience(String kind) {
+    _ambienceKind = kind;
+    if (!_enabled) return;
+    _river.setVolume(kind == 'river' ? 0.55 : 0.0);
+    _market.setVolume(kind == 'market' ? 0.5 : 0.0);
+    _rain.setVolume(kind == 'rain' ? 0.5 : 0.0);
+    _crickets.setVolume(kind == 'crickets' ? 0.4 : 0.0);
+  }
 
   Future<void> announce(String stationBn) async {
     await _playOnce('audio/ride/chime.wav', volume: 0.8);
@@ -150,7 +193,8 @@ class RideSoundService {
     _hum.setPlaybackRate((0.8 + speedKmh / 130).clamp(0.8, 1.8));
     _wind.setVolume((sf * sf * 0.7).clamp(0.0, 0.8));
     _bridge.setVolume(onBridge && moving ? 0.85 : 0.0);
-    _ambience.setVolume(dwelling ? 0.5 : 0.0);
+    _ambience.setVolume(
+        dwelling && _ambienceKind == 'station' ? 0.5 : 0.0);
     if (braking && moving && speedKmh < 25 &&
         now.difference(_lastBrakeAt).inSeconds > 6) {
       _lastBrakeAt = now;
