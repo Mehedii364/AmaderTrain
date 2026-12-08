@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/journey.dart';
 import '../services/journey_share_helpers.dart';
 
 /// Premium journey share card (v2.0.9 feature A) — deep green
