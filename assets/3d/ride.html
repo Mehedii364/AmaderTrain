@@ -1787,8 +1787,10 @@ function frame(now){
     desired.copy(head).addScaledVector(tan,-42).add(new THREE.Vector3(0,18,0));
     desiredTgt.copy(head).addScaledVector(tan,4).add(new THREE.Vector3(0,1.5,0));
   } else if(effMode==='side'){
-    desired.copy(midTrain).addScaledVector(normal,28).add(new THREE.Vector3(0,6,0));
-    desiredTgt.copy(midTrain).add(new THREE.Vector3(0,1.8,0));
+    // Raised/wider so coach roofs do not fill the frame and the
+    // passing scenery stays visible (audit 2026-12-08).
+    desired.copy(midTrain).addScaledVector(normal,36).add(new THREE.Vector3(0,10,0));
+    desiredTgt.copy(midTrain).add(new THREE.Vector3(0,2.2,0));
   } else if(effMode==='orbit'){
     var a=now*0.00045;
     desired.copy(midTrain).add(new THREE.Vector3(Math.cos(a)*32, 13, Math.sin(a)*32));

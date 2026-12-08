@@ -34,6 +34,7 @@ TrainDetail _detail(
   List<TrainStop> stops, {
   String? offDay,
   bool scheduleAvailable = true,
+  List<Fare> fares = const [],
 }) => TrainDetail(
   train: TrainSummary(
     id: 205,
@@ -45,7 +46,7 @@ TrainDetail _detail(
     scheduleAvailable: scheduleAvailable,
   ),
   stops: stops,
-  fares: const [],
+  fares: fares,
   scheduleAvailable: scheduleAvailable,
 );
 
@@ -73,6 +74,45 @@ void main() {
         _stop(2, arr: '19:55:00'),
       ], scheduleAvailable: false);
       expect(journeyFeelEligible(detail), isFalse);
+    });
+  });
+
+  group('journeyFeelHasAcClass', () {
+    final stops = [_stop(1, dep: '10:40:00'), _stop(2, arr: '19:55:00')];
+
+    test('true for AC fare classes (EN and Bangla wording)', () {
+      for (final cls in ['Snigdha', 'AC Seat', 'AC Berth', 'স্নিগ্ধা', 'এসি সিট']) {
+        final detail = _detail(
+          stops,
+          fares: [Fare(travelClass: cls, fareBdt: 100)],
+        );
+        expect(journeyFeelHasAcClass(detail), isTrue, reason: cls);
+      }
+    });
+
+    test('false for non-AC classes and for missing fare data', () {
+      final detail = _detail(
+        stops,
+        fares: const [
+          Fare(travelClass: 'Shovon Chair', fareBdt: 100),
+          Fare(travelClass: 'mail', fareBdt: 50),
+        ],
+      );
+      expect(journeyFeelHasAcClass(detail), isFalse);
+      expect(journeyFeelHasAcClass(_detail(stops)), isFalse);
+    });
+
+    test('payload carries has_ac_class for the engine', () {
+      final detail = _detail(
+        stops,
+        fares: const [Fare(travelClass: 'Snigdha', fareBdt: 100)],
+      );
+      final payload = buildJourneyFeelPayload(
+        detail: detail,
+        now: DateTime(2026, 12, 8, 12),
+        offDayLabel: '',
+      );
+      expect((payload['train'] as Map)['has_ac_class'], isTrue);
     });
   });
 

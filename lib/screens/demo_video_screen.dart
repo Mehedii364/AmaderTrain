@@ -83,13 +83,19 @@ class _DemoVideoScreenState extends State<DemoVideoScreen> {
                   ? Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.network(
-                          'https://mehedii364.github.io/AmaderTrain/img/final-video-poster.png',
+                        // Local poster only: nothing is fetched
+                        // over the network until play is tapped.
+                        Image.asset(
+                          'assets/images/demo_poster.jpg',
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) =>
-                              Image.asset(
-                            'assets/images/demo_poster.jpg',
-                            fit: BoxFit.cover,
+                              const ColoredBox(
+                            color: Color(0xFF0B3B2E),
+                            child: Icon(
+                              Icons.movie_outlined,
+                              color: Colors.white54,
+                              size: 56,
+                            ),
                           ),
                         ),
                         Center(

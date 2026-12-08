@@ -48,6 +48,27 @@ bool journeyFeelEligible(TrainDetail detail) {
   return detail.scheduleAvailable && detail.stops.length >= 2;
 }
 
+/// Whether this train's published fares include an AC class
+/// (AC seat / Snigdha / AC berth). The sealed-glass এসি কোচ
+/// window mode is offered only then — a train with no AC class
+/// in its fare data has no AC coach to sit in. Matching follows
+/// layoutForTravelClass's wording. No fare data means unknown,
+/// so the AC mode stays hidden rather than invented.
+bool journeyFeelHasAcClass(TrainDetail detail) {
+  for (final fare in detail.fares) {
+    final t = fare.travelClass.toLowerCase();
+    if (t.contains('berth') ||
+        t.contains('বার্থ') ||
+        t.contains('snigdha') ||
+        t.contains('স্নিগ্ধা') ||
+        t.contains('ac') ||
+        t.contains('এসি')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// Stoppage (যাত্রাবিরতি) in minutes at [stop], or null when it
 /// cannot be computed honestly (missing arrival or departure).
 /// A departure earlier than the arrival is a past-midnight
@@ -355,6 +376,8 @@ Map<String, dynamic> buildJourneyFeelPayload({
       'to_bn': detail.stops.isEmpty ? '' : detail.stops.last.station.nameBn,
       'offday_bn': offDayLabel,
       'timetable_bn': '৫৪',
+      // Sealed-glass AC window mode exists only with AC class data.
+      'has_ac_class': journeyFeelHasAcClass(detail),
     },
     'stops': <Map<String, dynamic>>[
       for (var i = 0; i < detail.stops.length; i++)

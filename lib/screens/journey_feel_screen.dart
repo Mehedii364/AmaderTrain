@@ -239,7 +239,12 @@ class _JourneyFeelScreenState extends State<JourneyFeelScreen> {
         'JF.setWeather("$_weather");'
         'JF.startApp({startIndex:${payload['startIndex']},'
         'delayMinutes:0});'
-        'JF.setSound(true,0.7);',
+        // Re-apply the Flutter control state so a retry/re-inject
+        // never desyncs the engine from the HUD (window default
+        // stays খোলা; sound follows the user's toggle/volume).
+        'JF.setView("$_view");'
+        'JF.setWin("$_window");'
+        'JF.setSound($_soundOn,${_volume.toStringAsFixed(2)});',
       );
       await _refreshLive();
     } catch (_) {
@@ -777,12 +782,15 @@ class _JourneyFeelScreenState extends State<JourneyFeelScreen> {
                             label: strings.get('jf_window_closed'),
                             onTap: () => _setWindow('closed'),
                           ),
-                          _choicePill(
-                            selected: _window == 'ac',
-                            icon: Icons.ac_unit,
-                            label: strings.get('jf_window_ac'),
-                            onTap: () => _setWindow('ac'),
-                          ),
+                          // Sealed AC glass only when the train's
+                          // fare data has an AC class.
+                          if (journeyFeelHasAcClass(detail))
+                            _choicePill(
+                              selected: _window == 'ac',
+                              icon: Icons.ac_unit,
+                              label: strings.get('jf_window_ac'),
+                              onTap: () => _setWindow('ac'),
+                            ),
                           const SizedBox(width: 4),
                           for (final scale in const [1, 2, 4])
                             _choicePill(
