@@ -292,6 +292,7 @@ class _JourneyShareDialogState extends State<_JourneyShareDialog> {
                         data: data,
                         strings: strings,
                         language: language,
+                        clockFormat: appState.clockFormat,
                       ),
                     ),
                   ),

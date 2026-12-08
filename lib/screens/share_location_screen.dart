@@ -1,32 +1,37 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-
-import '../widgets/error_view.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_config.dart';
 import '../l10n/app_strings.dart';
-import '../models/live_report.dart';
 import '../models/points.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/history_service.dart';
-import '../services/location_service.dart';
+import '../services/live_report_store.dart';
+import '../services/passenger_gps_logic.dart';
+import '../services/passenger_gps_service.dart';
 import '../services/points_service.dart';
+import '../widgets/error_view.dart';
 import '../widgets/live_badge.dart';
+import '../widgets/passenger_gps_badge.dart';
 
-/// One-tap "I'm inside this train" sharing.
+/// "আমি ট্রেনে আছি" — passenger GPS sharing session (Phase গ).
 ///
-/// ANONYMOUS in the 2-in-1 build (docs/live-api.md): no login is
-/// required — sharing is an opt-in, anonymous GPS report. Location
-/// permission is requested only when the user taps share, never
-/// silently. Sharing sends one position per tap plus a refresh while
-/// this screen is open (at most every 30 seconds) and stops when the
-/// user leaves the screen. No background location tracking. Reports
-/// expire 10 minutes after they are reported.
+/// The session itself lives in [PassengerGpsService] (app-level),
+/// so sharing continues while the user browses the live map or
+/// train pages — it no longer dies with this screen. The rules:
+///
+/// * A consent sheet (what is shared, for how long, no history,
+///   stop any time) is shown before EVERY session start. No
+///   consent, no sharing. Location permission is requested only
+///   after the agree tap.
+/// * While sharing, a big red "শেয়ার বন্ধ করুন" button is on this
+///   screen AND on the live map. Sharing also stops by itself
+///   when the train reaches its destination.
+/// * Sharing is anonymous: other passengers see the train's
+///   position and speed, never who is sharing. No location
+///   history is kept.
 class ShareLocationScreen extends StatefulWidget {
   const ShareLocationScreen({super.key, this.initialTrainSlug});
 
@@ -40,14 +45,12 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
   final _searchController = TextEditingController();
   List<TrainSummary> _searchResults = [];
   TrainSummary? _selectedTrain;
-  SharedReport? _activeReport;
   bool _searching = false;
-  bool _sharing = false;
+  bool _detecting = false;
+  bool _starting = false;
   String? _error;
-  Timer? _countdownTimer;
-  Timer? _refreshTimer;
-  int? _secondsRemaining;
-  double? _gpsAccuracyM;
+  bool _wasSharing = false;
+  PassengerGpsService? _session;
 
   @override
   void initState() {
@@ -56,6 +59,41 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
     if (slug != null && slug.isNotEmpty) {
       _loadTrain(slug);
     }
+    try {
+      _session = context.read<PassengerGpsService>();
+    } on ProviderNotFoundException {
+      _session = null;
+    }
+    _wasSharing = _session?.isSharing ?? false;
+    _session?.addListener(_onSessionChanged);
+  }
+
+  @override
+  void dispose() {
+    _session?.removeListener(_onSessionChanged);
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  /// Tells the user when sharing stopped by itself at the
+  /// destination (manual stops show their own confirmation).
+  void _onSessionChanged() {
+    final session = _session;
+    if (session == null) return;
+    final sharing = session.isSharing;
+    if (_wasSharing &&
+        !sharing &&
+        session.lastStopReason == PassengerGpsStopReason.destination &&
+        mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            context.read<AppState>().strings.get('sharing_stopped_destination'),
+          ),
+        ),
+      );
+    }
+    _wasSharing = sharing;
   }
 
   Future<void> _loadTrain(String slug) async {
@@ -68,14 +106,6 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
     }
   }
 
-  @override
-  void dispose() {
-    _countdownTimer?.cancel();
-    _refreshTimer?.cancel();
-    _searchController.dispose();
-    super.dispose();
-  }
-
   Future<void> _searchTrains() async {
     final query = _searchController.text.trim();
     if (query.isEmpty) return;
@@ -84,8 +114,7 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
       _error = null;
     });
     try {
-      final page =
-          await context.read<ApiService>().searchTrains(q: query);
+      final page = await context.read<ApiService>().searchTrains(q: query);
       if (!mounted) return;
       setState(() => _searchResults = page.items);
     } on ApiException catch (e) {
@@ -97,119 +126,192 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
     }
   }
 
-  void _startTimers() {
-    _countdownTimer?.cancel();
-    _refreshTimer?.cancel();
-    _updateCountdown();
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      _updateCountdown();
-    });
-    _refreshTimer = Timer.periodic(AppConfig.shareRefreshInterval, (_) {
-      _refreshShare();
-    });
-  }
-
-  void _updateCountdown() {
-    final report = _activeReport;
-    if (report == null) return;
-    final remaining = report.secondsRemainingAt(DateTime.now());
-    if (!mounted) return;
-    setState(() => _secondsRemaining = remaining);
-    if (remaining == 0) {
-      _stopSharing();
-    }
-  }
-
-  Future<void> _refreshShare() async {
-    final train = _selectedTrain;
-    if (train == null || _activeReport == null) return;
-    final position =
-        await context.read<LocationService>().currentPosition();
-    if (position == null || !mounted) return;
-    try {
-      final report = await context.read<ApiService>().shareLocation(
-            slug: train.slug,
-            lat: position.latitude,
-            lng: position.longitude,
-            speedKmh: position.speed >= 0 ? position.speed * 3.6 : null,
-          );
-      if (!mounted) return;
-      setState(() => _activeReport = report);
-    } on ApiException {
-      // Keep the previous report; it expires on its own after 10 minutes.
-    }
-  }
-
-  Future<void> _share() async {
-    final train = _selectedTrain;
-    if (train == null) return;
+  /// "আমি কোন ট্রেনে আছি" — estimates the train from GPS +
+  /// timetable and asks the passenger to confirm. Detection
+  /// only fills the picker; sharing still needs the consent
+  /// sheet and the share tap.
+  Future<void> _detectTrain() async {
+    final session = _session;
+    if (session == null || _detecting) return;
     final strings = context.read<AppState>().strings;
     setState(() {
-      _sharing = true;
+      _detecting = true;
       _error = null;
     });
-    try {
-      // GPS consent: explicit, every first time. Sharing is optional
-      // and anonymous — other users see only the train's position.
-      final prefs = await SharedPreferences.getInstance();
-      final consented = prefs.getBool('gps_consent') ?? false;
-      if (!consented) {
-        final agreed = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(strings.get('gps_consent_title')),
-            content: Text(strings.get('gps_consent_detail')),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text(strings.get('cancel')),
+    final candidates = await session.detectMyTrain();
+    if (!mounted) return;
+    setState(() => _detecting = false);
+    if (candidates.isEmpty) {
+      setState(() => _error = strings.get('detect_train_none'));
+      return;
+    }
+    final picked = await _showCandidateSheet(candidates, strings);
+    if (picked == null || !mounted) return;
+    setState(() => _selectedTrain = picked);
+  }
+
+  Future<TrainSummary?> _showCandidateSheet(
+    List<TrainCandidate> candidates,
+    AppStrings strings,
+  ) {
+    final appState = context.read<AppState>();
+    final lang = appState.language;
+    return showModalBottomSheet<TrainSummary>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                strings.get('detect_train_title'),
+                style: Theme.of(sheetContext).textTheme.titleLarge,
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(strings.get('gps_consent_agree')),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const EstimatedBadge(),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(strings.get('detect_train_estimate_note'))),
+                ],
+              ),
+              const SizedBox(height: 12),
+              for (final candidate in candidates)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.train),
+                    title: Text(
+                      '${candidate.train.nameFor(lang)} '
+                      '(${candidate.train.trainNumber})',
+                    ),
+                    subtitle: Text(
+                      strings.get('detect_train_distance', {
+                        'm': appState.formatNumber(
+                          candidate.distanceToRouteM.round(),
+                        ),
+                      }),
+                    ),
+                    trailing: FilledButton(
+                      onPressed: () =>
+                          Navigator.pop(sheetContext, candidate.train),
+                      child: Text(strings.get('detect_train_confirm')),
+                    ),
+                  ),
+                ),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(sheetContext),
+                  child: Text(strings.get('cancel')),
+                ),
               ),
             ],
           ),
-        );
-        if (agreed != true) {
-          if (mounted) setState(() => _sharing = false);
-          return;
-        }
-        await prefs.setBool('gps_consent', true);
-      }
-      // Permission is requested only now, when the user taps share.
-      final granted =
-          await context.read<LocationService>().requestPermission();
-      if (!granted) {
-        if (!mounted) return;
-        setState(() => _error = strings.get('location_permission_needed'));
-        return;
-      }
-      final position =
-          await context.read<LocationService>().currentPosition();
-      if (position == null) {
-        if (!mounted) return;
-        setState(() => _error = strings.get('location_unavailable'));
-        return;
-      }
-      final report = await context.read<ApiService>().shareLocation(
-            slug: train.slug,
-            lat: position.latitude,
-            lng: position.longitude,
-            speedKmh: position.speed >= 0 ? position.speed * 3.6 : null,
-          );
-      if (!mounted) return;
-      setState(() {
-        _activeReport = report;
-        _gpsAccuracyM = position.accuracy;
-      });
-      _startTimers();
-      // Points + trip history for the share.
+        ),
+      ),
+    );
+  }
+
+  /// Consent sheet, shown before every session start. Returns
+  /// true only on an explicit agree tap.
+  Future<bool> _showConsentSheet(AppStrings strings) async {
+    final agreed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                strings.get('gps_consent_title'),
+                style: Theme.of(sheetContext).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              Text(strings.get('gps_consent_detail')),
+              const SizedBox(height: 16),
+              _consentRow(Icons.location_on, strings.get('gps_consent_what')),
+              _consentRow(Icons.route, strings.get('gps_consent_validation')),
+              _consentRow(Icons.timer, strings.get('gps_consent_duration')),
+              _consentRow(
+                Icons.notifications_active,
+                strings.get('gps_consent_background'),
+              ),
+              _consentRow(
+                Icons.visibility_off,
+                strings.get('gps_consent_no_history'),
+              ),
+              _consentRow(Icons.stop_circle, strings.get('gps_consent_stop')),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => Navigator.pop(sheetContext, true),
+                  icon: const Icon(Icons.share_location),
+                  label: Text(strings.get('gps_consent_agree')),
+                ),
+              ),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(sheetContext, false),
+                  child: Text(strings.get('cancel')),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return agreed ?? false;
+  }
+
+  Widget _consentRow(IconData icon, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: const Color(0xFF1E8E3E)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _startSharing() async {
+    final train = _selectedTrain;
+    if (train == null || _starting) return;
+    final strings = context.read<AppState>().strings;
+    final session = _session;
+    if (session == null) {
+      setState(() => _error = strings.get('share_failed'));
+      return;
+    }
+    // Consent first — every session, no exceptions.
+    final agreed = await _showConsentSheet(strings);
+    if (!agreed || !mounted) return;
+    setState(() {
+      _starting = true;
+      _error = null;
+    });
+    final result = await session.startSession(train, strings: strings);
+    if (!mounted) return;
+    setState(() => _starting = false);
+    if (result.ok) {
+      // Points + trip history for the share (once per session).
       await context.read<PointsService>().award(
             PointType.shareLive,
             refId:
                 'share:${train.slug}:${DateTime.now().year}-${DateTime.now().month}-${DateTime.now().day}',
           );
+      if (!mounted) return;
       await context.read<HistoryService>().recordTrip(
             trainSlug: train.slug,
             trainNumber: train.trainNumber,
@@ -217,37 +319,247 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
             trainNameBn: train.nameBn,
             sharedLive: true,
           );
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = localizedApiError(
-            context.read<AppState>().strings, e));
-    } finally {
-      if (mounted) setState(() => _sharing = false);
+      return;
     }
+    final String message;
+    if (result.apiError != null) {
+      message = localizedApiError(strings, result.apiError!);
+    } else if (result.errorKey == 'sharing_other_train') {
+      message = strings.get('sharing_other_train', {
+        'train': session.train?.nameFor(
+              context.read<AppState>().language,
+            ) ??
+            '',
+      });
+    } else {
+      message = strings.get(result.errorKey ?? 'share_failed');
+    }
+    setState(() => _error = message);
   }
 
-  void _stopSharing() {
-    _countdownTimer?.cancel();
-    _refreshTimer?.cancel();
-    if (mounted) {
-      setState(() {
-        _activeReport = null;
-        _secondsRemaining = null;
-      });
-    }
+  Future<void> _stopSharing() async {
+    await _session?.stopSession();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          context.read<AppState>().strings.get('sharing_stopped_manual'),
+        ),
+      ),
+    );
   }
 
-  String _formatRemaining(AppStrings strings, int seconds) {
-    final minutes = seconds ~/ 60;
-    final secs = seconds % 60;
-    if (minutes > 0) {
-      return strings.get('sharing_expires_in', {
-        'time':
-            '${strings.get('minutes_short', {'n': '$minutes'})} ${strings.get('seconds_short', {'n': '$secs'})}',
-      });
+  Widget _sessionCard(
+    PassengerGpsService session,
+    AppStrings strings,
+    String lang,
+  ) {
+    final train = session.train!;
+    final appState = context.read<AppState>();
+    LiveReportStore? store;
+    try {
+      store = context.watch<LiveReportStore>();
+    } on ProviderNotFoundException {
+      store = null;
     }
-    return strings.get('sharing_expires_in',
-        {'time': strings.get('seconds_short', {'n': '$secs'})});
+    final tier = store?.tierFor(train.slug) ?? ReliabilityTier.singleReport;
+    final sharerCount = store?.sharerCountFor(train.slug) ?? 1;
+    final delay = session.delayMinutes;
+    final nextStop = session.ownNextStop;
+    return Card(
+      color: Colors.green.shade50,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                ReliabilityBadge(tier: tier),
+                const SizedBox(width: 8),
+                SharerCountText(
+                  count: sharerCount,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              strings.get('sharing_session_active'),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+            const SizedBox(height: 4),
+            Text('${train.nameFor(lang)} (${train.trainNumber})'),
+            const SizedBox(height: 4),
+            Text(
+              strings.get('gps_last_update', {
+                'age': gpsAgeLabel(
+                  strings,
+                  appState.formatNumber,
+                  session.lastPublishedAt,
+                  DateTime.now(),
+                ),
+              }),
+            ),
+            if (session.isOffline) ...[
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.cloud_off, size: 18, color: Color(0xFFEF6C00)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      strings.get('sharing_offline'),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+              if (session.hasQueuedFix) ...[
+                const SizedBox(height: 2),
+                Text(
+                  strings.get('sharing_queued'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ],
+            if (session.lastRejectReason != null &&
+                session.lastRejectReason != GpsRejectReason.routeUnknown) ...[
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.warning_amber,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _rejectReasonText(session.lastRejectReason!, strings),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (session.lastRejectReason == GpsRejectReason.routeUnknown) ...[
+              const SizedBox(height: 4),
+              Text(
+                strings.get('gps_route_unknown'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            if (nextStop != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                '${strings.get('next_stop')}: '
+                '${nextStop.station.nameFor(lang)}'
+                '${session.ownKmToNextStop != null ? ' • ${appState.formatNumber(session.ownKmToNextStop!.round())} ${strings.get('km')}' : ''}',
+              ),
+            ],
+            if (delay != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                '${_delayText(delay, strings, appState.formatNumber)} '
+                '(${strings.get('eta_uncertainty', {
+                  'n': appState.formatNumber(session.etaUncertainty),
+                })})',
+              ),
+            ],
+            if (session.lastSpeedKmh != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                '${strings.get('speed')}: '
+                '${appState.formatNumber(session.lastSpeedKmh!.round())} '
+                '${strings.get('kmh')}',
+              ),
+            ],
+            if (session.lastAccuracyM != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                strings.get('gps_accuracy', {
+                  'value': appState.formatNumber(
+                    session.lastAccuracyM!.round(),
+                  ),
+                }),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            const SizedBox(height: 4),
+            Text(
+              strings.get('sharing_auto_stop_note', {
+                'n': appState.formatNumber(
+                  AppConfig.passengerGpsInterval.inSeconds,
+                ),
+              }),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              strings.get('sharing_background_note'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              strings.get('sharing_anonymous_note'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFC62828),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                onPressed: _stopSharing,
+                icon: const Icon(Icons.stop),
+                label: Text(
+                  strings.get('stop_sharing'),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _rejectReasonText(GpsRejectReason reason, AppStrings strings) =>
+      switch (reason) {
+        GpsRejectReason.offRoute =>
+          '${strings.get('gps_route_mismatch')} ${strings.get('gps_route_mismatch_hint')}',
+        GpsRejectReason.teleport ||
+        GpsRejectReason.wrongDirection =>
+          strings.get('gps_position_jump'),
+        GpsRejectReason.implausibleSpeed =>
+          strings.get('gps_speed_implausible'),
+        GpsRejectReason.routeUnknown => strings.get('gps_route_unknown'),
+      };
+
+  String _delayText(
+    int delay,
+    AppStrings strings,
+    String Function(int) formatNumber,
+  ) {
+    if (delay > 0) {
+      return strings.get('delay_from_gps', {'n': formatNumber(delay)});
+    }
+    if (delay < 0) {
+      return strings.get('early_from_gps', {'n': formatNumber(-delay)});
+    }
+    return strings.get('on_time_from_gps');
   }
 
   @override
@@ -255,6 +567,18 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
     final appState = context.watch<AppState>();
     final strings = appState.strings;
     final lang = appState.language;
+    // Watch so the session card refreshes on every publish;
+    // tolerate a missing provider (widget tests).
+    PassengerGpsService? session;
+    try {
+      session = context.watch<PassengerGpsService>();
+    } on ProviderNotFoundException {
+      session = _session;
+    }
+    final sharingOther = session != null &&
+        session.isSharing &&
+        _selectedTrain != null &&
+        session.train!.slug != _selectedTrain!.slug;
 
     return Scaffold(
       appBar: AppBar(title: Text(strings.get('share_location'))),
@@ -267,6 +591,26 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
             strings.get('share_anonymous'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          if (session != null && session.isSharing) ...[
+            const SizedBox(height: 16),
+            _sessionCard(session, strings, lang),
+          ],
+          const SizedBox(height: 16),
+          if (!(session?.isSharing ?? false))
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _detecting ? null : _detectTrain,
+                icon: _detecting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location),
+                label: Text(strings.get('detect_train_button')),
+              ),
+            ),
           const SizedBox(height: 16),
           Text(
             strings.get('pick_train'),
@@ -322,12 +666,19 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            if (_activeReport == null)
+            if (sharingOther)
+              Text(
+                strings.get('sharing_other_train', {
+                  'train': session!.train!.nameFor(lang),
+                }),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              )
+            else if (!(session?.isSharing ?? false))
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: _sharing ? null : _share,
-                  icon: _sharing
+                  onPressed: _starting ? null : _startSharing,
+                  icon: _starting
                       ? const SizedBox(
                           width: 18,
                           height: 18,
@@ -335,51 +686,6 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
                         )
                       : const Icon(Icons.share_location),
                   label: Text(strings.get('im_inside_train')),
-                ),
-              )
-            else
-              Card(
-                color: Colors.green.shade50,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        strings.get('sharing_active'),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      if (_secondsRemaining != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          _formatRemaining(strings, _secondsRemaining!),
-                        ),
-                      ],
-                      if (_gpsAccuracyM != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          strings.get('gps_accuracy', {
-                            'value': _gpsAccuracyM!.toStringAsFixed(0),
-                          }),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                      const SizedBox(height: 4),
-                      Text(
-                        strings.get('sharing_anonymous_note'),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: _stopSharing,
-                          icon: const Icon(Icons.stop),
-                          label: Text(strings.get('stop_sharing')),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
           ],

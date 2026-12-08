@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>আমাদের ট্রেন</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>train_tracker_bd</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<!-- Permission usage descriptions (Bangla + English) -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>আপনার অবস্থান দিয়ে কাছের স্টেশন, ট্রেনের দূরত্ব ও যাত্রার অগ্রগতি দেখানো হয়। Your location is used to show nearby stations, train distance and journey progress.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>“আমি ট্রেনে আছি” শেয়ার চালু থাকলে যাত্রার সময় আপনার অবস্থান অন্য যাত্রীদের সাহায্যের জন্য শেয়ার হয়, আর গন্তব্যে পৌঁছালে নিজে থেকে বন্ধ হয়ে যায়। While “I am on the train” sharing is on, your location is shared during the journey to help other passengers, and it stops automatically when you reach your destination.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>স্টেশনের ছবি ও ট্রেনের বিলম্বের প্রমাণ ছবি তুলতে ক্যামেরা ব্যবহার হয়। The camera is used to take station photos and train-delay evidence photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>ছবি বেছে আপলোড করতে ফটো লাইব্রেরিতে প্রবেশ দরকার। Photo library access lets you pick photos to upload.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ভয়েস সার্চে আপনার কথা শুনতে মাইক্রোফোন ব্যবহার হয়। The microphone is used to hear you during voice search.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>আপনার বলা স্টেশন বা ট্রেনের নাম লেখায় রূপান্তর করতে স্পিচ রিকগনিশন ব্যবহার হয়। Speech recognition converts your spoken station or train name into text.</string>
+	<!-- Background modes: location for passenger GPS sharing (auto-stops at
+	     destination); remote-notification for Firebase push messages. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>remote-notification</string>
+	</array>
+</dict>
+</plist>

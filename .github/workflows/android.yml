@@ -77,9 +77,45 @@ jobs:
           name: Amader-Train-release-armv7
           path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
 
+  build-ios:
+    name: Build iOS (unsigned IPA)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.4"
+          channel: "stable"
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build iOS (no codesign)
+        run: flutter build ios --no-codesign --dart-define=API_BASE_URL=https://amadertrain.site.je
+
+      # Unsigned IPA: downloadable from GitHub, but not directly
+      # installable on an iPhone. Signing/TestFlight/App Store
+      # needs an Apple Developer account.
+      - name: Package unsigned IPA
+        run: |
+          VER="$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')"
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry "Amader-Train-v${VER}-ios-unsigned.ipa" Payload
+          ls -lh "Amader-Train-v${VER}-ios-unsigned.ipa"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Amader-Train-ios-unsigned-ipa
+          path: Amader-Train-*-ios-unsigned.ipa
+
   release:
     name: Publish GitHub Release
-    needs: build
+    needs: [build, build-ios]
     # Tag pushes publish as before; a main push whose commit message
     # contains [release] also publishes (the release step creates the
     # tag from pubspec.yaml). Used when a tag cannot be pushed
@@ -103,6 +139,12 @@ jobs:
           name: Amader-Train-release-armv7
           path: dist/armv7
 
+      - name: Download iOS unsigned IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: Amader-Train-ios-unsigned-ipa
+          path: dist/ios
+
       - name: Create release with APKs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -119,24 +161,27 @@ jobs:
           fi
           cp dist/arm64/app-arm64-v8a-release.apk "Amader-Train-${TAG}-arm64.apk"
           cp dist/armv7/app-armeabi-v7a-release.apk "Amader-Train-${TAG}-armv7.apk"
+          cp dist/ios/Amader-Train-*-ios-unsigned.ipa "Amader-Train-${TAG}-ios-unsigned.ipa"
           cat > release-notes.md <<'EOF'
-          ## আমাদের ট্রেন v2.17.1 — ম্যাপ ঠিক করা হয়েছে 🗺️
+          ## আমাদের ট্রেন v2.18.0 — পুরো বাংলাদেশ ম্যাপ + প্রিমিয়াম গ্রাফিক্স 🇧🇩
 
-          v2.17.0-এর 3D রাইডে ট্রেন মাঝে মাঝে আসল রেললাইনের বাইরে দিয়ে যেত — স্যাটেলাইট ছবিতে তা চোখে পড়ত। এই সংস্করণে সেই সমস্যা ঠিক করা হয়েছে।
+          এই সংস্করণে পুরো দেশের রেল ম্যাপ, যাত্রী GPS ও নতুন প্রিমিয়াম গ্রাফিক্স ডিজাইন যোগ হয়েছে। v2.17.1-এর ম্যাপ-ঠিকও এতে আছে।
 
-          - **আসল রেললাইন ধরে চলবে ট্রেন:** প্রতিটি স্টেশন-জোড়ার মাঝে OpenStreetMap-এর আসল রেলপথ বসানো হয়েছে — ৬১৫টি স্টেশন-জোড়া আসল লাইন ধরে গেছে। আগের লাইন আসল রেল থেকে সর্বোচ্চ ৭.৩ কিমি পর্যন্ত সরে যেত (লালমনি এক্সপ্রেস ৭৫২-তে মাপা); নতুন লাইন সর্বোচ্চ ৬ মিটারের মধ্যে থাকে।
-          - **স্যাটেলাইট ছবি ঠিকঠাক বসবে:** স্যাটেলাইট টাইলের হিসাব (Web Mercator) অনুযায়ী ম্যাপের হিসাব বদলানো হয়েছে — লম্বা রুটে আগের হিসাবে সর্বোচ্চ প্রায় ৫৩০ মিটার গরমিল হতো।
-          - **লাইভ ম্যাপেও একই ঠিক:** আনুমানিক অবস্থানের ট্রেন ও রুটের লাইন এখন আসল রেললাইন ধরে চলবে।
-          - **স্টেশনের স্থানাঙ্ক যাচাই:** ৪০৫টি স্টেশনের স্থানাঙ্ক রেললাইনের সঙ্গে মিলিয়ে দেখা হয়েছে; শহীদ এম. মনসুর আলীসহ ৪১টি স্টেশনের স্থানাঙ্ক নিশ্চিত (high confidence) করা হয়েছে। কোনো স্থানাঙ্ক বদলাতে হয়নি।
-          - ক্যামেরা (ডেমো/পেছনে/পাশে/ঘোরান/চালক/পুরো পথ), স্যাটেলাইট, স্ক্রাব ও গতি আগের মতোই আছে।
+          - **পুরো বাংলাদেশ রেল ম্যাপ:** লাইভ ম্যাপে স্তর টগল — রেললাইন (আসল OpenStreetMap জ্যামিতি), ৫২৭ স্টেশন, ৩৫ জংশন, ৩০১ ব্রিজ (যমুনা, পদ্মা, হার্ডিঞ্জ, ভৈরবসহ — নদীর নাম, দৈর্ঘ্য, চালুর বছর), ৫,৬১৫ লেভেল ক্রসিং, জাতীয় মহাসড়ক। সব অফলাইন।
+          - **যাত্রী GPS ("আমি ট্রেনে আছি"):** রুট যাচাইসহ লাইভ অবস্থান; রঙ-স্তর — সবুজ যাচাইকৃত GPS, হলুদ একক রিপোর্ট, বেগুনী টাইমটেবিল অনুমান; উৎস, বয়স ও শেয়ারকারীর সংখ্যাসহ।
+          - **Journey Progress ও স্টেশন ভিউ:** অগ্রগতি বার, গতি, ETA পরিসর, সামনের স্টেশন তালিকা; স্টেশন বোর্ড ও প্ল্যাটফর্ম রিপোর্ট।
+          - **প্রিমিয়াম গ্রাফিক্স:** নতুন ডিজাইন সিস্টেম, হালকা/গাঢ়/প্রিমিয়াম থিম, মসৃণ অ্যানিমেশন — Android ও iOS দুটোতেই।
+          - **v2.17.1-এর ম্যাপ-ঠিক:** ট্রেন আসল রেললাইন ধরে চলবে (৬১৫ স্টেশন-জোড়া আসল লাইনে; সর্বোচ্চ বিচ্যুতি ৭.৩ কিমি → ৬ মিটার)।
 
-          মনে রাখবেন: 3D ও ম্যাপের অবস্থানটি সময়সূচি-ভিত্তিক অনুমান, লাইভ GPS নয়।
+          মনে রাখবেন: GPS না থাকলে অবস্থানটি সময়সূচি-ভিত্তিক অনুমান (আনুমানিক) হিসেবে চিহ্নিত থাকে। ক্রসিং/ব্রিজের অবস্থান OpenStreetMap থেকে; যাচাই হয়নি এমন তথ্য অ্যাপে "যাচাই বাকি" দেখায়।
 
-          ইনস্টল: বেশিরভাগ ফোনের জন্য **arm64** APK ডাউনলোড করুন; পুরনো ফোনের জন্য armv7।
+          ইনস্টল (Android): বেশিরভাগ ফোনের জন্য **arm64** APK ডাউনলোড করুন; পুরনো ফোনের জন্য armv7।
+          iOS: **unsigned IPA** দেওয়া আছে — এটি সরাসরি iPhone-এ ইনস্টল হয় না; সাইনিং/TestFlight/App Store-এর জন্য Apple Developer অ্যাকাউন্ট লাগবে।
           EOF
           gh release create "$TAG" \
             "Amader-Train-${TAG}-arm64.apk" \
             "Amader-Train-${TAG}-armv7.apk" \
+            "Amader-Train-${TAG}-ios-unsigned.ipa" \
             --repo "${GITHUB_REPOSITORY}" \
             --title "আমাদের ট্রেন ${TAG}" \
             --notes-file release-notes.md \

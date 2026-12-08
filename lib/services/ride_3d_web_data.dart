@@ -1,3 +1,6 @@
+import 'package:latlong2/latlong.dart';
+
+import '../map/map_layers.dart';
 import '../map/track_geometry.dart';
 import '../models/journey.dart';
 import '../models/train.dart';
@@ -124,6 +127,7 @@ Map<String, dynamic> buildRide3dWebPayload({
   required String offDayLabel,
   int? delayMinutes,
   TrackGeometry? geometry,
+  MapLayers? layers,
 }) {
   final journey = selectRide3dWebJourney(detail: detail, now: now);
   final track = geometry == null
@@ -145,6 +149,40 @@ Map<String, dynamic> buildRide3dWebPayload({
       ],
       'trackFallbackSegments': track.fallbackSegments,
     },
+    // Immersive journey (v2.18.0): real level crossings and bridges
+    // along this train's own track, so the 3D scene can raise gates,
+    // show signals and change the sound on bridge decks. Positions
+    // come from the verified map-layer dataset (OSM); a crossing or
+    // bridge is included only when it truly lies on this route.
+    // The scene addresses features by route km (the timetable km of
+    // the stops), so each feature's km is interpolated between the
+    // surrounding stops' verified distances.
+    if (layers != null && track != null && track.isUsable) ...<String, dynamic>{
+      'crossings': <Map<String, dynamic>>[
+        for (final c in layers.crossingsNear(track.points))
+          if (_routeKmAt(detail.stops, track, c.point) != null)
+            <String, dynamic>{
+              'km': _routeKmAt(detail.stops, track, c.point),
+              'barrier': c.hasBarrier,
+              'bell': c.hasBell,
+              'lights': c.hasLights,
+            },
+      ],
+      'bridges': <Map<String, dynamic>>[
+        for (final b in layers.bridgesNear(track.points))
+          if (_routeKmAt(detail.stops, track, b.point) != null)
+            <String, dynamic>{
+              'nameBn': b.nameBn,
+              'nameEn': b.nameEn,
+              'riverBn': b.riverBn,
+              'fromKm': _routeKmAt(detail.stops, track, b.point)! -
+                  ((b.lengthM ?? 100) / 2000).clamp(0.03, 3.0),
+              'toKm': _routeKmAt(detail.stops, track, b.point)! +
+                  ((b.lengthM ?? 100) / 2000).clamp(0.03, 3.0),
+              'major': b.major,
+            },
+      ],
+    },
     'stations': <Map<String, dynamic>>[
       for (var i = 0; i < detail.stops.length; i++)
         <String, dynamic>{
@@ -161,4 +199,43 @@ Map<String, dynamic> buildRide3dWebPayload({
         },
     ],
   };
+}
+
+/// Route km (timetable distance) of [point] projected onto [track]:
+/// nearest track point index, then linear interpolation between the
+/// surrounding stops' verified distances. Null when the surrounding
+/// stops have no verified distance — the feature is then omitted
+/// rather than placed at an invented km.
+double? _routeKmAt(List<TrainStop> stops, AssembledTrack track, LatLng point) {
+  final points = track.points;
+  if (points.isEmpty) return null;
+  var bestIdx = 0;
+  var bestD = double.infinity;
+  for (var i = 0; i < points.length; i++) {
+    final dLat = points[i].latitude - point.latitude;
+    final dLng = points[i].longitude - point.longitude;
+    final d = dLat * dLat + dLng * dLng;
+    if (d < bestD) {
+      bestD = d;
+      bestIdx = i;
+    }
+  }
+  // Anchor stops with both a track index and a verified distance.
+  int? prevStop;
+  int? nextStop;
+  for (var i = 0; i < stops.length; i++) {
+    final tp = track.stopPointIndex[i];
+    if (tp == null || stops[i].distanceKm == null) continue;
+    if (tp <= bestIdx) prevStop = i;
+    if (tp >= bestIdx && nextStop == null) nextStop = i;
+  }
+  if (prevStop == null || nextStop == null) return null;
+  if (prevStop == nextStop) return stops[prevStop].distanceKm;
+  final fromTp = track.stopPointIndex[prevStop]!;
+  final toTp = track.stopPointIndex[nextStop]!;
+  final fromKm = stops[prevStop].distanceKm!;
+  final toKm = stops[nextStop].distanceKm!;
+  if (toTp <= fromTp) return fromKm;
+  final f = (bestIdx - fromTp) / (toTp - fromTp);
+  return fromKm + (toKm - fromKm) * f.clamp(0.0, 1.0);
 }

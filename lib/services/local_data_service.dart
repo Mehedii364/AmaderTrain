@@ -4,10 +4,14 @@ import 'dart:io' show gzip;
 import 'package:flutter/services.dart';
 
 import '../map/estimated_position.dart';
+import '../map/map_layers.dart';
 import '../map/track_geometry.dart';
 import '../models/station.dart';
+import '../models/station_day.dart';
 import '../models/train.dart';
 import 'api_service.dart';
+import 'search_match.dart';
+import 'station_zone.dart';
 
 /// Offline-first dataset: the bundled TT-54 JSON assets
 /// (assets/data/*.json, generated from database/seeds/ by
@@ -41,6 +45,7 @@ class LocalDataService {
   final Map<int, List<Fare>> _faresByTrain = {};
   String _source = '';
   TrackGeometry? _trackGeometry;
+  MapLayers? _mapLayers;
 
   bool get isLoaded => _loaded;
 
@@ -49,6 +54,13 @@ class LocalDataService {
   /// map estimate and the 3D ride then fall back to straight
   /// station-to-station segments.
   TrackGeometry? get trackGeometry => _trackGeometry;
+
+  /// Full-Bangladesh map layers (v2.18.0,
+  /// assets/data/map_layers.json): whole rail network, bridges,
+  /// level crossings, highways, station district/junction metadata.
+  /// Null when the asset is missing/broken — the live map then
+  /// shows only the train routes, exactly as before.
+  MapLayers? get mapLayers => _mapLayers;
 
   String get source => _source;
 
@@ -131,6 +143,20 @@ class LocalDataService {
       _trackGeometry = TrackGeometry.fromJson(geometryJson);
     } catch (_) {
       _trackGeometry = null;
+    }
+
+    // Full-Bangladesh map layers (v2.18.0). A missing or broken
+    // asset is not fatal: layer toggles simply stay hidden.
+    try {
+      final layersJson = jsonDecode(
+        await _loadDataString('assets/data/map_layers.json'),
+      ) as Map<String, dynamic>;
+      final parsed = MapLayers.fromJson(layersJson);
+      // An empty/placeholder dataset must not surface layer toggles
+      // with nothing behind them.
+      _mapLayers = parsed.railLines.isEmpty ? null : parsed;
+    } catch (_) {
+      _mapLayers = null;
     }
 
     for (final row in (stationsJson['stations'] as List<dynamic>)) {
@@ -234,8 +260,17 @@ class LocalDataService {
     _faresLoaded = true;
   }
 
-  static bool _matches(String haystack, String needle) =>
-      haystack.toLowerCase().contains(needle);
+  /// Bangladesh Railway zone of [station] from its verified
+  /// district in the map dataset (see station_zone.dart for the
+  /// basis and the Tangail/Faridpur exceptions). Stations
+  /// without a verified district are [StationZone.unknown].
+  StationZone zoneOf(Station station) =>
+      zoneForDistrict(_mapLayers?.stationMeta[station.id]?.districtEn);
+
+  /// Verified district label of [station] in [language], or null
+  /// when the map dataset has no district for it.
+  String? districtOf(Station station, String language) =>
+      _mapLayers?.stationMeta[station.id]?.districtFor(language);
 
   Future<List<TrainSummary>> searchTrains({
     String? q,
@@ -243,14 +278,9 @@ class LocalDataService {
     String? to,
   }) async {
     await ensureLoaded();
-    final needle = q?.trim().toLowerCase();
-    var results = _trains.where((train) {
-      if (needle == null || needle.isEmpty) return true;
-      return _matches(train.nameEn, needle) ||
-          _matches(train.nameBn, needle) ||
-          _matches(train.trainNumber, needle) ||
-          _matches(train.slug, needle);
-    }).toList();
+    // Spelling-tolerant ranked matching (Bangla + English,
+    // prefix/contains/fuzzy — see search_match.dart).
+    var results = rankTrains(_trains, q ?? '');
     final hasFrom = from != null && from.trim().isNotEmpty;
     final hasTo = to != null && to.trim().isNotEmpty;
     if (hasFrom || hasTo) {
@@ -282,22 +312,8 @@ class LocalDataService {
   }
 
   Station? _findStation(String? query) {
-    if (query == null || query.isEmpty) return null;
-    final needle = query.toLowerCase();
-    for (final station in _stationsById.values) {
-      if (station.slug == needle ||
-          station.nameEn.toLowerCase() == needle ||
-          station.nameBn == query) {
-        return station;
-      }
-    }
-    for (final station in _stationsById.values) {
-      if (_matches(station.nameEn, needle) ||
-          _matches(station.nameBn, needle)) {
-        return station;
-      }
-    }
-    return null;
+    if (query == null || query.trim().isEmpty) return null;
+    return bestStationMatch(_stationsById.values.toList(), query);
   }
 
   Future<TrainDetail> getTrainDetail(String slug) async {
@@ -323,19 +339,12 @@ class LocalDataService {
 
   Future<List<Station>> searchStations({String? q}) async {
     await ensureLoaded();
-    final needle = q?.trim().toLowerCase();
     final stations = _stationsById.values.toList()
       ..sort((a, b) => a.nameEn.compareTo(b.nameEn));
-    if (needle == null || needle.isEmpty) return stations;
-    return stations
-        .where(
-          (s) =>
-              _matches(s.nameEn, needle) ||
-              _matches(s.nameBn, needle) ||
-              (s.code != null && _matches(s.code!, needle)) ||
-              _matches(s.slug, needle),
-        )
-        .toList();
+    // Spelling-tolerant ranked matching over name EN/BN, slug
+    // and station code (see search_match.dart). The dataset has
+    // no former-name field, so former names cannot be matched.
+    return rankStations(stations, q ?? '');
   }
 
   Station? stationBySlug(String slug) => _stationsBySlug[slug];
@@ -469,6 +478,30 @@ class LocalDataService {
       generatedAt: current.toIso8601String(),
       trainsDue: entries,
       note: null,
+    );
+  }
+
+  /// Full-day station board (v2.18.0): every TT-54 train stopping
+  /// at [slug] on [date] (default today), sorted by scheduled
+  /// time, with weekly off-day trains flagged instead of hidden.
+  /// Works fully offline from the bundled dataset.
+  Future<StationDayBoard> stationDayBoard(
+    String slug, {
+    DateTime? date,
+  }) async {
+    await ensureLoaded();
+    final station = _stationsBySlug[slug];
+    if (station == null) {
+      throw const ApiException(
+        code: 'NOT_FOUND',
+        message: 'Station not found.',
+      );
+    }
+    return buildStationDayBoard(
+      trains: _trains,
+      stopsByTrain: _stopsByTrain,
+      stationId: station.id,
+      date: date ?? DateTime.now(),
     );
   }
 

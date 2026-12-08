@@ -36,6 +36,7 @@ import 'services/push_notification_service.dart';
 import 'services/rating_service.dart';
 import 'services/smart_alert_service.dart';
 import 'services/station_alarm_service.dart';
+import 'services/passenger_gps_service.dart';
 import 'services/passenger_photo_report_service.dart';
 import 'services/train_repository.dart';
 import 'services/trip_budget_service.dart';
@@ -63,6 +64,19 @@ Future<void> main() async {
     local: local,
     liveStore: liveStore,
     liveCache: liveCache,
+  );
+  // Passenger GPS session (Phase গ): consent-based "আমি ট্রেনে
+  // আছি" sharing with a dual PHP + Firebase RTDB path. RTDB sync
+  // starts after push init below (shared Firebase app); until
+  // RTDB is enabled in the console it stays in PHP-only mode.
+  final locationService = LocationService();
+  final passengerGps = PassengerGpsService(
+    api: repository,
+    location: locationService,
+    store: liveStore,
+    local: local,
+    prefs: prefs,
+    connectivity: connectivity,
   );
   final auth = AuthService(repository);
   unawaited(auth.checkSession());
@@ -131,6 +145,7 @@ Future<void> main() async {
     stringsProvider: () => appState.strings,
   );
   await push.init(requestPermissionOnInit: false);
+  unawaited(passengerGps.startRtdbSync());
   // v2.0.9: passenger photo reports (moderated server-side).
   final photoReports =
       PassengerPhotoReportService(prefs: prefs, api: repository);
@@ -153,7 +168,10 @@ Future<void> main() async {
         ChangeNotifierProvider<AuthService>.value(value: auth),
         ChangeNotifierProvider<AuthZService>.value(value: authz),
         ChangeNotifierProvider<AdminService>.value(value: admin),
-        Provider<LocationService>(create: (_) => LocationService()),
+        Provider<LocationService>.value(value: locationService),
+        ChangeNotifierProvider<PassengerGpsService>.value(
+          value: passengerGps,
+        ),
         ChangeNotifierProvider<AlertService>.value(value: alerts),
         ChangeNotifierProvider<VoteService>.value(value: votes),
         ChangeNotifierProvider<FavouritesService>.value(value: favourites),

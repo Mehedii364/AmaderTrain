@@ -7,6 +7,7 @@ import '../map/track_geometry.dart';
 import '../models/journey.dart';
 import '../models/live_report.dart';
 import '../models/train.dart';
+import 'passenger_gps_logic.dart';
 
 /// One train that is running right now, with everything the live
 /// screens (live list, radar, home stats, train detail) need.
@@ -34,6 +35,8 @@ class LiveTrainRow {
     this.live,
     this.position,
     this.bearingDegrees,
+    this.gpsDelayMinutes,
+    this.gpsRouteKm,
   });
 
   final TrainSummary train;
@@ -53,10 +56,19 @@ class LiveTrainRow {
   /// Direction of travel in degrees (0 = north), or null.
   final double? bearingDegrees;
 
+  /// Delay from the GPS route-km vs the timetable position
+  /// ([delayMinutesFromGps]), or null when it cannot be
+  /// computed. Preferred over the speed-extrapolated delay:
+  /// it rests on where the train actually is.
+  final int? gpsDelayMinutes;
+
+  /// Route-km of the live GPS position, or null.
+  final double? gpsRouteKm;
+
   bool get isLive => live != null;
 
   /// Delay in minutes, only when a live report let us compute it.
-  int? get delayMinutes => progress.delayMinutes;
+  int? get delayMinutes => gpsDelayMinutes ?? progress.delayMinutes;
 
   /// True only when a live report says the train is late.
   bool get isLate => (delayMinutes ?? 0) > 0;
@@ -79,10 +91,18 @@ class LiveTrainRow {
       ? null
       : stopDateTime(nextStop!, journeyDate, useArrival: true);
 
-  /// Expected arrival at the next stop: live-based when available,
-  /// otherwise the scheduled time. Null when the train has finished.
-  DateTime? get nextStopExpected =>
-      progress.expectedArrivalNextStop ?? nextStopScheduled;
+  /// Expected arrival at the next stop: GPS-delay-based when
+  /// available, else the live speed estimate, otherwise the
+  /// scheduled time. Null when the train has finished. Callers
+  /// label it with [etaUncertaintyMinutes] — never exact.
+  DateTime? get nextStopExpected {
+    final scheduled = nextStopScheduled;
+    final delay = gpsDelayMinutes;
+    if (scheduled != null && delay != null) {
+      return scheduled.add(Duration(minutes: delay));
+    }
+    return progress.expectedArrivalNextStop ?? scheduled;
+  }
 
   double? get remainingKm => remainingDistanceKm(progress);
 
@@ -133,6 +153,35 @@ List<LiveTrainRow> buildLiveTrainRows({
             now: now,
             geometry: geometry,
           );
+    // GPS route-km delay: project the live fix onto the route
+    // and compare with the timetable position. Null (delay
+    // unknown) when there is no live fix or no usable route.
+    int? gpsDelay;
+    double? gpsKm;
+    if (live != null) {
+      final track = assembleTrack(stops, geometry);
+      final route = buildRoutePath(
+        stops,
+        trackPoints: track.isUsable
+            ? [
+                for (final p in track.points)
+                  GeoPoint(p.latitude, p.longitude),
+              ]
+            : null,
+        stopPointIndex: track.isUsable ? track.stopPointIndex : null,
+        journeyDate: rt.journeyDate,
+      );
+      final projection = projectOntoRoute(route, live.lat, live.lng);
+      if (projection != null) {
+        gpsKm = projection.routeKm;
+        gpsDelay = delayMinutesFromGps(
+          stops: stops,
+          journeyDate: rt.journeyDate,
+          gpsRouteKm: gpsKm,
+          now: now,
+        );
+      }
+    }
     rows.add(
       LiveTrainRow(
         train: train,
@@ -142,6 +191,8 @@ List<LiveTrainRow> buildLiveTrainRows({
         live: live,
         position: position,
         bearingDegrees: _travelBearing(stops, progress),
+        gpsDelayMinutes: gpsDelay,
+        gpsRouteKm: gpsKm,
       ),
     );
   }

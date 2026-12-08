@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -5,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../l10n/app_strings.dart';
+import '../map/track_geometry.dart';
 import '../models/coach_formation.dart';
 import '../models/journey.dart';
 import '../models/live_report.dart';
@@ -21,28 +24,32 @@ import '../services/chat_service.dart';
 import '../services/crowding_service.dart';
 import '../services/favourites_service.dart';
 import '../services/live_report_store.dart';
+import '../services/passenger_gps_logic.dart';
 import '../services/ride_3d_web_data.dart';
 import '../services/local_data_service.dart';
+// Prefixed: punctuality + GPS position math.
+import '../services/punctuality_service.dart' as punct;
 import '../services/smart_alert_service.dart';
 import '../services/vote_service.dart';
-import '../widgets/coach_strip.dart';
 import '../widgets/crowd_card.dart';
 import '../widgets/delay_prediction_card.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
+import '../widgets/fare_label.dart';
 import '../widgets/food_menu_card.dart';
-import '../widgets/live_badge.dart';
+import '../widgets/passenger_gps_badge.dart';
 import '../widgets/photo_report_card.dart';
+import '../widgets/position_source_badge.dart';
+import '../widgets/position_vote_row.dart';
 import '../widgets/coach_position_guide.dart';
-import '../widgets/platform_diagram.dart';
 import '../widgets/rating_card.dart';
 import '../widgets/scenic_spots_card.dart';
 import '../widgets/seat_map_card.dart';
 import '../widgets/train_history_card.dart';
 import '../widgets/trip_budget_card.dart';
 import '../widgets/vote_card.dart';
-import '../widgets/live_badge.dart';
 import '../widgets/live_widgets.dart';
+import '../widgets/premium.dart';
 import '../widgets/weather_card.dart';
 import 'diary_screen.dart';
 
@@ -52,8 +59,9 @@ import 'diary_screen.dart';
 /// yet" and no times or fares. When a schedule exists, shows the
 /// "Timetable last checked" line with its source.
 ///
-/// v2.0.4 live header: delay, speed, km to go, live badge ("লাইভ ·
-/// এইমাত্র" only when a live GPS report exists, otherwise "অনুমান"),
+/// v2.0.4 live header: delay, speed, km to go, source badge
+/// ("যাত্রীর GPS" + report age only when a live GPS report exists,
+/// otherwise "আনুমানিক"),
 /// progress bar with origin/destination + times, and the current
 /// location as the nearest verified station to the live GPS point
 /// (approximate, labelled — never invented). Three tabs below:
@@ -74,9 +82,24 @@ class TrainDetailScreen extends StatefulWidget {
 class _TrainDetailScreenState extends State<TrainDetailScreen> {
   late Future<TrainDetail> _future;
   TrainLiveStatus? _liveStatus;
+  LiveReportStore? _store;
+  bool _liveLoadInFlight = false;
   Station? _nearestStation;
   double? _nearestStationKm;
   int? _selectedCoach;
+
+  // Rail geometry + assembled track for segment distances and
+  // GPS route validation (v2.18.0).
+  TrackGeometry? _geometry;
+  AssembledTrack? _track;
+  List<double>? _trackCumulative;
+
+  // GPS evidence for the live header (v2.18.0).
+  double? _gpsRouteKm;
+  int? _effectiveDelay;
+  final punct.PunctualityService _punctuality = punct.PunctualityService();
+
+  bool get _gpsValidated => _gpsRouteKm != null;
 
   /// Shareable website link for this train (trip share).
   String _shareLink(TrainDetail detail) =>
@@ -113,10 +136,74 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
   void initState() {
     super.initState();
     _future = context.read<ApiService>().getTrainDetail(widget.slug);
+    // RTDB passenger-GPS merges land in the store; refresh the
+    // live header when this train gains a newer GPS report.
+    try {
+      _store = context.read<LiveReportStore>();
+    } on ProviderNotFoundException {
+      _store = null;
+    }
+    _store?.addListener(_onStoreChanged);
+    _punctuality.addListener(_onPunctualityChanged);
+    unawaited(_punctuality.load());
+    unawaited(_loadGeometryAndTrack());
     _loadLive();
   }
 
+  void _onPunctualityChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Loads rail geometry and assembles this train's track once
+  /// the detail arrives (segment distances + GPS validation).
+  Future<void> _loadGeometryAndTrack() async {
+    try {
+      final detail = await _future;
+      final local = context.read<LocalDataService>();
+      await local.ensureLoaded();
+      if (!mounted) return;
+      final track = assembleTrack(detail.stops, local.trackGeometry);
+      setState(() {
+        _geometry = local.trackGeometry;
+        _track = track;
+        _trackCumulative =
+            track.isUsable ? punct.trackCumulativeKm(track) : null;
+      });
+    } catch (_) {
+      // Geometry unavailable: segment distances fall back to
+      // timetable distances or "—".
+    }
+  }
+
+  @override
+  void dispose() {
+    _store?.removeListener(_onStoreChanged);
+    _punctuality.removeListener(_onPunctualityChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!mounted || _liveLoadInFlight) return;
+    final report = _store?.reportFor(widget.slug);
+    final currentAt = _liveStatus?.live?.reportedAt;
+    final reportAt = report?.position.reportedAt;
+    final gained =
+        reportAt != null && (currentAt == null || reportAt.isAfter(currentAt));
+    final lost = report == null && _liveStatus?.live != null;
+    if (gained || lost) _loadLive();
+  }
+
   Future<void> _loadLive() async {
+    if (_liveLoadInFlight) return;
+    _liveLoadInFlight = true;
+    try {
+      await _loadLiveInner();
+    } finally {
+      _liveLoadInFlight = false;
+    }
+  }
+
+  Future<void> _loadLiveInner() async {
     try {
       final liveStatus =
           await context.read<ApiService>().getTrainLive(widget.slug);
@@ -141,14 +228,103 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
         }
       }
       if (!mounted) return;
+      // GPS evidence (v2.18.0): route-validate the GPS position,
+      // derive the effective delay, and record a punctuality
+      // observation (one per day — the store dedupes).
+      double? routeKm;
+      int? effectiveDelay;
+      if (live != null && live.isActiveAt(DateTime.now())) {
+        try {
+          final detail = await _future;
+          if (detail.stops.isNotEmpty) {
+            routeKm = punct.routeKmForPosition(
+              stops: detail.stops,
+              lat: live.lat,
+              lng: live.lng,
+              geometry: _geometry,
+            );
+            final journeyDate = _journeyDateFor(detail.stops, live);
+            final gpsDelay = delayMinutesFromGps(
+              stops: detail.stops,
+              journeyDate: journeyDate,
+              gpsRouteKm: routeKm,
+              now: DateTime.now(),
+            );
+            final progress = JourneyProgress.compute(
+              stops: detail.stops,
+              journeyDate: journeyDate,
+              now: DateTime.now(),
+              live: live,
+            );
+            effectiveDelay = gpsDelay ?? progress.delayMinutes;
+            if (effectiveDelay != null) {
+              await _punctuality.record(
+                trainSlug: widget.slug,
+                delayMinutes: effectiveDelay,
+              );
+            }
+          }
+        } catch (_) {
+          // Detail unavailable: keep the timetable-only header.
+        }
+      }
+      if (!mounted) return;
       setState(() {
         _liveStatus = liveStatus;
         _nearestStation = nearest;
         _nearestStationKm = nearestKm;
+        _gpsRouteKm = routeKm;
+        _effectiveDelay = effectiveDelay;
       });
     } catch (_) {
       // Offline: the timetable detail still works.
     }
+  }
+
+  /// Journey date for a live train (overnight journeys may have
+  /// started yesterday; the en-route date wins).
+  DateTime _journeyDateFor(List<TrainStop> stops, LivePosition live) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    for (final base in <DateTime>[
+      today.subtract(const Duration(days: 1)),
+      today,
+    ]) {
+      final progress = JourneyProgress.compute(
+        stops: stops,
+        journeyDate: base,
+        now: now,
+        live: live,
+      );
+      if (!progress.isNotStarted && !progress.isFinished) return base;
+    }
+    return today;
+  }
+
+  /// ETA text with evidence label (range unless GPS-validated).
+  String _etaText(AppStrings strings, DateTime eta, bool hasGps) {
+    final appState = context.read<AppState>();
+    final range = punct.etaRange(
+      eta,
+      // Route-validated GPS earns a single ETA time.
+      _gpsValidated
+          ? 0
+          : etaUncertaintyMinutes(
+              gpsValidated: _gpsValidated,
+              hasGps: hasGps,
+            ),
+    );
+    final basis = strings.get(
+      _gpsValidated ? 'eta_live_basis' : 'eta_timetable_basis',
+    );
+    if (!range.isRange) {
+      return '${appState.formatTimeOfDay(eta)} · $basis';
+    }
+    final between = strings.get('eta_between', {
+      'from': appState.formatTimeOfDay(range.from),
+      'to': appState.formatTimeOfDay(range.to),
+    });
+    return '$between · $basis';
   }
 
   void _reload() {
@@ -163,8 +339,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
     final parsed = DateTime.tryParse(raw);
     if (parsed == null) return raw;
     final language = context.read<AppState>().language;
-    return DateFormat.yMMMMd(language == 'bn' ? 'bn' : 'en_US')
-        .format(parsed);
+    return DateFormat.yMMMMd(language == 'bn' ? 'bn' : 'en_US').format(parsed);
   }
 
   @override
@@ -179,7 +354,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const _TrainDetailSkeleton();
           }
           if (snapshot.hasError) {
             return ErrorView(
@@ -239,7 +414,12 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                       : null,
                   caption: strings.get('photo_symbolic_caption'),
                   height: 200,
-                  trailing: hasLive ? const LiveBadge() : null,
+                  trailing: hasLive
+                      ? ReliabilityBadge(
+                          tier: _store?.tierFor(train.slug) ??
+                              ReliabilityTier.singleReport,
+                        )
+                      : null,
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -264,8 +444,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                     ),
                   ],
                 ),
-                if (train.trainType != null &&
-                    train.trainType!.isNotEmpty) ...[
+                if (train.trainType != null && train.trainType!.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(train.trainType!),
                 ],
@@ -284,10 +463,40 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                   children: [
                     const Icon(Icons.event_busy, size: 18),
                     const SizedBox(width: 6),
-                    Text(
-                      train.offDay != null && train.offDay!.isNotEmpty
-                          ? '${strings.get('off_day')}: ${strings.weekdayLabel(train.offDay)}'
-                          : strings.get('no_off_day'),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            train.offDay != null && train.offDay!.isNotEmpty
+                                ? strings.get('off_day_badge', {
+                                    'day': strings.weekdayLabel(train.offDay),
+                                  })
+                                : strings.get('no_off_day'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (train.offDay != null &&
+                              train.offDay!.toLowerCase() ==
+                                  const [
+                                    'monday',
+                                    'tuesday',
+                                    'wednesday',
+                                    'thursday',
+                                    'friday',
+                                    'saturday',
+                                    'sunday',
+                                  ][DateTime.now().weekday - 1])
+                            Text(
+                              strings.get('off_today_badge'),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -366,13 +575,11 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                 const SizedBox(height: 16),
                 Builder(
                   builder: (context) {
-                    final formation =
-                        formationForTrainType(train.trainType);
+                    final formation = formationForTrainType(train.trainType);
                     final crowdHint = context
                         .watch<CrowdingService>()
                         .zoneHint(train.slug, formation);
-                    final smartAlerts =
-                        context.watch<SmartAlertService>();
+                    final smartAlerts = context.watch<SmartAlertService>();
                     final history = historyForTrain(
                       nameEn: train.nameEn,
                       nameBn: train.nameBn,
@@ -389,8 +596,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                         CoachPositionGuide(
                           trainType: train.trainType,
                           strings: strings,
-                          trainColor:
-                              context.read<AppState>().trainColor,
+                          trainColor: context.read<AppState>().trainColor,
                           selectedLetter: _selectedCoach == null ||
                                   _selectedCoach! < 0 ||
                                   _selectedCoach! >= formation.length
@@ -419,8 +625,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                                                 crowdHint.reportCount),
                                       })
                                     : strings.get(crowdHint.hintKey),
-                                style:
-                                    Theme.of(context).textTheme.bodySmall,
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ),
                           ],
@@ -450,8 +655,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                             secondary:
                                 const Icon(Icons.notifications_active_outlined),
                             title: Text(strings.get('smart_alert_title')),
-                            subtitle:
-                                Text(strings.get('smart_alert_note')),
+                            subtitle: Text(strings.get('smart_alert_note')),
                             value: smartAlerts.isEnabled(train.slug),
                             onChanged: (enabled) async {
                               if (enabled &&
@@ -476,8 +680,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                               MaterialPageRoute(
                                 builder: (_) => DiaryEditScreen(
                                   prefillTrainSlug: train.slug,
-                                  prefillTrainLabel:
-                                      '${train.nameFor(lang)} '
+                                  prefillTrainLabel: '${train.nameFor(lang)} '
                                       '(${train.trainNumber})',
                                   prefillFrom: origin,
                                   prefillTo: destination,
@@ -604,8 +807,9 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                             'date': _formatDate(train.scheduleUpdatedAt),
                             'name': train.sourceName ?? strings.get('unknown'),
                           })
-                        : strings.get('timetable_last_checked_no_date',
-                            {'name': train.sourceName ?? strings.get('unknown')}),
+                        : strings.get('timetable_last_checked_no_date', {
+                            'name': train.sourceName ?? strings.get('unknown')
+                          }),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Colors.grey.shade700,
                         ),
@@ -653,14 +857,24 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
   ) {
     final remaining = remainingDistanceKm(progress);
     final percent = (progress.progressFraction * 100).round();
-    final delay = progress.delayMinutes;
+    // Effective delay: GPS route-km delay wins, then the live
+    // speed-based delay; null reads "জানা যায়নি".
+    final delay = _effectiveDelay ?? progress.delayMinutes;
     final delayText = delay == null
-        ? strings.get('delay_unknown')
+        ? strings.get('unknown_data')
         : delay == 0
             ? strings.get('on_time')
-            : strings.get('minutes_late', {'n': '$delay'});
+            : delay > 0
+                ? strings.get('approx_delay_minutes', {'n': '$delay'})
+                : strings.get('minutes_early', {'n': '${-delay}'});
     final first = detail.stops.first;
     final last = detail.stops.last;
+    final nextStop = progress.nextStop;
+    final nextEta = nextStopEta(
+      stops: detail.stops,
+      journeyDate: DateTime.now(),
+      progress: progress,
+    );
 
     return Card(
       child: Padding(
@@ -670,29 +884,16 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
           children: [
             Row(
               children: [
-                if (hasLive)
-                  const LiveBadge()
-                else
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.grey.shade400),
-                    ),
-                    child: Text(
-                      strings.get('estimated'),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.grey.shade800,
-                      ),
-                    ),
+                // Source tier + age/basis + sharer count (v2.18.0).
+                Expanded(
+                  child: SourceTierBadge(
+                    slug: detail.train.slug,
+                    hasGps: hasLive,
+                    routeValidated: _gpsValidated,
+                    reportedAt: live?.reportedAt,
                   ),
-                const Spacer(),
+                ),
+                const SizedBox(width: 8),
                 Text(
                   '${context.read<AppState>().formatNumber(percent)}%',
                   style: Theme.of(context)
@@ -702,6 +903,10 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                 ),
               ],
             ),
+            if (hasLive) ...[
+              const SizedBox(height: 8),
+              PositionVoteRow(trainSlug: detail.train.slug),
+            ],
             const SizedBox(height: 8),
             LinearProgressIndicator(
               value: progress.progressFraction,
@@ -763,6 +968,24 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                 ),
               ],
             ),
+            if (nextStop != null && nextEta != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(Icons.schedule, size: 18),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '${strings.get('eta_next_stop', {
+                            'station': nextStop.station.nameFor(lang)
+                          })}: '
+                      '${_etaText(strings, nextEta, hasLive)}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ],
             if (hasLive && _nearestStation != null) ...[
               const SizedBox(height: 12),
               Row(
@@ -898,9 +1121,11 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                         confirmed == StationEventKind.arrived
                             ? 'station_confirmed_arrived'
                             : 'station_confirmed_departed',
-                        {'station': station.nameFor(
-                          context.read<AppState>().language,
-                        )},
+                        {
+                          'station': station.nameFor(
+                            context.read<AppState>().language,
+                          )
+                        },
                       ),
                       style: TextStyle(
                         color: Colors.green.shade700,
@@ -972,28 +1197,62 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
   ) {
     final train = detail.train;
     return ListView(
+      physics: _adaptivePhysics(context),
       padding: const EdgeInsets.all(16),
       children: [
-        Text(strings.get('stops'), style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        ...detail.stops.map((stop) => _stopTile(stop, strings, lang)),
-        const SizedBox(height: 16),
-        Text(strings.get('fares'),
+        Text(strings.get('stops'),
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
+        for (var i = 0; i < detail.stops.length; i++)
+          _stopTile(detail, i, strings, lang),
+        const SizedBox(height: 16),
+        SectionHeader(title: strings.get('fares')),
         if (detail.fares.isEmpty)
           Text(
             strings.get('fare_unverified'),
             style: Theme.of(context).textTheme.bodyMedium,
           )
         else ...[
-          ...detail.fares.map((fare) => _fareTile(fare, strings)),
+          for (var i = 0; i < detail.fares.length; i++)
+            AnimatedEntrance(
+              index: i,
+              child: _fareTile(detail.fares[i], strings),
+            ),
           const SizedBox(height: 8),
           Text(
             strings.get('fare_note'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
+        const SizedBox(height: 12),
+        AnimatedEntrance(
+          index: 2,
+          child: _drutoTicketCard(context, strings, lang),
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.rate_review_outlined, size: 18),
+            label: Text(strings.get('report_correction')),
+            onPressed: () => Navigator.pushNamed(
+              context,
+              '/feedback',
+              arguments: <String, String?>{
+                'prefill': strings.get('correction_prefill_train', {
+                  'name': train.nameFor(lang),
+                  'number': train.trainNumber,
+                }),
+                'kind': 'problem',
+              },
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          strings.get('correction_verify_note'),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         const SizedBox(height: 16),
         VoteCard(trainSlug: train.slug, stops: detail.stops),
         const SizedBox(height: 16),
@@ -1016,6 +1275,10 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
           observations:
               context.watch<LiveReportStore>().delaysForTrain(train.slug),
         ),
+        const SizedBox(height: 16),
+        // Punctuality from GPS-verified observations (v2.18.0):
+        // average delay, on-time rate, 7/30-day charts, ranking.
+        _punctualityCard(context, detail, strings, lang),
         const SizedBox(height: 16),
         RatingCard(
           trainSlug: train.slug,
@@ -1106,14 +1369,11 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                   ),
                 const SizedBox(height: 12),
                 // v2.16.0: Fast Ticket entry from this train.
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () =>
-                        Navigator.pushNamed(context, '/fast-ticket'),
-                    icon: const Icon(Icons.bolt),
-                    label: Text(strings.get('fast_ticket')),
-                  ),
+                PremiumButton(
+                  label: strings.get('fast_ticket'),
+                  icon: Icons.bolt,
+                  gold: true,
+                  onPressed: () => Navigator.pushNamed(context, '/fast-ticket'),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -1181,29 +1441,256 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
     );
   }
 
-  Widget _stopTile(TrainStop stop, AppStrings strings, String lang) {
+  Widget _stopTile(
+    TrainDetail detail,
+    int index,
+    AppStrings strings,
+    String lang,
+  ) {
+    final stop = detail.stops[index];
+    final appState = context.read<AppState>();
+    final fmtNum = appState.formatNumber;
+    // Dwell (dep − arr) and distance from the previous stop
+    // (v2.18.0): exact from timetable distances, "~" when
+    // measured along the rail geometry, "—" when neither exists.
+    final dwell = punct.stopDwellMinutes(stop);
+    final segment = punct.segmentDistanceKm(
+      stops: detail.stops,
+      index: index,
+      geometry: _geometry,
+      track: _track,
+      cumulative: _trackCumulative,
+    );
+    final dwellText =
+        dwell == null ? '—' : strings.get('stop_dwell', {'n': fmtNum(dwell)});
+    final segmentText = segment == null
+        ? '—'
+        : strings.get(
+            segment.approximate
+                ? 'segment_distance_approx'
+                : 'segment_distance',
+            {'n': fmtNum(segment.km.round())},
+          );
     return Card(
       child: ListTile(
         leading: CircleAvatar(
           radius: 16,
-          child: Text(context
-              .read<AppState>()
-              .formatNumber(stop.stopSequence)),
+          child: Text(fmtNum(stop.stopSequence)),
         ),
         title: Text(stop.station.nameFor(lang)),
-        subtitle: Text(
-          [
-            if (stop.arrivalTime != null)
-              '${strings.get('arrival')}: ${stop.arrivalTime}',
-            if (stop.departureTime != null)
-              '${strings.get('departure')}: ${stop.departureTime}',
-            if (stop.arrivalTime == null && stop.departureTime == null)
-              strings.get('stop_time_unverified'),
-            if (stop.distanceKm != null)
-              '${stop.distanceKm} ${strings.get('km')}',
-            if (stop.dayOffset > 0) '+${stop.dayOffset}d',
-          ].join('  ·  '),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              [
+                if (stop.arrivalTime != null)
+                  '${strings.get('arrival')}: ${appState.formatTimetableTime(stop.arrivalTime)}',
+                if (stop.departureTime != null)
+                  '${strings.get('departure')}: ${appState.formatTimetableTime(stop.departureTime)}',
+                if (stop.arrivalTime == null && stop.departureTime == null)
+                  strings.get('stop_time_unverified'),
+                if (stop.distanceKm != null)
+                  '${stop.distanceKm} ${strings.get('km')}',
+                if (stop.dayOffset > 0) '+${stop.dayOffset}d',
+              ].join('  ·  '),
+            ),
+            Text('$dwellText  ·  $segmentText'),
+          ],
         ),
+      ),
+    );
+  }
+
+  /// Punctuality card (v2.18.0): GPS-verified delay observations
+  /// from the last 30 days on this device. Below 5 observations
+  /// it says data is still building up — no invented percentages.
+  /// With enough data: average delay, on-time rate (≤5 min),
+  /// 7-day and 30-day mini bar charts, and the ranking of trains
+  /// that have enough data.
+  Widget _punctualityCard(
+    BuildContext context,
+    TrainDetail detail,
+    AppStrings strings,
+    String lang,
+  ) {
+    final appState = context.watch<AppState>();
+    final fmtNum = appState.formatNumber;
+    final now = DateTime.now();
+    final observations = _punctuality.observationsFor(detail.train.slug);
+    final stats = punct.punctualityStats(observations, now: now);
+    final ranking = _punctuality.ranking(now: now);
+    final rank = _punctuality.rankOf(detail.train.slug, now: now);
+    LocalDataService? local;
+    try {
+      local = context.read<LocalDataService>();
+    } on ProviderNotFoundException {
+      local = null;
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.fact_check_outlined, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    strings.get('punctuality_title'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (!stats.sufficient)
+              Text(
+                strings.get('punctuality_collecting', {
+                  'count': fmtNum(stats.count),
+                  'min': fmtNum(punct.PunctualityService.minSamples),
+                }),
+              )
+            else ...[
+              Text(
+                strings.get('punctuality_avg_delay', {
+                  'n': fmtNum(stats.averageDelay!.round()),
+                }),
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                strings.get('punctuality_on_time_rate', {
+                  'n': fmtNum((stats.onTimeRate! * 100).round()),
+                }),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                strings.get('punctuality_last7'),
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 4),
+              _miniBarChart(
+                punct.dailyAverageDelays(observations, days: 7, now: now),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                strings.get('punctuality_last30'),
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 4),
+              _miniBarChart(
+                punct.dailyAverageDelays(observations, days: 30, now: now),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              strings.get('punctuality_based_on', {
+                'n': fmtNum(stats.count),
+              }),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            if (ranking.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                strings.get('punctuality_ranking'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 4),
+              if (rank != null)
+                Text(
+                  strings.get('punctuality_this_train_rank', {
+                    'rank': fmtNum(rank),
+                    'total': fmtNum(ranking.length),
+                  }),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              for (var i = 0; i < ranking.length && i < 5; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 28,
+                        child: Text(fmtNum(i + 1)),
+                      ),
+                      Expanded(
+                        child: Text(
+                          _rankTrainLabel(ranking[i].trainSlug, local, lang),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight:
+                                ranking[i].trainSlug == detail.train.slug
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        strings.get('punctuality_avg_delay', {
+                          'n': fmtNum(ranking[i].averageDelay.round()),
+                        }),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _rankTrainLabel(
+    String slug,
+    LocalDataService? local,
+    String lang,
+  ) {
+    final train = local?.trainBySlug(slug);
+    if (train == null) return slug;
+    return '${train.nameFor(lang)} (${train.trainNumber})';
+  }
+
+  /// Mini bar chart of daily average delays (pure widgets, no
+  /// chart package). Days without observations show a faint stub.
+  /// Bars flex to the card width so 30 days fit narrow phones.
+  Widget _miniBarChart(List<double?> values) {
+    const maxHeight = 56.0;
+    const capMinutes = 60.0;
+    return SizedBox(
+      height: maxHeight + 4,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (final value in values)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                child: Container(
+                  height: value == null
+                      ? 4
+                      : 4 +
+                          (value.clamp(0.0, capMinutes) / capMinutes) *
+                              (maxHeight - 4),
+                  decoration: BoxDecoration(
+                    color: value == null
+                        ? Colors.grey.shade300
+                        : value <= 5
+                            ? const Color(0xFF1E8E3E)
+                            : value <= 15
+                                ? const Color(0xFFE3B341)
+                                : const Color(0xFFC62828),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -1213,33 +1700,275 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
     return label.startsWith('fare_class_') ? travelClass : label;
   }
 
+  /// Premium fare card: class + route + headline amount, then
+  /// fare / VAT / online charge / online total as separate
+  /// lines. All amounts and honesty labels come from
+  /// fare_label.dart (computed fares keep "~", AC VAT is
+  /// labelled included — never added twice, and the official
+  /// site's total stays final).
   Widget _fareTile(Fare fare, AppStrings strings) {
+    final appState = context.read<AppState>();
+    final scheme = Theme.of(context).colorScheme;
+    final lang = strings.language;
     final route = (fare.fromStation != null && fare.toStation != null)
-        ? '${fare.fromStationFor(strings.language)} → '
-            '${fare.toStationFor(strings.language)}'
+        ? '${fare.fromStationFor(lang)} → ${fare.toStationFor(lang)}'
         : null;
-    return Card(
-      child: ListTile(
-        leading: const Icon(Icons.confirmation_number),
-        title: Text(
-          '${_classLabel(fare.travelClass, strings)} — ${strings.get('taka')}${fare.fareBdt.toStringAsFixed(0)}',
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (route != null) Text(route),
-            if (fare.isComputed)
-              Text(strings.get('fare_computed_label'))
-            else if (fare.source == 'published_chart')
-              Text(strings.get('fare_published_label')),
-            if (fare.fareDistanceKm != null)
-              Text(strings.get('fare_distance',
-                  {'km': fare.fareDistanceKm!.toStringAsFixed(0)})),
-            if (fare.fareUpdatedAt != null && fare.fareUpdatedAt!.isNotEmpty)
-              Text(strings.get('fare_updated',
-                  {'date': _formatDate(fare.fareUpdatedAt)})),
+
+    return PremiumCard(
+      padding: EdgeInsets.zero,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.goldGradient,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(
+                    Icons.confirmation_number_outlined,
+                    size: 23,
+                    color: AppColors.green900,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _classLabel(fare.travelClass, strings),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (route != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          route,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      if (fare.isComputed) ...[
+                        const SizedBox(height: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.gold500.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: AppColors.gold500.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: Text(
+                            '~ ${strings.get('estimated')}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.gold700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  fareAmountText(fare, strings, appState),
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: scheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _fareLine(
+                    context,
+                    _classLabel(fare.travelClass, strings),
+                    fareAmountText(fare, strings, appState),
+                  ),
+                  const Divider(height: 16),
+                  // Source / VAT / online charge / online total
+                  // lines from fare_label.dart (single honesty
+                  // source; AC VAT labelled included, computed
+                  // fares keep "~").
+                  FareChargeLines(fare: fare),
+                  if (fare.fareDistanceKm != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      strings.get('fare_distance',
+                          {'km': fare.fareDistanceKm!.toStringAsFixed(0)}),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                  if (fare.fareUpdatedAt != null &&
+                      fare.fareUpdatedAt!.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      strings.get('fare_updated',
+                          {'date': _formatDate(fare.fareUpdatedAt)}),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fareLine(
+    BuildContext context,
+    String label,
+    String? value, {
+    IconData? icon,
+    bool bold = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 16, color: AppColors.green700),
+            const SizedBox(width: 6),
           ],
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ),
+          if (value != null) ...[
+            const SizedBox(width: 10),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: bold ? FontWeight.w800 : FontWeight.w700,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Druto (Fast) Ticket card: premium gradient entry to the
+  /// official purchase flow. Buying always finishes on the
+  /// official site — login, OTP and payment stay with the
+  /// user there (existing wording kept).
+  Widget _drutoTicketCard(
+    BuildContext context,
+    AppStrings strings,
+    String lang,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: AppColors.heroGradient,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppColors.gold500.withValues(alpha: 0.55),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.green900.withValues(alpha: 0.22),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  gradient: AppColors.goldGradient,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.bolt,
+                  size: 26,
+                  color: AppColors.green900,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.get('fast_ticket'),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      strings.get('ft_subtitle'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white.withValues(alpha: 0.88),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          PremiumButton(
+            label: lang == 'bn'
+                ? 'অফিসিয়াল সাইটে যান'
+                : 'Go to the official site',
+            icon: Icons.open_in_new,
+            gold: true,
+            onPressed: () => Navigator.pushNamed(context, '/fast-ticket'),
+          ),
+        ],
       ),
     );
   }
@@ -1272,8 +2001,9 @@ class _CrowdingForecastCardState extends State<_CrowdingForecastCard> {
 
   Future<void> _load() async {
     try {
-      final f =
-          await context.read<ApiService>().getCrowdingForecast(widget.trainNumber);
+      final f = await context
+          .read<ApiService>()
+          .getCrowdingForecast(widget.trainNumber);
       if (mounted) {
         setState(() {
           _forecast = f;
@@ -1332,6 +2062,50 @@ class _CrowdingForecastCardState extends State<_CrowdingForecastCard> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Platform-adaptive scroll physics: bounce on Apple platforms,
+/// clamping elsewhere; brand styling stays identical.
+ScrollPhysics _adaptivePhysics(BuildContext context) {
+  final platform = Theme.of(context).platform;
+  if (platform == TargetPlatform.iOS || platform == TargetPlatform.macOS) {
+    return const BouncingScrollPhysics(
+      parent: AlwaysScrollableScrollPhysics(),
+    );
+  }
+  return const ClampingScrollPhysics(
+    parent: AlwaysScrollableScrollPhysics(),
+  );
+}
+
+/// Shimmer skeleton while the train detail loads.
+class _TrainDetailSkeleton extends StatelessWidget {
+  const _TrainDetailSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      physics: _adaptivePhysics(context),
+      padding: const EdgeInsets.all(16),
+      children: const [
+        ShimmerBox(height: 200, radius: 24),
+        SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(child: ShimmerBox(height: 52, radius: 16)),
+            SizedBox(width: 12),
+            Expanded(child: ShimmerBox(height: 52, radius: 16)),
+          ],
+        ),
+        SizedBox(height: 16),
+        ShimmerBox(height: 16, width: 160),
+        SizedBox(height: 10),
+        ShimmerBox(height: 120, radius: 20),
+        SizedBox(height: 10),
+        ShimmerBox(height: 120, radius: 20),
+      ],
     );
   }
 }

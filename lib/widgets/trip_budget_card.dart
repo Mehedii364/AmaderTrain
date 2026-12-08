@@ -6,6 +6,7 @@ import '../models/station_guide.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../services/trip_budget_service.dart';
+import 'fare_label.dart';
 
 /// Trip budget calculator — "যাত্রার বাজেট হিসাব".
 ///
@@ -119,20 +120,15 @@ class _TripBudgetCardState extends State<TripBudgetCard> {
                     DropdownMenuItem(
                       value: fare,
                       child: Text(
-                        '${_classLabel(fare.travelClass, strings)} — ${money(fare.fareBdt)}',
+                        '${_classLabel(fare.travelClass, strings)} — ${fareAmountText(fare, strings, appState)}',
                       ),
                     ),
                 ],
                 onChanged: (fare) => setState(() => _fare = fare),
               ),
-              if (_fare?.isComputed ?? false) ...[
+              if (_fare != null) ...[
                 const SizedBox(height: 4),
-                Text(
-                  strings.get('budget_fare_computed'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                FareChargeLines(fare: _fare!),
               ],
               if (_fare?.fareUpdatedAt != null) ...[
                 const SizedBox(height: 4),
@@ -198,6 +194,17 @@ class _TripBudgetCardState extends State<TripBudgetCard> {
             const Divider(),
             _line(context, strings.get('budget_ticket_total'),
                 money(farePerPerson * _passengers)),
+            if (_fare != null)
+              _line(
+                context,
+                strings.get('budget_online_total', {
+                  'total': money(
+                    farePerPerson * _passengers +
+                        onlineServiceChargeBdt * _passengers,
+                  ),
+                }),
+                '',
+              ),
             _line(context, strings.get('budget_food_total'),
                 money(_foodPerPerson * _passengers)),
             _line(context, strings.get('budget_transport'),

@@ -148,3 +148,17 @@ android/               Manifest, MainActivity.kt, Gradle (Kotlin DSL),
 - This source was written without a Flutter SDK in the build environment:
   `flutter analyze` / `flutter test` / `flutter build apk` have **not** been
   run here. Run them on a machine with Flutter installed before release.
+
+## iOS
+
+The iOS project lives in this same repository (`ios/`, Bundle ID
+`com.mehedi364.traintracker`, iOS 13.0+). GitHub Actions builds it on a
+macOS runner (`.github/workflows/ios.yml`) and packages an **unsigned
+IPA** (`Amader-Train-v<version>-ios-unsigned.ipa`), which is also
+attached to GitHub Releases next to the Android APKs.
+
+An unsigned IPA **cannot be installed directly** on an iPhone.
+Signing, TestFlight and App Store distribution require an Apple
+Developer account (US$99/year), an APNs key for push, and Firebase iOS
+registration (`GoogleService-Info.plist`). Real-device iPhone testing
+has not been done yet.

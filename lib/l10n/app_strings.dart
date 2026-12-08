@@ -44,12 +44,32 @@ class AppStrings {
       'notifications_all': 'All alerts',
       'gps_consent_title': 'Share your live location?',
       'gps_consent_detail':
-          'Your phone GPS position will be shared anonymously with other passengers of this train while you share. Your name and account are never shown to other users. Sharing stops when you leave the share screen.',
+          'While sharing is on, your phone GPS position is shown anonymously to other passengers of this train as the train position. Sharing continues until you stop it or the train reaches its destination.',
       'gps_consent_agree': 'I agree — share',
+      'passenger_gps': 'Passenger GPS',
+      'gps_age_just_now': 'Just now',
+      'gps_age_minutes_ago': '{n} min ago',
+      'gps_last_update': 'Last update: {age}',
+      'gps_consent_what':
+          'Only the train position and speed are shared. Your name, phone and account are never shown.',
+      'gps_consent_duration':
+          'Sharing continues until you stop it or the train reaches its destination. Each report disappears after 10 minutes.',
+      'gps_consent_no_history':
+          'No location history is kept. Your past positions are never stored or shown to anyone.',
+      'gps_consent_stop':
+          'Stop any time with the big Stop sharing button — on the share screen and on the live map.',
+      'sharing_session_active': 'You are sharing this train live',
+      'sharing_auto_stop_note':
+          'Updates every {n} seconds, in the background too (see the notification). Sharing stops by itself at the destination.',
+      'sharing_stopped_destination':
+          'Sharing stopped — the train reached its destination.',
+      'sharing_stopped_manual': 'Sharing stopped.',
+      'sharing_other_train':
+          'You are already sharing {train}. Stop that share first.',
       'gps_accuracy': 'GPS accuracy: ±{value} m',
       'you_are_sharing': 'You are sharing your location on this train',
       'sharing_anonymous_note':
-          'Your position is shared anonymously — other passengers see the train, not who you are. Sharing stops when you leave the share screen.',
+          'Your position is shared anonymously — other passengers see the train, not who you are. No location history is kept.',
       'sign_in_required': 'Sign-in required',
       'sign_in_required_detail':
           'Sign in to use this feature. Guests can still search trains, see schedules and the live map.',
@@ -244,11 +264,30 @@ class AppStrings {
       'ride_now_at': 'Now at',
       'ride_km_away': 'km away',
       'ride_bridge_crossing': 'Crossing bridge',
-      'legend_live': 'Live (passenger report)',
+      'legend_live': 'Passenger GPS (live)',
       'legend_stale': 'Live report over 10 min old',
-      'legend_estimated': 'Timetable estimate',
+      'legend_estimated': 'Estimated (timetable)',
       'legend_bridge': 'Bridge segment',
       'legend_rail_line': 'Rail line (dim = travelled)',
+      'map_layers': 'Map layers',
+      'layer_rail_lines': 'Rail lines',
+      'layer_stations': 'Stations',
+      'layer_bridges': 'Bridges',
+      'layer_crossings': 'Level crossings',
+      'layer_junctions': 'Junctions',
+      'layer_roads': 'Highways',
+      'legend_junction': 'Junction station',
+      'legend_crossing': 'Level crossing',
+      'train_sound': 'Train sound',
+      'sound_volume': 'Volume',
+      'ai_voice_note': 'Announcements use an AI voice',
+      'river': 'River',
+      'opened_year': 'Opened',
+      'length': 'Length',
+      'district': 'District',
+      'unverified': 'Unverified',
+      'camera_seat': 'From seat',
+      'camera_door': 'From door',
       'radar_title': 'Nearby Trains Radar',
       'radar_explain': 'Live Map shows every train\'s line across Bangladesh. Radar shows only trains around YOU — centre is your position, rings are km distance.',
       'radar_my_station': 'Your nearest station: {station}',
@@ -362,7 +401,7 @@ class AppStrings {
       'im_inside_train': "I'm inside this train",
       'pick_train': 'Pick your train',
       'pick_train_hint': 'Search by train name or number, then select it.',
-      'sharing_active': 'Sharing live — visible for 10 minutes',
+      'sharing_active': 'Sharing live — each report visible for 10 minutes',
       'sharing_expires_in': 'Expires in {time}',
       'stop_sharing': 'Stop sharing',
       'share_requires_login': 'Log in to share your location',
@@ -370,7 +409,7 @@ class AppStrings {
           'Sharing is only available to logged-in users, so reports can be moderated.',
       'location_permission_needed': 'Location permission needed',
       'location_permission_detail':
-          'We only ask for your location when you tap share, and only while this screen is open.',
+          'We only ask for your location when you start sharing, and only while sharing is on.',
       'location_unavailable': 'Could not get your location. Check GPS and try again.',
       'share_failed': 'Could not share your location. Please try again.',
       'login_to_continue': 'Log in to continue',
@@ -856,7 +895,6 @@ class AppStrings {
       'find_nearest': 'Find nearest',
       'find_by_gps': 'Find by GPS',
       'change': 'Change',
-      'station_code': 'Code',
       'meters': 'm',
       'location_permission_denied':
           'Location permission was not given.',
@@ -1057,7 +1095,8 @@ class AppStrings {
       'emergency_national': 'National emergency service',
       'emergency_national_desc': 'Police, fire service and ambulance',
       'emergency_railway': 'Bangladesh Railway helpline',
-      'emergency_railway_desc': 'Train information and railway help',
+      'emergency_railway_desc':
+          'Bangladesh Railway call centre (since September 2024) — train information and complaints',
       'emergency_call': 'Call',
       'emergency_copied': 'Number {number} copied — dial it to call',
       'emergency_tips_title': 'In an emergency on the train',
@@ -1386,6 +1425,188 @@ class AppStrings {
       'kids_story4_title': 'The Station Bell',
       'kids_story4_body':
           "A small station had an old bell. Before a train arrived, the bell rang — tong, tong, tong! Little Rafi ran to watch the trains every day when he heard it. One day the station master told him, 'When you grow up, you can drive a train too.' Rafi's eyes sparkled. From that day, he began to study with all his heart.",
+      // v2.18.0: journey progress, station view, trust page.
+      'progress_basis_distance':
+          'By distance — {covered} of {total} km done',
+      'progress_basis_stops':
+          'By stations — {done} of {total} stations passed',
+      'speed_passenger_gps': 'Passenger GPS speed',
+      'speed_timetable_estimate': 'Estimated speed (timetable)',
+      'speed_at_station': 'At station now',
+      'eta_next_stop': 'ETA at {station}',
+      'minutes_early': '{n} min early',
+      'eta_live_basis': 'Corrected by passenger GPS',
+      'eta_timetable_basis': 'Timetable time (estimate)',
+      'unknown_data': 'Not known',
+      'today_trains': "Today's trains",
+      'today_trains_summary': '{count} trains stop here today',
+      'not_running_today': 'Not running today',
+      'weekly_off_day': 'Weekly off day: {day}',
+      'next_train_badge': 'Next train',
+      'passed_badge': 'Passed',
+      'passenger_gps_badge': 'Passenger GPS',
+      'station_day_note':
+          'All times from Bangladesh Railway Timetable No. 54. Tap a train for details.',
+      'no_trains_today': 'No trains stop here today',
+      'no_trains_today_detail':
+          'No timetable trains are scheduled at this station today, or the timetable is not imported yet.',
+      'trust_title': 'Trust & data',
+      'trust_intro':
+          'Where our data comes from, what is estimated, and how your privacy is protected.',
+      'trust_timetable_body':
+          'Train times come from Bangladesh Railway Time Table No. 54 (effective 10 March 2025), published via railway.gov.bd / eticket.railway.gov.bd. The timetable is bundled in the app and works offline.',
+      'trust_fare_body':
+          'Fares follow Bangladesh Railway official rates and are checked against the live fares on eticket.railway.gov.bd. The final fare is the one shown when you buy your ticket — always verify there before travel.',
+      'trust_map_body':
+          'Map data © OpenStreetMap contributors, licensed under ODbL. District boundaries: OCHA COD-AB (Bangladesh). Station positions are shown only where verified against OpenStreetMap.',
+      'trust_position_title': 'Estimated vs passenger GPS',
+      'trust_position_body':
+          'Grey markers are timetable estimates: the app calculates where the train should be from Timetable No. 54. Green markers are passenger GPS: a passenger inside the train shared their phone position with consent. Estimates are labelled “Estimated”; GPS positions are labelled “Passenger GPS”. Delays are shown only when a live GPS report makes them computable — never invented.',
+      'trust_privacy_title': 'Privacy',
+      'trust_privacy_body':
+          'Search, timetables and the live map work without an account. Your phone, email and profile photo stay private and are never shown to other users. Live GPS sharing is anonymous and runs only while you keep the share screen open. Read the full policy on our website.',
+      'trust_privacy_link': 'Read the privacy policy (web)',
+      'trust_gps_title': 'How GPS sharing works',
+      'trust_gps_body':
+          'Sharing starts only with your consent, on the share screen. Other passengers see the train position, never your name or account. Each report expires after 10 minutes and is then deleted — we keep no location history. Sharing stops as soon as you leave the share screen; there is no background tracking.',
+      'trust_delete_title': 'Delete your account',
+      'trust_delete_body':
+          'In the app: Settings → Delete my account, then enter your password. Deletion is permanent and also wipes this app’s local data on your phone. You can also read the web guide:',
+      'trust_delete_settings_button': 'Go to Settings',
+      'trust_delete_web_link': 'Account deletion guide (web)',
+      'trust_not_official_title': 'Not an official app',
+      'trust_link_tile': 'Trust, data & privacy',
+      'open_web_page_failed': 'Could not open the web page.',
+      'zone_filter': 'Zone',
+      'zone_all': 'All zones',
+      'zone_east': 'East Zone',
+      'zone_west': 'West Zone',
+      'zone_unknown': 'Zone unknown',
+      'zone_basis_note':
+          'Zone: Bangladesh Railway East/West Zone (district-based estimate; border districts pending verification).',
+      'station_code': 'Code {code}',
+      'directions': 'Directions',
+      'directions_failed': 'Could not open the map app.',
+      'coords_unverified_note':
+          'Coordinates not verified yet — directions are unavailable for this station.',
+      'swap_stations': 'Swap stations',
+      'report_correction': 'Report a correction',
+      'correction_verify_note':
+          'Corrections are applied only after verification.',
+      'correction_prefill_station': 'Station: {name} ({slug}) — correction: ',
+      'correction_prefill_train': 'Train: {name} ({number}) — correction: ',
+      'off_day_badge': '{day} off',
+      'off_today_badge': 'Off today (weekly)',
+      'fare_computed_note': 'Approximate (distance-based calculation)',
+      'fare_vat_included': '15% VAT included',
+      'fare_service_charge_line':
+          'Online service charge ৳{charge}/seat — total ~{total}',
+      'fare_charge_source_note':
+          'Service charge verified via news reports (TBS, 2022); the amount is not stated on the official portal page. No online charge at counters (per guides). Check the total on the official site before paying.',
+      'fare_source_unknown': 'Fare source not verified yet',
+      'budget_online_total': 'With online service charge: ~{total}',
+      'trust_link_timetable': 'Timetable 54 — railway.gov.bd',
+      'trust_link_eticket': 'Live fares — eticket.railway.gov.bd',
+      'trust_link_osm': 'OpenStreetMap (ODbL)',
+      'trust_link_codab': 'District boundaries — OCHA COD-AB',
+      'trust_unknown_title': 'When data is missing',
+      'trust_unknown_body':
+          'If we do not have verified data, we show “unknown” — we never guess or invent it. Estimates are always labelled as estimates.',
+      'trust_correction_body':
+          'Spotted wrong information? Tell us — we change data only after verifying your correction.',
+      'emergency_source_note':
+          'Source: Bangladesh Railway call centre 131 (launched September 2024); 999 National Emergency Service.',
+      'ft_official_handoff_note':
+          'Tickets are bought on the official site (eticket.railway.gov.bd). This app is not official and never buys tickets for you.',
+      'clock_preview': 'Example: {time}',
+      // v2.18.0 live-map/journey UX: refresh modes, my-location,
+      // ETA ranges, punctuality, voice announcements.
+      'refresh_mode_title': 'Refresh mode',
+      'refresh_mode_fast': 'Fast · 15s',
+      'refresh_mode_standard': 'Standard · 60s',
+      'refresh_mode_eco': 'Eco · 5 min',
+      'refresh_mode_manual': 'Manual',
+      'eco_data_note':
+          'Eco refreshes less often, so it uses less mobile data.',
+      'manual_refresh_hint':
+          'Manual mode: tap Refresh to update positions.',
+      'my_location': 'My location',
+      'distance_from_me': 'Distance from you',
+      'train_reaches_station': 'Train reaches {station}',
+      'station_already_passed': 'The train has already passed this station.',
+      'eta_between': 'between {from} and {to}',
+      'approx_delay_minutes': 'Approx. delay {n} min',
+      'stations_ahead': 'Stations ahead',
+      'km_to_go': '{n} km to go',
+      'stop_dwell': 'Stop {n} min',
+      'segment_distance': '{n} km from previous station',
+      'segment_distance_approx': '~{n} km from previous station',
+      'punctuality_title': 'Punctuality (passenger GPS reports)',
+      'punctuality_collecting':
+          'Data is building up — not enough yet ({count} of {min} reports).',
+      'punctuality_avg_delay': 'Average delay: {n} min',
+      'punctuality_on_time_rate': 'On time (within 5 min): {n}%',
+      'punctuality_last7': 'Last 7 days',
+      'punctuality_last30': 'Last 30 days',
+      'punctuality_based_on':
+          'Based on {n} passenger GPS reports from the last 30 days on this device. Not official data.',
+      'punctuality_ranking': 'Most punctual trains (average delay)',
+      'punctuality_this_train_rank': 'This train ranks #{rank} of {total}',
+      'tier_gps_verified': 'Passenger GPS · verified',
+      'tier_gps_single': 'Passenger GPS',
+      'tier_estimated': 'Timetable estimate',
+      'passenger_gps_verified': 'Passenger GPS (verified)',
+      'passenger_report': 'Passenger report',
+      'sharers_count': '{n} passenger(s) sharing',
+      'sharers_count_one': '1 passenger sharing',
+      'gps_route_mismatch':
+          'Your position does not match this train\'s route, so it was not shared.',
+      'gps_route_mismatch_hint':
+          'Check you picked the right train, or wait for a better GPS fix on the train.',
+      'gps_position_jump':
+          'Your GPS jumped too far to be this train, so the update was not shared.',
+      'gps_speed_implausible':
+          'Your GPS speed is not plausible for a train, so the update was not shared.',
+      'gps_route_unknown':
+          'This train\'s route could not be checked, so the position is shown as an unverified report.',
+      'gps_consent_validation':
+          'Before sharing, your position is checked against this train\'s route. A position that does not match the route is never shared.',
+      'gps_consent_background':
+          'Sharing keeps running in the background with a visible notification. Stop any time; it also stops itself at your destination.',
+      'gps_fg_title': 'Sharing live train position',
+      'gps_fg_text': '{train} — tap to open the app and stop sharing',
+      'notif_channel_gps_share': 'Live position sharing',
+      'position_right_question': 'Is this position right?',
+      'position_right_yes': 'Right',
+      'position_right_no': 'Wrong',
+      'position_votes_summary': '{yes} right · {no} wrong',
+      'position_vote_thanks': 'Thanks — your vote helps other passengers.',
+      'delay_from_gps': 'Delay ≈ {n} min',
+      'early_from_gps': 'Early ≈ {n} min',
+      'on_time_from_gps': 'On time',
+      'eta_uncertainty': '±{n} min',
+      'sharing_offline':
+          'Offline — your position on the route is still tracked on this phone, and sharing resumes when the connection returns.',
+      'sharing_queued': 'Waiting for connection to send the latest update…',
+      'sharing_background_note':
+          'Sharing continues in the background — look for the sharing notification.',
+      'detect_train_button': 'Which train am I on?',
+      'detect_train_title': 'You might be on this train',
+      'detect_train_estimate_note':
+          'Estimated from your GPS and the timetable — please confirm before sharing.',
+      'detect_train_none':
+          'No running train matches your position right now. Pick your train below.',
+      'detect_train_confirm': 'Yes, I am on this train',
+      'detect_train_distance': 'Your GPS is {m} m from this rail line',
+      'voice_announce': 'Voice station announcements',
+      'voice_announce_note':
+          'Speaks the next station and distance in Bangla.',
+      'ai_voice_label': 'AI voice',
+      'journey_notif_title': '{train} — live journey',
+      'journey_notif_body': 'Next station: {station} · ETA {eta}',
+      'notif_channel_journey': 'Journey status',
+      'notif_channel_journey_desc':
+          'Ongoing train status while you follow or share a journey.',
     },
     'bn': {
       // NOTE: initial translations — for native-speaker review before release.
@@ -1423,12 +1644,32 @@ class AppStrings {
       'notifications_all': 'সব সতর্কবার্তা',
       'gps_consent_title': 'আপনার লাইভ অবস্থান শেয়ার করবেন?',
       'gps_consent_detail':
-          'শেয়ার চালু থাকা অবস্থায় আপনার ফোনের GPS অবস্থান এই ট্রেনের অন্য যাত্রীদের কাছে পরিচয় ছাড়া দেখানো হবে। আপনার নাম বা অ্যাকাউন্ট অন্য কাউকে দেখানো হবে না। শেয়ার স্ক্রিন থেকে বের হলেই শেয়ার বন্ধ হয়ে যাবে।',
+          'শেয়ার চালু থাকলে আপনার ফোনের GPS অবস্থান এই ট্রেনের অবস্থান হিসেবে অন্য যাত্রীদের কাছে পরিচয় ছাড়া দেখানো হবে। আপনি বন্ধ না করা পর্যন্ত বা ট্রেন গন্তব্যে না পৌঁছানো পর্যন্ত শেয়ার চলবে।',
       'gps_consent_agree': 'আমি রাজি — শেয়ার করুন',
+      'passenger_gps': 'যাত্রীর GPS',
+      'gps_age_just_now': 'এইমাত্র',
+      'gps_age_minutes_ago': '{n} মিনিট আগে',
+      'gps_last_update': 'সর্বশেষ আপডেট: {age}',
+      'gps_consent_what':
+          'শুধু ট্রেনের অবস্থান ও গতি শেয়ার হয়। আপনার নাম, ফোন বা অ্যাকাউন্ট কখনো দেখানো হয় না।',
+      'gps_consent_duration':
+          'আপনি বন্ধ না করা পর্যন্ত বা ট্রেন গন্তব্যে না পৌঁছানো পর্যন্ত শেয়ার চলবে। প্রতিটি রিপোর্ট ১০ মিনিট পর মুছে যায়।',
+      'gps_consent_no_history':
+          'অবস্থানের কোনো ইতিহাস রাখা হয় না। আপনার আগের অবস্থান কখনো সংরক্ষণ করা হয় না, কাউকে দেখানোও হয় না।',
+      'gps_consent_stop':
+          'বড় শেয়ার বন্ধ করুন বাটনে যেকোনো সময় বন্ধ করতে পারবেন — শেয়ার স্ক্রিনে ও লাইভ ম্যাপে।',
+      'sharing_session_active': 'আপনি এই ট্রেনের লাইভ অবস্থান শেয়ার করছেন',
+      'sharing_auto_stop_note':
+          'প্রতি {n} সেকেন্ডে আপডেট হয়, ব্যাকগ্রাউন্ডেও (নোটিফিকেশন দেখুন)। গন্তব্যে পৌঁছালে শেয়ার নিজে থেকে বন্ধ হবে।',
+      'sharing_stopped_destination':
+          'শেয়ার বন্ধ হয়েছে — ট্রেন গন্তব্যে পৌঁছেছে।',
+      'sharing_stopped_manual': 'শেয়ার বন্ধ হয়েছে।',
+      'sharing_other_train':
+          'আপনি ইতিমধ্যে {train} শেয়ার করছেন। আগে সেই শেয়ার বন্ধ করুন।',
       'gps_accuracy': 'GPS নির্ভুলতা: ±{value} মি.',
       'you_are_sharing': 'আপনি এই ট্রেনে আপনার অবস্থান শেয়ার করছেন',
       'sharing_anonymous_note':
-          'আপনার অবস্থান পরিচয় ছাড়া শেয়ার হয় — অন্য যাত্রীরা ট্রেনটি দেখে, আপনি কে তা নয়। শেয়ার স্ক্রিন থেকে বের হলেই শেয়ার বন্ধ হয়।',
+          'আপনার অবস্থান পরিচয় ছাড়া শেয়ার হয় — অন্য যাত্রীরা ট্রেনটি দেখে, আপনি কে তা নয়। অবস্থানের কোনো ইতিহাস রাখা হয় না।',
       'sign_in_required': 'সাইন-ইন দরকার',
       'sign_in_required_detail':
           'এই সুবিধা ব্যবহার করতে সাইন-ইন করুন। অতিথি হিসেবে ট্রেন খোঁজা, সময়সূচি ও লাইভ ম্যাপ চলবে।',
@@ -1619,11 +1860,30 @@ class AppStrings {
       'ride_now_at': 'এখন',
       'ride_km_away': 'কিমি দূরে',
       'ride_bridge_crossing': 'ব্রিজ পার হচ্ছি',
-      'legend_live': 'লাইভ (যাত্রীর রিপোর্ট)',
+      'legend_live': 'যাত্রীর GPS (লাইভ)',
       'legend_stale': '১০ মিনিটের বেশি পুরনো রিপোর্ট',
-      'legend_estimated': 'সময়সূচি অনুমান',
+      'legend_estimated': 'আনুমানিক (সময়সূচি)',
       'legend_bridge': 'ব্রিজ অংশ',
       'legend_rail_line': 'রেললাইন (হালকা = পার হওয়া পথ)',
+      'map_layers': 'ম্যাপ স্তর',
+      'layer_rail_lines': 'রেললাইন',
+      'layer_stations': 'স্টেশন',
+      'layer_bridges': 'ব্রিজ',
+      'layer_crossings': 'লেভেল ক্রসিং',
+      'layer_junctions': 'জংশন',
+      'layer_roads': 'মহাসড়ক',
+      'legend_junction': 'জংশন স্টেশন',
+      'legend_crossing': 'লেভেল ক্রসিং',
+      'train_sound': 'ট্রেনের শব্দ',
+      'sound_volume': 'শব্দের মাত্রা',
+      'ai_voice_note': 'ঘোষণায় AI কণ্ঠ ব্যবহৃত হয়',
+      'river': 'নদী',
+      'opened_year': 'চালু',
+      'length': 'দৈর্ঘ্য',
+      'district': 'জেলা',
+      'unverified': 'যাচাই বাকি',
+      'camera_seat': 'সিট থেকে',
+      'camera_door': 'দরজা থেকে',
       'radar_title': 'আশেপাশের ট্রেন রাডার',
       'radar_explain': 'লাইভ ম্যাপে সারা দেশের সব ট্রেনের লাইন দেখা যায়। রাডারে শুধু আপনার আশেপাশের ট্রেন — মাঝখানে আপনার অবস্থান, বলয়গুলো কিমি দূরত্ব।',
       'radar_my_station': 'আপনার কাছের স্টেশন: {station}',
@@ -1737,7 +1997,7 @@ class AppStrings {
       'im_inside_train': 'আমি এই ট্রেনে আছি',
       'pick_train': 'আপনার ট্রেন বেছে নিন',
       'pick_train_hint': 'ট্রেনের নাম বা নম্বর দিয়ে খুঁজে বেছে নিন।',
-      'sharing_active': 'লাইভ শেয়ার হচ্ছে — ১০ মিনিট দেখা যাবে',
+      'sharing_active': 'লাইভ শেয়ার হচ্ছে — প্রতিটি রিপোর্ট ১০ মিনিট দেখা যাবে',
       'sharing_expires_in': 'মেয়াদ শেষ হবে {time} এর মধ্যে',
       'stop_sharing': 'শেয়ার বন্ধ করুন',
       'share_requires_login': 'অবস্থান শেয়ার করতে লগ ইন করুন',
@@ -1745,7 +2005,7 @@ class AppStrings {
           'শেয়ার করা শুধুমাত্র লগ ইন করা ব্যবহারকারীদের জন্য, যাতে রিপোর্ট যাচাই করা যায়।',
       'location_permission_needed': 'অবস্থানের অনুমতি প্রয়োজন',
       'location_permission_detail':
-          'আপনি শেয়ার বোতামে চাপ দিলেই কেবল অবস্থান চাওয়া হয়, এবং শুধু এই স্ক্রিন খোলা থাকা পর্যন্ত।',
+          'শেয়ার শুরু করলেই কেবল অবস্থান চাওয়া হয়, এবং শুধু শেয়ার চালু থাকা পর্যন্ত।',
       'location_unavailable': 'আপনার অবস্থান পাওয়া যায়নি। জিপিএস চালু করে আবার চেষ্টা করুন।',
       'share_failed': 'অবস্থান শেয়ার করা যায়নি। আবার চেষ্টা করুন।',
       'login_to_continue': 'চালিয়ে যেতে লগ ইন করুন',
@@ -2224,7 +2484,6 @@ class AppStrings {
       'find_nearest': 'কাছের স্টেশন খুঁজুন',
       'find_by_gps': 'GPS দিয়ে খুঁজুন',
       'change': 'পরিবর্তন',
-      'station_code': 'কোড',
       'meters': 'মি',
       'location_permission_denied': 'অবস্থানের অনুমতি দেওয়া হয়নি।',
       'nearest_station_none':
@@ -2424,7 +2683,8 @@ class AppStrings {
       'emergency_national': 'জাতীয় জরুরি সেবা',
       'emergency_national_desc': 'পুলিশ, ফায়ার সার্ভিস ও অ্যাম্বুলেন্স',
       'emergency_railway': 'রেলওয়ে হেল্পলাইন',
-      'emergency_railway_desc': 'ট্রেনের তথ্য ও রেলওয়ে সহায়তা',
+      'emergency_railway_desc':
+          'বাংলাদেশ রেলওয়ে কল সেন্টার (সেপ্টেম্বর ২০২৪ থেকে চালু) — ট্রেনের তথ্য ও অভিযোগ',
       'emergency_call': 'কল করুন',
       'emergency_copied': '{number} নম্বর কপি হয়েছে — ডায়াল করে কল করুন',
       'emergency_tips_title': 'ট্রেনে জরুরি অবস্থায়',
@@ -2753,6 +3013,186 @@ class AppStrings {
       'kids_story4_title': 'স্টেশনের ঘণ্টা',
       'kids_story4_body':
           'ছোট্ট স্টেশনে একটা পুরনো ঘণ্টা ছিল। ট্রেন আসার আগে ঘণ্টা বাজত—টং টং টং! ছোট্ট রাফি প্রতিদিন ঘণ্টার শব্দ শুনে দৌড়ে আসত ট্রেন দেখতে। একদিন স্টেশন মাস্টার তাকে বললেন, "বড় হয়ে তুমিও ট্রেন চালাতে পারো।" রাফির চোখ জ্বলজ্বল করে উঠল। সেদিন থেকে সে মন দিয়ে পড়াশোনা শুরু করল।',
+      // v2.18.0: journey progress, station view, trust page.
+      'progress_basis_distance':
+          'দূরত্ব অনুযায়ী — {total} কিমির মধ্যে {covered} কিমি পার হয়েছে',
+      'progress_basis_stops':
+          'স্টেশন অনুযায়ী — {total}টি স্টেশনের মধ্যে {done}টি পার হয়েছে',
+      'speed_passenger_gps': 'যাত্রীর GPS গতি',
+      'speed_timetable_estimate': 'আনুমানিক গতি (সময়সূচি অনুযায়ী)',
+      'speed_at_station': 'এখন স্টেশনে আছে',
+      'eta_next_stop': '{station} পৌঁছানোর আনুমানিক সময়',
+      'minutes_early': '{n} মি আগে',
+      'eta_live_basis': 'যাত্রীর GPS অনুযায়ী সংশোধিত',
+      'eta_timetable_basis': 'সময়সূচির সময় (আনুমানিক)',
+      'unknown_data': 'জানা যায়নি',
+      'today_trains': 'আজকের ট্রেন',
+      'today_trains_summary': 'আজ এখানে {count}টি ট্রেন থামে',
+      'not_running_today': 'আজ চলবে না',
+      'weekly_off_day': 'সাপ্তাহিক বন্ধ: {day}',
+      'next_train_badge': 'পরের ট্রেন',
+      'passed_badge': 'পার হয়ে গেছে',
+      'passenger_gps_badge': 'যাত্রীর GPS',
+      'station_day_note':
+          'সব সময় বাংলাদেশ রেলওয়ে টাইম টেবিল নং ৫৪ অনুযায়ী। বিস্তারিত দেখতে ট্রেনে চাপ দিন।',
+      'no_trains_today': 'আজ এখানে কোনো ট্রেন থামে না',
+      'no_trains_today_detail':
+          'আজ এই স্টেশনে সময়সূচির কোনো ট্রেন নেই, অথবা সময়সূচি এখনো যোগ করা হয়নি।',
+      'trust_title': 'আস্থা ও তথ্য',
+      'trust_intro':
+          'আমাদের তথ্য কোথা থেকে আসে, কোনটি আনুমানিক, আর আপনার গোপনীয়তা কীভাবে রক্ষা করা হয়।',
+      'trust_timetable_body':
+          'ট্রেনের সময় বাংলাদেশ রেলওয়ের টাইম টেবিল নং ৫৪ (১০ মার্চ ২০২৫ থেকে কার্যকর) থেকে নেওয়া, railway.gov.bd / eticket.railway.gov.bd-তে প্রকাশিত। সময়সূচি অ্যাপেই সংরক্ষিত — অফলাইনেও চলে।',
+      'trust_fare_body':
+          'ভাড়া বাংলাদেশ রেলওয়ের সরকারি হার অনুযায়ী হিসাব করা হয় এবং eticket.railway.gov.bd-এর live ভাড়ার সাথে মিলিয়ে যাচাই করা হয়। চূড়ান্ত ভাড়া টিকিট কাটার সময় যেটি দেখাবে সেটিই — যাত্রার আগে সেখানে যাচাই করুন।',
+      'trust_map_body':
+          'ম্যাপ ডেটা © OpenStreetMap অবদানকারীগণ, ODbL লাইসেন্সে। জেলার সীমানা: OCHA COD-AB (বাংলাদেশ)। স্টেশনের অবস্থান শুধু সেখানেই দেখানো হয় যেখানে OpenStreetMap দিয়ে যাচাই করা হয়েছে।',
+      'trust_position_title': 'আনুমানিক বনাম যাত্রীর GPS',
+      'trust_position_body':
+          'ধূসর মার্কার সময়সূচি-ভিত্তিক অনুমান: টাইম টেবিল নং ৫৪ অনুযায়ী ট্রেনটি কোথায় থাকার কথা অ্যাপ তা হিসাব করে। সবুজ মার্কার যাত্রীর GPS: ট্রেনের ভেতরের কোনো যাত্রী সম্মতি দিয়ে নিজের ফোনের অবস্থান শেয়ার করেছেন। অনুমানে “আনুমানিক” লেখা থাকে; GPS অবস্থানে থাকে “যাত্রীর GPS”। বিলম্ব শুধু তখনই দেখানো হয় যখন live GPS রিপোর্ট থেকে হিসাব করা যায় — কখনো বানানো হয় না।',
+      'trust_privacy_title': 'গোপনীয়তা',
+      'trust_privacy_body':
+          'খোঁজা, সময়সূচি আর লাইভ ম্যাপ অ্যাকাউন্ট ছাড়াই চলে। আপনার ফোন নম্বর, ইমেইল ও প্রোফাইল ছবি গোপন থাকে — অন্য ব্যবহারকারীদের কখনো দেখানো হয় না। Live GPS শেয়ার অ্যানোনিমাস এবং শুধু শেয়ার স্ক্রিন খোলা থাকলেই চলে। পুরো নীতি আমাদের ওয়েবসাইটে পড়ুন।',
+      'trust_privacy_link': 'গোপনীয়তা নীতি পড়ুন (ওয়েব)',
+      'trust_gps_title': 'GPS শেয়ার কীভাবে কাজ করে',
+      'trust_gps_body':
+          'শেয়ার শুরু হয় শুধু আপনার সম্মতিতে, শেয়ার স্ক্রিন থেকে। অন্য যাত্রীরা ট্রেনের অবস্থান দেখেন — আপনার নাম বা অ্যাকাউন্ট কখনো নয়। প্রতিটি রিপোর্টের মেয়াদ ১০ মিনিট, তারপর মুছে যায় — আমরা অবস্থানের কোনো ইতিহাস রাখি না। শেয়ার স্ক্রিন ছাড়লেই শেয়ার বন্ধ — ব্যাকগ্রাউন্ডে কোনো ট্র্যাকিং হয় না।',
+      'trust_delete_title': 'অ্যাকাউন্ট মুছে ফেলা',
+      'trust_delete_body':
+          'অ্যাপের ভেতরে: সেটিংস → আমার অ্যাকাউন্ট মুছে ফেলুন, তারপর পাসওয়ার্ড দিন। মুছে ফেলা স্থায়ী এবং এই ফোনে অ্যাপের স্থানীয় তথ্যও মুছে যায়। ওয়েব গাইডও পড়তে পারেন:',
+      'trust_delete_settings_button': 'সেটিংসে যান',
+      'trust_delete_web_link': 'অ্যাকাউন্ট মোছার গাইড (ওয়েব)',
+      'trust_not_official_title': 'সরকারি অ্যাপ নয়',
+      'trust_link_tile': 'আস্থা, তথ্য ও গোপনীয়তা',
+      'open_web_page_failed': 'ওয়েব পাতাটি খোলা যায়নি।',
+      'zone_filter': 'অঞ্চল',
+      'zone_all': 'সব অঞ্চল',
+      'zone_east': 'পূর্বাঞ্চল',
+      'zone_west': 'পশ্চিমাঞ্চল',
+      'zone_unknown': 'অঞ্চল অজানা',
+      'zone_basis_note':
+          'অঞ্চল: বাংলাদেশ রেলওয়ের East/West Zone (জেলাভিত্তিক আনুমানিক; সীমানা-জেলায় যাচাই বাকি)।',
+      'station_code': 'কোড {code}',
+      'directions': 'দিকনির্দেশ',
+      'directions_failed': 'ম্যাপ অ্যাপ খোলা যায়নি।',
+      'coords_unverified_note':
+          'স্থানাঙ্ক যাচাই বাকি — এই স্টেশনের দিকনির্দেশ দেওয়া যাচ্ছে না।',
+      'swap_stations': 'স্টেশন অদল-বদল',
+      'report_correction': 'তথ্য সংশোধন জানান',
+      'correction_verify_note': 'সংশোধন যাচাই করে তবেই ডেটা বদল হবে।',
+      'correction_prefill_station': 'স্টেশন: {name} ({slug}) — সংশোধন: ',
+      'correction_prefill_train': 'ট্রেন: {name} ({number}) — সংশোধন: ',
+      'off_day_badge': '{day} বন্ধ',
+      'off_today_badge': 'আজ বন্ধ (সাপ্তাহিক)',
+      'fare_computed_note': 'আনুমানিক (দূরত্বভিত্তিক হিসাব)',
+      'fare_vat_included': '১৫% VAT অন্তর্ভুক্ত',
+      'fare_service_charge_line':
+          'অনলাইন সার্ভিস চার্জ ৳{charge}/আসন — মোট ~{total}',
+      'fare_charge_source_note':
+          'সার্ভিস চার্জ সংবাদসূত্রে যাচাইকৃত (TBS, ২০২২); অফিসিয়াল পোর্টালের পাতায় অঙ্কটি সরাসরি নেই। কাউন্টার টিকিটে অনলাইন চার্জ নেই (গাইডসূত্রে)। পেমেন্টের আগে অফিসিয়াল সাইটে মোট মিলিয়ে নিন।',
+      'fare_source_unknown': 'ভাড়ার উৎস যাচাই বাকি',
+      'budget_online_total': 'অনলাইন সার্ভিস চার্জসহ: ~{total}',
+      'trust_link_timetable': 'টাইম টেবিল ৫৪ — railway.gov.bd',
+      'trust_link_eticket': 'লাইভ ভাড়া — eticket.railway.gov.bd',
+      'trust_link_osm': 'OpenStreetMap (ODbL)',
+      'trust_link_codab': 'জেলা সীমানা — OCHA COD-AB',
+      'trust_unknown_title': 'তথ্য না থাকলে',
+      'trust_unknown_body':
+          'যাচাইকৃত তথ্য না থাকলে আমরা “জানা যায়নি” দেখাই — অনুমান করে বানাই না। আনুমানিক তথ্য সবসময় আনুমানিক হিসেবেই চিহ্নিত থাকে।',
+      'trust_correction_body':
+          'ভুল তথ্য দেখেছেন? জানান — সংশোধন যাচাই করে তবেই ডেটা বদল হবে।',
+      'emergency_source_note':
+          'উৎস: বাংলাদেশ রেলওয়ে কল সেন্টার ১৩১ (সেপ্টেম্বর ২০২৪ চালু); ৯৯৯ জাতীয় জরুরি সেবা।',
+      'ft_official_handoff_note':
+          'টিকিট কেনা হবে অফিসিয়াল সাইটে (eticket.railway.gov.bd)। এই অ্যাপ অফিসিয়াল নয় এবং আপনার হয়ে টিকিট কেনে না।',
+      'clock_preview': 'উদাহরণ: {time}',
+      // v2.18.0 live-map/journey UX: refresh modes, my-location,
+      // ETA ranges, punctuality, voice announcements.
+      'refresh_mode_title': 'রিফ্রেশ মোড',
+      'refresh_mode_fast': 'দ্রুত · ১৫ সেকেন্ড',
+      'refresh_mode_standard': 'সাধারণ · ৬০ সেকেন্ড',
+      'refresh_mode_eco': 'ইকো · ৫ মিনিট',
+      'refresh_mode_manual': 'ম্যানুয়াল',
+      'eco_data_note': 'ইকো মোডে কম রিফ্রেশ হয়, তাই মোবাইল ডেটা কম খরচ হয়।',
+      'manual_refresh_hint':
+          'ম্যানুয়াল মোড: অবস্থান হালনাগাদ করতে রিফ্রেশ চাপুন।',
+      'my_location': 'আমার অবস্থান',
+      'distance_from_me': 'আপনার থেকে দূরত্ব',
+      'train_reaches_station': 'ট্রেন {station} পৌঁছাবে',
+      'station_already_passed': 'ট্রেনটি এই স্টেশন পার হয়ে গেছে।',
+      'eta_between': '{from}–{to}-এর মধ্যে',
+      'approx_delay_minutes': 'আনুমানিক বিলম্ব {n} মিনিট',
+      'stations_ahead': 'সামনে কোন স্টেশন',
+      'km_to_go': 'আর {n} কিমি',
+      'stop_dwell': 'বিরতি {n} মিনিট',
+      'segment_distance': 'আগের স্টেশন থেকে {n} কিমি',
+      'segment_distance_approx': 'আগের স্টেশন থেকে ~{n} কিমি',
+      'punctuality_title': 'সময়নিষ্ঠা (যাত্রীর GPS রিপোর্ট)',
+      'punctuality_collecting':
+          'তথ্য জমছে — এখনো যথেষ্ট তথ্য নেই ({min}টির মধ্যে {count}টি রিপোর্ট)।',
+      'punctuality_avg_delay': 'গড় বিলম্ব: {n} মিনিট',
+      'punctuality_on_time_rate': 'সময়মতো (৫ মিনিটের মধ্যে): {n}%',
+      'punctuality_last7': 'গত ৭ দিন',
+      'punctuality_last30': 'গত ৩০ দিন',
+      'punctuality_based_on':
+          'এই ডিভাইসে গত ৩০ দিনের {n}টি যাত্রীর GPS রিপোর্টের ভিত্তিতে। সরকারি তথ্য নয়।',
+      'punctuality_ranking': 'সবচেয়ে সময়নিষ্ঠ ট্রেন (গড় বিলম্ব অনুযায়ী)',
+      'punctuality_this_train_rank':
+          'এই ট্রেনের অবস্থান: {total}টির মধ্যে {rank} নম্বর',
+      'tier_gps_verified': 'যাত্রীর GPS · যাচাইকৃত',
+      'tier_gps_single': 'যাত্রীর GPS',
+      'tier_estimated': 'টাইমটেবিল অনুমান',
+      'passenger_gps_verified': 'যাত্রীর GPS (যাচাইকৃত)',
+      'passenger_report': 'যাত্রীর রিপোর্ট',
+      'sharers_count': '{n} জন যাত্রী শেয়ার করছেন',
+      'sharers_count_one': '১ জন যাত্রী শেয়ার করছেন',
+      'gps_route_mismatch':
+          'আপনার অবস্থান এই ট্রেনের রুটের সঙ্গে মেলেনি, তাই শেয়ার করা হয়নি।',
+      'gps_route_mismatch_hint':
+          'সঠিক ট্রেন বেছে নিয়েছেন কিনা দেখুন, অথবা ট্রেনে ভালো GPS সিগন্যালের জন্য অপেক্ষা করুন।',
+      'gps_position_jump':
+          'আপনার GPS অবস্থান এই ট্রেনের পক্ষে অসম্ভব দূরত্বে লাফ দিয়েছে, তাই আপডেট শেয়ার করা হয়নি।',
+      'gps_speed_implausible':
+          'আপনার GPS গতি ট্রেনের পক্ষে বিশ্বাসযোগ্য নয়, তাই আপডেট শেয়ার করা হয়নি।',
+      'gps_route_unknown':
+          'এই ট্রেনের রুট যাচাই করা যায়নি, তাই অবস্থানটি যাচাইহীন রিপোর্ট হিসেবে দেখানো হচ্ছে।',
+      'gps_consent_validation':
+          'শেয়ারের আগে আপনার অবস্থান এই ট্রেনের রুটের সঙ্গে মেলানো হয়। রুটের সঙ্গে না মিললে সেই অবস্থান কখনো শেয়ার হয় না।',
+      'gps_consent_background':
+          'ব্যাকগ্রাউন্ডেও শেয়ার চলবে এবং একটি নোটিফিকেশন দেখা যাবে। যেকোনো সময় বন্ধ করতে পারবেন; গন্তব্যে পৌঁছালে নিজে থেকে বন্ধ হবে।',
+      'gps_fg_title': 'লাইভ ট্রেন অবস্থান শেয়ার হচ্ছে',
+      'gps_fg_text': '{train} — শেয়ার বন্ধ করতে অ্যাপ খুলুন',
+      'notif_channel_gps_share': 'লাইভ অবস্থান শেয়ার',
+      'position_right_question': 'অবস্থান ঠিক আছে?',
+      'position_right_yes': 'ঠিক আছে',
+      'position_right_no': 'ভুল',
+      'position_votes_summary': '{yes} ঠিক · {no} ভুল',
+      'position_vote_thanks': 'ধন্যবাদ — আপনার ভোট অন্য যাত্রীদের সাহায্য করবে।',
+      'delay_from_gps': 'বিলম্ব ≈ {n} মিনিট',
+      'early_from_gps': 'আগে ≈ {n} মিনিট',
+      'on_time_from_gps': 'সময়মতো',
+      'eta_uncertainty': '±{n} মিনিট',
+      'sharing_offline':
+          'অফলাইন — রুটে আপনার অবস্থান এই ফোনেই হিসাব হচ্ছে, সংযোগ ফিরলেই শেয়ার আবার শুরু হবে।',
+      'sharing_queued': 'সর্বশেষ আপডেট পাঠাতে সংযোগের অপেক্ষা…',
+      'sharing_background_note':
+          'ব্যাকগ্রাউন্ডেও শেয়ার চলছে — শেয়ার নোটিফিকেশনটি দেখুন।',
+      'detect_train_button': 'আমি কোন ট্রেনে আছি?',
+      'detect_train_title': 'আপনি হয়তো এই ট্রেনে আছেন',
+      'detect_train_estimate_note':
+          'আপনার GPS ও সময়সূচি থেকে অনুমান — শেয়ারের আগে নিশ্চিত করুন।',
+      'detect_train_none':
+          'এই মুহূর্তে আপনার অবস্থানের সঙ্গে কোনো চলমান ট্রেন মিলছে না। নিচে থেকে ট্রেন বেছে নিন।',
+      'detect_train_confirm': 'হ্যাঁ, আমি এই ট্রেনে আছি',
+      'detect_train_distance': 'আপনার GPS এই রেললাইন থেকে {m} মি. দূরে',
+      'voice_announce': 'কণ্ঠে স্টেশন ঘোষণা',
+      'voice_announce_note': 'পরের স্টেশনের নাম ও দূরত্ব বাংলায় বলবে।',
+      'ai_voice_label': 'AI কণ্ঠ',
+      'journey_notif_title': '{train} — লাইভ যাত্রা',
+      'journey_notif_body': 'পরের স্টেশন: {station} · পৌঁছানোর সময় {eta}',
+      'notif_channel_journey': 'যাত্রার অবস্থা',
+      'notif_channel_journey_desc':
+          'যাত্রা অনুসরণ বা শেয়ার করার সময় ট্রেনের চলমান অবস্থা।',
     },
   };
 

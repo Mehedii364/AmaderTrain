@@ -52,6 +52,15 @@ class AboutScreen extends StatelessWidget {
             strings.get('live_map'),
             strings.get('user_reported_estimate'),
           ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.verified_user_outlined),
+              title: Text(strings.get('trust_link_tile')),
+              subtitle: Text(strings.get('trust_intro')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pushNamed(context, '/trust'),
+            ),
+          ),
           _section(
             context,
             strings.get('photo_credits_title'),

@@ -7,12 +7,16 @@ import '../l10n/app_strings.dart';
 import '../models/journey.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
+import '../services/live_report_store.dart';
 import '../services/live_trains_service.dart';
 import '../services/local_data_service.dart';
 import '../services/location_service.dart';
+import '../services/passenger_gps_service.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
-import '../widgets/live_badge.dart';
+import '../services/passenger_gps_logic.dart';
+import '../widgets/passenger_gps_badge.dart';
+import '../widgets/position_vote_row.dart';
 import '../widgets/premium.dart';
 
 enum _LiveFilter { all, onTime, late }
@@ -42,6 +46,8 @@ class LiveTrainsScreen extends StatefulWidget {
 class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
   List<LiveTrainRow> _rows = [];
   bool _loading = true;
+  bool _loadInFlight = false;
+  LiveReportStore? _store;
   String? _error;
   Timer? _refreshTimer;
   _LiveFilter _filter = _LiveFilter.all;
@@ -54,6 +60,14 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
   @override
   void initState() {
     super.initState();
+    // RTDB passenger-GPS merges land in the store between the
+    // 60-second refreshes; reload so GPS rows appear promptly.
+    try {
+      _store = context.read<LiveReportStore>();
+    } on ProviderNotFoundException {
+      _store = null;
+    }
+    _store?.addListener(_onStoreChanged);
     _load();
     _refreshTimer = Timer.periodic(
       const Duration(seconds: 60),
@@ -61,13 +75,34 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
     );
   }
 
+  void _onStoreChanged() {
+    if (mounted) _load();
+  }
+
+  /// True while this device shares a passenger GPS session.
+  /// Tolerates a missing provider (widget tests).
+  bool _isSharing(BuildContext context) {
+    try {
+      return context.watch<PassengerGpsService>().isSharing;
+    } on ProviderNotFoundException {
+      return false;
+    }
+  }
+
   @override
   void dispose() {
+    _store?.removeListener(_onStoreChanged);
     _refreshTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  void _load() {
+    if (_loadInFlight || !mounted) return;
+    _loadInFlight = true;
+    unawaited(_loadInner().whenComplete(() => _loadInFlight = false));
+  }
+
+  Future<void> _loadInner() async {
     final local = context.read<LocalDataService>();
     final api = context.read<ApiService>();
     try {
@@ -191,6 +226,11 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
       appBar: AppBar(title: Text(strings.get('live_trains'))),
       body: Column(
         children: [
+          if (_isSharing(context))
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: StopSharingBanner(),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: TextField(
@@ -260,7 +300,7 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
                         message: strings.get('no_live_trains_detail'),
                       )
                     : RefreshIndicator(
-                        onRefresh: _load,
+                        onRefresh: _loadInner,
                         child: ListView.builder(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                           itemCount: _visible.length,
@@ -340,7 +380,12 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
-                  if (row.isLive) const LiveBadge() else _estimateChip(strings),
+                  ReliabilityBadge(
+                    tier: _store?.tierFor(train.slug) ??
+                        (row.isLive
+                            ? ReliabilityTier.singleReport
+                            : ReliabilityTier.estimate),
+                  ),
                 ],
               ),
               if (train.nameBn.isNotEmpty && lang == 'en') ...[
@@ -362,6 +407,18 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
                       '${strings.get('kmh')}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                  if (row.isLive) ...[
+                    const SizedBox(width: 8),
+                    GpsAgeText(
+                      reportedAt: row.live!.reportedAt,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(width: 8),
+                    SharerCountText(
+                      count: _store?.sharerCountFor(train.slug) ?? 1,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
                   const Spacer(),
                   Text(
                     '${context.read<AppState>().formatNumber(percent)}%',
@@ -399,27 +456,12 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
                   ),
                 ],
               ),
+              if (row.isLive) ...[
+                const SizedBox(height: 8),
+                PositionVoteRow(trainSlug: train.slug),
+              ],
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _estimateChip(AppStrings strings) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade200,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade400),
-      ),
-      child: Text(
-        strings.get('estimated'),
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: Colors.grey.shade800,
         ),
       ),
     );
@@ -438,7 +480,15 @@ class _LiveTrainsScreenState extends State<LiveTrainsScreen> {
       text = strings.get('delay_unknown');
     } else if (delay > 0) {
       color = Colors.red.shade700;
-      text = strings.get('minutes_late', {'n': '$delay'});
+      // The ETA range rides beside the delay: ±3 verified GPS,
+      // ±6 single report — never an exact-looking number.
+      final uncertainty = etaUncertaintyMinutes(
+        gpsValidated:
+            _store?.tierFor(row.train.slug) == ReliabilityTier.gpsVerified,
+        hasGps: row.isLive,
+      );
+      text = '${strings.get('minutes_late', {'n': '$delay'})} '
+          '(${strings.get('eta_uncertainty', {'n': '$uncertainty'})})';
     } else {
       color = Colors.green.shade700;
       text = strings.get('on_time');

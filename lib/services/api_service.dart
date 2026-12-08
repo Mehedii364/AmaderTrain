@@ -1014,11 +1014,14 @@ class ApiService {
   /// Shares a passenger GPS position with the server
   /// (POST /api/v1/live/report — the endpoint the PHP backend
   /// implements; the train is resolved by slug or number).
+  /// [reportedAt] carries the fix's true time when a queued
+  /// offline fix is flushed after reconnect.
   Future<SharedReport> shareLocation({
     required String slug,
     required double lat,
     required double lng,
     double? speedKmh,
+    DateTime? reportedAt,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final deviceId = await AnonymousId.get(prefs);
@@ -1041,9 +1044,37 @@ class ApiService {
         'lat': lat,
         'lng': lng,
         if (speedKmh != null) 'speed_kmh': speedKmh,
-        'reported_at': DateTime.now().toUtc().toIso8601String(),
+        'reported_at': (reportedAt ?? DateTime.now()).toUtc().toIso8601String(),
       },
     );
+  }
+
+  /// Sends one "Position right?" vote to the server
+  /// (POST /api/v1/live/vote). Best-effort companion to the
+  /// RTDB vote path: returns true when the server accepted
+  /// the vote. One vote per device per train; a newer vote
+  /// replaces the older server-side, mirroring RTDB.
+  Future<bool> votePosition({
+    required String slug,
+    required bool confirm,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final deviceId = await AnonymousId.get(prefs);
+      await _post<Map<String, dynamic>>(
+        '/api/v1/live/vote',
+        (data) => data as Map<String, dynamic>? ?? <String, dynamic>{},
+        body: {
+          'device_id': deviceId,
+          'train': slug,
+          'confirm': confirm,
+          'reported_at': DateTime.now().toUtc().toIso8601String(),
+        },
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ---- Passenger photo reports -------------------------------------------

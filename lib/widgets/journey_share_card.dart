@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/journey.dart';
 import '../services/journey_share_helpers.dart';
 
 /// Premium journey share card (v2.0.9 feature A) — deep green
@@ -17,6 +19,7 @@ class JourneyShareCard extends StatelessWidget {
     required this.data,
     required this.strings,
     required this.language,
+    this.clockFormat = '24',
   });
 
   final JourneyShareData data;
@@ -24,6 +27,9 @@ class JourneyShareCard extends StatelessWidget {
 
   /// 'en' or 'bn'.
   final String language;
+
+  /// User's clock preference: '12' or '24'.
+  final String clockFormat;
 
   static const double cardWidth = 360;
   static const double cardHeight = 540;
@@ -311,17 +317,33 @@ class JourneyShareCard extends StatelessWidget {
     );
   }
 
+  /// Bangla digits in Bangla mode (mirrors AppState.toBnDigits;
+  /// the card is captured off-screen, so it formats locally).
+  String _digits(String text) {
+    if (language != 'bn') return text;
+    const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+    return text.replaceAllMapped(
+      RegExp(r'[0-9]'),
+      (m) => banglaDigits[int.parse(m.group(0)!)],
+    );
+  }
+
   String _timeText(String label, String? rawTime) {
-    final labelTime = stopTimeLabel(rawTime);
-    if (labelTime == null) return strings.get('stop_time_unverified');
-    return '$label · $labelTime';
+    final parsed = parseTimetableTime(rawTime);
+    if (parsed == null) return strings.get('stop_time_unverified');
+    final time = DateTime(2000, 1, 1).add(parsed);
+    final locale = language == 'bn' ? 'bn' : 'en_US';
+    final formatted = clockFormat == '24'
+        ? DateFormat.Hm(locale).format(time)
+        : DateFormat('h:mm a', locale).format(time);
+    return '$label · $formatted';
   }
 
   String _arrivalText() {
     final base = _timeText(strings.get('arrival'), data.arrivalTime);
     if (data.arrivalDayOffset <= 0) return base;
     return '$base · ${strings.get('share_day_offset', {
-          'n': '${data.arrivalDayOffset}',
+          'n': _digits('${data.arrivalDayOffset}'),
         })}';
   }
 
@@ -380,7 +402,9 @@ class JourneyShareCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${strings.get('taka')}${formatFareBdt(fare.fareBdt)}',
+                    // Computed fares carry "~" (approximate);
+                    // published fares do not.
+                    '${fare.isComputed ? '~' : ''}${strings.get('taka')}${_digits(formatFareBdt(fare.fareBdt))}',
                     style: _style(
                       size: 22,
                       weight: FontWeight.w800,

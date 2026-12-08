@@ -10,6 +10,8 @@ import '../l10n/app_strings.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/history_service.dart';
+import '../services/local_data_service.dart';
+import '../services/station_zone.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/train_card.dart';
@@ -42,6 +44,9 @@ class _SearchScreenState extends State<SearchScreen> {
   _SearchMode _mode = _SearchMode.trains;
   Future<List<TrainSummary>>? _trainResults;
   Future<List<Station>>? _stationResults;
+
+  /// Zone filter for station results; null shows every station.
+  StationZone? _zoneFilter;
 
   final stt.SpeechToText _speech = stt.SpeechToText();
   bool _speechReady = false;
@@ -205,8 +210,12 @@ class _SearchScreenState extends State<SearchScreen> {
                     ChoiceChip(
                       label: Text(strings.get('stations')),
                       selected: _mode == _SearchMode.stations,
-                      onSelected: (_) =>
-                          setState(() => _mode = _SearchMode.stations),
+                      onSelected: (_) {
+                        setState(() => _mode = _SearchMode.stations);
+                        // Show the full station list (zone-filtered)
+                        // without waiting for a manual search tap.
+                        if (_stationResults == null) _runSearch();
+                      },
                     ),
                   ],
                 ),
@@ -246,7 +255,25 @@ class _SearchScreenState extends State<SearchScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      IconButton.filledTonal(
+                        icon: const Icon(Icons.swap_horiz),
+                        tooltip: strings.get('swap_stations'),
+                        onPressed: () {
+                          final from = _fromController.text;
+                          _fromController.text = _toController.text;
+                          _toController.text = from;
+                          _fromController.selection =
+                              TextSelection.fromPosition(
+                            TextPosition(
+                              offset: _fromController.text.length,
+                            ),
+                          );
+                          _toController.selection =
+                              TextSelection.fromPosition(
+                            TextPosition(offset: _toController.text.length),
+                          );
+                        },
+                      ),
                       Expanded(
                         child: TextField(
                           controller: _toController,
@@ -257,6 +284,47 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       ),
                     ],
+                  ),
+                ],
+                if (_mode == _SearchMode.stations) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: Text(strings.get('zone_all')),
+                        selected: _zoneFilter == null,
+                        onSelected: (_) =>
+                            setState(() => _zoneFilter = null),
+                      ),
+                      ChoiceChip(
+                        label: Text(strings.get('zone_east')),
+                        selected: _zoneFilter == StationZone.east,
+                        onSelected: (_) =>
+                            setState(() => _zoneFilter = StationZone.east),
+                      ),
+                      ChoiceChip(
+                        label: Text(strings.get('zone_west')),
+                        selected: _zoneFilter == StationZone.west,
+                        onSelected: (_) =>
+                            setState(() => _zoneFilter = StationZone.west),
+                      ),
+                      ChoiceChip(
+                        label: Text(strings.get('zone_unknown')),
+                        selected: _zoneFilter == StationZone.unknown,
+                        onSelected: (_) =>
+                            setState(() => _zoneFilter = StationZone.unknown),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      strings.get('zone_basis_note'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 12),
@@ -343,7 +411,11 @@ class _SearchScreenState extends State<SearchScreen> {
             onRetry: _runSearch,
           );
         }
-        final stations = snapshot.data ?? [];
+        final local = context.read<LocalDataService>();
+        final all = snapshot.data ?? [];
+        final stations = _zoneFilter == null
+            ? all
+            : all.where((s) => local.zoneOf(s) == _zoneFilter).toList();
         if (stations.isEmpty) {
           return EmptyState(
             icon: Icons.search_off,
@@ -356,13 +428,25 @@ class _SearchScreenState extends State<SearchScreen> {
           itemCount: stations.length,
           itemBuilder: (context, index) {
             final station = stations[index];
+            final district = local.districtOf(station, lang);
+            final zone = local.zoneOf(station);
+            final subtitleParts = [
+              if (station.code != null)
+                strings.get('station_code', {'code': station.code!}),
+              if (district != null && district.isNotEmpty)
+                '${strings.get('district')}: $district',
+              if (zone != StationZone.unknown)
+                strings.get(
+                  zone == StationZone.east ? 'zone_east' : 'zone_west',
+                ),
+            ];
             return Card(
               child: ListTile(
                 leading: const Icon(Icons.location_on),
                 title: Text(station.nameFor(lang)),
-                subtitle: station.code != null
-                    ? Text(station.code!)
-                    : null,
+                subtitle: subtitleParts.isEmpty
+                    ? null
+                    : Text(subtitleParts.join('  ·  ')),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.pushNamed(
                   context,

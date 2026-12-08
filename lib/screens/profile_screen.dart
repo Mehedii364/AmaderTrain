@@ -177,6 +177,19 @@ class ProfileScreen extends StatelessWidget {
             strings.get('feedback'),
             () => Navigator.pushNamed(context, '/feedback'),
           ),
+          _linkTile(
+            context,
+            Icons.verified_user_outlined,
+            strings.get('trust_link_tile'),
+            () => Navigator.pushNamed(context, '/trust'),
+          ),
+          if (auth.isLoggedIn)
+            _linkTile(
+              context,
+              Icons.delete_forever_outlined,
+              strings.get('delete_account'),
+              () => Navigator.pushNamed(context, '/settings'),
+            ),
           const SizedBox(height: 16),
           Text(
             strings.get('developed_by'),

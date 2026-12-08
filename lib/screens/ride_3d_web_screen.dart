@@ -7,12 +7,15 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/journey.dart';
+import '../models/live_report.dart';
 import '../models/train.dart';
+import '../theme/app_theme.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
 import '../services/local_data_service.dart';
 import '../services/ride_3d_web_data.dart';
 import '../widgets/error_view.dart';
+import '../widgets/premium.dart';
 
 /// Real 3D ride (v2.17.0): a true Three.js 3D scene in a WebView.
 ///
@@ -49,6 +52,22 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
   TrainDetail? _detail;
   int? _sentJourneyMs;
 
+  // Flutter HUD overlay state (presentation only; the 3D
+  // engine and its WebView bridge are unchanged — HUD taps
+  // click the page's own existing controls).
+  Timer? _hudTimer;
+  String _camMode = 'demo';
+  bool _satOn = false;
+  bool _playing = true;
+  bool _liveMode = true;
+  int? _rate;
+  double _scrubValue = 0;
+  bool _scrubbing = false;
+  LivePosition? _livePosition;
+  int? _delayMinutes;
+  JourneyProgress? _hudProgress;
+  DateTime _hudNow = DateTime.now();
+
   @override
   void initState() {
     super.initState();
@@ -79,12 +98,17 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
       const Duration(seconds: 60),
       (_) => _refreshLive(),
     );
+    _hudTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _tickHud(),
+    );
   }
 
   @override
   void dispose() {
     _readyTimeout?.cancel();
     _refreshTimer?.cancel();
+    _hudTimer?.cancel();
     super.dispose();
   }
 
@@ -99,6 +123,12 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
       _ready = false;
       _pageFinished = false;
       _sentJourneyMs = null;
+      _camMode = 'demo';
+      _satOn = false;
+      _playing = true;
+      _liveMode = true;
+      _rate = null;
+      _scrubbing = false;
     });
     _readyTimeout?.cancel();
     _readyTimeout = Timer(const Duration(seconds: 25), () {
@@ -114,7 +144,9 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
       final type = decoded['type'] as String?;
       if (type == 'ready') {
         if (mounted) setState(() => _ready = true);
+        unawaited(_applyHudCss());
         _refreshLive();
+        _tickHud();
       } else if (type == 'webgl-fail' || type == 'error') {
         _fail();
       }
@@ -175,6 +207,14 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
         live: liveStatus.live,
       );
       final delay = progress.delayMinutes;
+      if (mounted) {
+        setState(() {
+          _livePosition = liveStatus.live;
+          _delayMinutes = delay;
+          _hudProgress = progress;
+          _hudNow = now;
+        });
+      }
       await _controller.runJavaScript(
         'window.setDelay(${delay == null ? 'null' : delay});'
         'window.setNow(${now.millisecondsSinceEpoch});',
@@ -182,6 +222,138 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
     } catch (_) {
       // Keep the timetable estimate.
     }
+  }
+
+  /// Hides the page's own HTML chrome so the Flutter HUD is
+  /// the single control surface. Presentation only: the 3D
+  /// scene, station chips, train label and banners stay, and
+  /// every HUD tap clicks the page's existing controls.
+  Future<void> _applyHudCss() async {
+    try {
+      await _controller.runJavaScript(
+        'var st=document.createElement(\'style\');'
+        'st.textContent=\'.topbar,.pill,#clock,.panel,.progress,'
+        '.controls,.cams,#hint{display:none!important}'
+        '.stations{bottom:212px!important}'
+        '#offBanner{top:150px!important}\';'
+        'document.head.appendChild(st);',
+      );
+    } catch (_) {
+      // HUD still works; the page chrome simply stays visible.
+    }
+  }
+
+  void _js(String script) {
+    unawaited(() async {
+      try {
+        await _controller.runJavaScript(script);
+      } catch (_) {}
+    }());
+  }
+
+  void _setCamera(String mode) {
+    setState(() => _camMode = mode);
+    _js("document.querySelector('.cam[data-m=\"$mode\"]')?.click();");
+  }
+
+  void _toggleSatellite() {
+    setState(() => _satOn = !_satOn);
+    _js("document.getElementById('satBtn')?.click();");
+  }
+
+  void _togglePlay() {
+    // Mirrors the page handler: in live mode play switches to
+    // preview playback; otherwise it toggles pause.
+    setState(() {
+      if (_liveMode) {
+        _liveMode = false;
+        _playing = true;
+      } else {
+        _playing = !_playing;
+      }
+    });
+    _js("document.getElementById('playBtn')?.click();");
+  }
+
+  void _goLive() {
+    setState(() {
+      _liveMode = true;
+      _rate = null;
+      _playing = false;
+    });
+    _js("document.getElementById('liveBtn')?.click();");
+  }
+
+  void _setRate(int rate) {
+    setState(() {
+      _liveMode = false;
+      _rate = rate;
+      _playing = true;
+    });
+    _js("document.querySelector('.spdchip[data-r=\"$rate\"]')?.click();");
+  }
+
+  void _onScrub(double value) {
+    setState(() {
+      _scrubValue = value;
+      _scrubbing = true;
+      _liveMode = false;
+      _rate = null;
+    });
+    _js(
+      'var s=document.getElementById(\'scrub\');'
+      'if(s){s.value=${value.round()};'
+      's.dispatchEvent(new Event(\'input\'));}',
+    );
+  }
+
+  void _onScrubEnd(double value) {
+    setState(() => _scrubbing = false);
+    _js(
+      'var s=document.getElementById(\'scrub\');'
+      'if(s){s.dispatchEvent(new Event(\'change\'));}',
+    );
+  }
+
+  /// One-second HUD refresh: recomputes the timetable progress
+  /// (same math as the journey screen) for the speed / ETA /
+  /// progress readouts and keeps the scrubber in sync while
+  /// live. Display only — the 3D scene keeps its own clock.
+  void _tickHud() {
+    final detail = _detail;
+    if (!mounted || detail == null || !_ready || _failed) return;
+    if (!ride3dWebEligible(detail)) return;
+    final now = DateTime.now();
+    final journey = selectRide3dWebJourney(detail: detail, now: now);
+    final progress = JourneyProgress.compute(
+      stops: detail.stops,
+      journeyDate: journey.journeyDate,
+      now: now,
+      live: _livePosition,
+    );
+    double? scrub;
+    if (_liveMode && !_scrubbing && detail.stops.isNotEmpty) {
+      final start = stopDateTime(
+        detail.stops.first,
+        journey.journeyDate,
+        useArrival: false,
+      )?.subtract(const Duration(minutes: 10));
+      final end = stopDateTime(
+        detail.stops.last,
+        journey.journeyDate,
+        useArrival: true,
+      )?.add(const Duration(minutes: 10));
+      if (start != null && end != null && end.isAfter(start)) {
+        final total = end.difference(start).inSeconds;
+        final elapsed = now.difference(start).inSeconds;
+        scrub = (elapsed / total * 1000).clamp(0, 1000).toDouble();
+      }
+    }
+    setState(() {
+      _hudProgress = progress;
+      _hudNow = now;
+      if (scrub != null) _scrubValue = scrub;
+    });
   }
 
   @override
@@ -193,7 +365,7 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return _loadingView(strings);
           }
           if (snapshot.hasError) {
             return ErrorView(
@@ -211,7 +383,7 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
           }
           final detail = snapshot.data;
           if (detail == null) {
-            return const Center(child: CircularProgressIndicator());
+            return _loadingView(strings);
           }
           _detail ??= detail;
           if (!ride3dWebEligible(detail)) {
@@ -236,27 +408,683 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
             children: [
               WebViewWidget(controller: _controller),
               if (!_ready)
-                Positioned.fill(
-                  child: ColoredBox(
-                    color: const Color(0xFF0B2E23),
-                    child: Center(
-                      child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const CircularProgressIndicator(),
-                        const SizedBox(height: 16),
-                        Text(
-                          strings.get('ride_3d_web_loading'),
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                      ],
-                      ),
-                    ),
-                  ),
-                ),
+                Positioned.fill(child: _loadingView(strings, overlay: true))
+              else
+                Positioned.fill(child: _hud(context, detail, strings)),
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _loadingView(AppStrings strings, {bool overlay = false}) {
+    return ColoredBox(
+      color: AppColors.green900,
+      child: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.goldGradient,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Icon(
+                    Icons.view_in_ar,
+                    size: 34,
+                    color: AppColors.green900,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                const SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 3,
+                    color: AppColors.gold400,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  strings.get('ride_3d_web_loading'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const SizedBox(
+                  width: 220,
+                  child: ShimmerBox(height: 8, radius: 999),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Glass-style HUD card: translucent deep-green fill with a
+  /// hairline light border (no heavy blur — smooth on the
+  /// OPPO Reno 13 F).
+  BoxDecoration _glass({double radius = 20, bool goldBorder = false}) {
+    return BoxDecoration(
+      color: AppColors.green900.withValues(alpha: 0.82),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(
+        color: goldBorder
+            ? AppColors.gold400.withValues(alpha: 0.65)
+            : Colors.white.withValues(alpha: 0.18),
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.28),
+          blurRadius: 12,
+          offset: const Offset(0, 5),
+        ),
+      ],
+    );
+  }
+
+  Widget _hud(BuildContext context, TrainDetail detail, AppStrings strings) {
+    final appState = context.watch<AppState>();
+    final lang = appState.language;
+    final progress = _hudProgress ??
+        JourneyProgress.compute(
+          stops: detail.stops,
+          journeyDate:
+              selectRide3dWebJourney(detail: detail, now: _hudNow).journeyDate,
+          now: _hudNow,
+          live: _livePosition,
+        );
+    final journeyDate =
+        selectRide3dWebJourney(detail: detail, now: _hudNow).journeyDate;
+    final speed = segmentSpeedKmh(
+      stops: detail.stops,
+      journeyDate: journeyDate,
+      progress: progress,
+      now: _hudNow,
+    );
+    final eta = nextStopEta(
+      stops: detail.stops,
+      journeyDate: journeyDate,
+      progress: progress,
+    );
+    final toNext = distanceToNextKm(
+      detail.stops,
+      progress.lastPassedIndex,
+      progress.nextStopIndex,
+    );
+    final remaining = remainingDistanceKm(progress);
+    final delay = _delayMinutes ?? progress.delayMinutes;
+    final delayText = delay == null
+        ? null
+        : delay == 0
+            ? strings.get('on_time')
+            : delay < 0
+                ? strings.get('minutes_early', {'n': '${-delay}'})
+                : strings.get('approx_delay_minutes', {'n': '$delay'});
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(
+          children: [
+            // Top glass card: train, estimate label, clock and
+            // the satellite toggle.
+            AnimatedEntrance(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                decoration: _glass(),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.goldGradient,
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: const Icon(
+                        Icons.train,
+                        size: 24,
+                        color: AppColors.green900,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${detail.train.nameFor(lang)} '
+                            '(${appState.toBnDigits(detail.train.trainNumber)})',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              _hudPill(
+                                icon: Icons.schedule_rounded,
+                                label: strings.get('estimated'),
+                              ),
+                              if (delayText != null)
+                                _hudPill(
+                                  icon: Icons.timer_outlined,
+                                  label: delayText,
+                                  gold: delay != null && delay > 0,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          appState.formatTimeOfDay(_hudNow),
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.gold300,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _satelliteToggle(strings),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Speed / next-stop / ETA glass card.
+            AnimatedEntrance(
+              index: 1,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                decoration: _glass(radius: 18),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          speed == null
+                              ? strings.get('unknown_data')
+                              : appState.formatNumber(speed.round()),
+                          style: TextStyle(
+                            fontSize: speed == null ? 15 : 26,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                            height: 1.1,
+                          ),
+                        ),
+                        Text(
+                          strings.get('kmh'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white.withValues(alpha: 0.75),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Container(
+                      width: 1,
+                      height: 46,
+                      margin: const EdgeInsets.symmetric(horizontal: 12),
+                      color: Colors.white.withValues(alpha: 0.18),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            progress.nextStop == null
+                                ? '—'
+                                : '${strings.get('next_stop')}: '
+                                    '${progress.nextStop!.station.nameFor(lang)}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            [
+                              if (eta != null)
+                                '${strings.get('expected_time')}: '
+                                    '${appState.formatTimeOfDay(eta)}',
+                              if (toNext != null)
+                                strings.get('km_to_go', {
+                                  'n': appState.formatNumber(toNext.round()),
+                                })
+                              else
+                                strings.get('not_verified'),
+                              if (remaining != null)
+                                '${strings.get('remaining_distance')}: '
+                                    '${appState.formatNumber(remaining.round())} '
+                                    '${strings.get('km')}',
+                            ].join(' · '),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: Colors.white.withValues(alpha: 0.85),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Spacer(),
+            // Camera pills (premium round/pill buttons).
+            AnimatedEntrance(
+              index: 2,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: _adaptivePhysics(context),
+                child: Row(
+                  children: [
+                    _camPill(
+                      'demo',
+                      Icons.play_circle_outline,
+                      lang == 'bn' ? 'ডেমো' : 'Demo',
+                    ),
+                    _camPill(
+                      'behind',
+                      Icons.videocam_outlined,
+                      strings.get('ride_3d_chase'),
+                    ),
+                    _camPill(
+                      'side',
+                      Icons.panorama_horizontal_outlined,
+                      strings.get('ride_3d_side'),
+                    ),
+                    _camPill(
+                      'orbit',
+                      Icons.threed_rotation,
+                      strings.get('ride_3d_orbit'),
+                    ),
+                    _camPill(
+                      'driver',
+                      Icons.airline_seat_recline_normal,
+                      strings.get('ride_3d_driver'),
+                    ),
+                    _camPill(
+                      'full',
+                      Icons.map_outlined,
+                      lang == 'bn' ? 'পুরো পথ' : 'Full route',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Playback glass card: progress, scrubber, live and
+            // speed-rate chips.
+            AnimatedEntrance(
+              index: 3,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                decoration: _glass(radius: 18),
+                child: Column(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: progress.progressFraction,
+                        minHeight: 6,
+                        backgroundColor: Colors.white.withValues(alpha: 0.22),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          AppColors.gold400,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            detail.stops.first.station.nameFor(lang),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Colors.white.withValues(alpha: 0.8),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            detail.stops.last.station.nameFor(lang),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Colors.white.withValues(alpha: 0.8),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        _playButton(),
+                        Expanded(
+                          child: SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              activeTrackColor: AppColors.gold400,
+                              inactiveTrackColor:
+                                  Colors.white.withValues(alpha: 0.25),
+                              thumbColor: AppColors.gold300,
+                              overlayColor:
+                                  AppColors.gold400.withValues(alpha: 0.2),
+                              trackHeight: 3,
+                            ),
+                            child: Slider(
+                              value: _scrubValue,
+                              min: 0,
+                              max: 1000,
+                              onChanged: _onScrub,
+                              onChangeEnd: _onScrubEnd,
+                            ),
+                          ),
+                        ),
+                        _livePill(strings),
+                      ],
+                    ),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: _adaptivePhysics(context),
+                      child: Row(
+                        children: [
+                          for (final rate in const [10, 30, 60])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: _rateChip(rate, appState),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _hudPill({
+    required IconData icon,
+    required String label,
+    bool gold = false,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: gold
+            ? AppColors.gold500.withValues(alpha: 0.25)
+            : Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: gold ? AppColors.gold400 : Colors.white.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 13,
+            color: gold ? AppColors.gold300 : Colors.white,
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: gold ? AppColors.gold100 : Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _satelliteToggle(AppStrings strings) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: _toggleSatellite,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: _satOn ? AppColors.goldGradient : null,
+            color: _satOn ? null : Colors.white.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: _satOn
+                  ? AppColors.gold400
+                  : Colors.white.withValues(alpha: 0.35),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.satellite_alt,
+                  size: 16,
+                  color: _satOn ? AppColors.green900 : Colors.white,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  strings.get('ride_3d_satellite'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: _satOn ? AppColors.green900 : Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _camPill(String mode, IconData icon, String label) {
+    final selected = _camMode == mode;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () => _setCamera(mode),
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: selected ? AppColors.goldGradient : null,
+              color:
+                  selected ? null : AppColors.green900.withValues(alpha: 0.82),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: selected
+                    ? AppColors.gold400
+                    : Colors.white.withValues(alpha: 0.22),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.25),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 17,
+                    color: selected ? AppColors.green900 : AppColors.gold300,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? AppColors.green900 : Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _playButton() {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: _togglePlay,
+        child: Ink(
+          width: 46,
+          height: 46,
+          decoration: const BoxDecoration(
+            gradient: AppColors.goldGradient,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            _playing && !_liveMode
+                ? Icons.pause_rounded
+                : Icons.play_arrow_rounded,
+            size: 26,
+            color: AppColors.green900,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _livePill(AppStrings strings) {
+    final selected = _liveMode;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: _goLive,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: selected ? AppColors.goldGradient : null,
+            color: selected ? null : Colors.white.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected
+                  ? AppColors.gold400
+                  : Colors.white.withValues(alpha: 0.3),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.my_location,
+                  size: 15,
+                  color: selected ? AppColors.green900 : Colors.white,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  strings.get('now'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? AppColors.green900 : Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rateChip(int rate, AppState appState) {
+    final selected = !_liveMode && _rate == rate;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () => _setRate(rate),
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: selected ? AppColors.goldGradient : null,
+            color: selected ? null : Colors.white.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected
+                  ? AppColors.gold400
+                  : Colors.white.withValues(alpha: 0.3),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(
+              '${appState.formatNumber(rate)}×',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: selected ? AppColors.green900 : Colors.white,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -267,68 +1095,89 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
     String message, {
     bool showRetry = false,
   }) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.view_in_ar),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        strings.get('ride_3d_web'),
-                        style: Theme.of(context).textTheme.titleMedium,
+    return SafeArea(
+      child: ListView(
+        physics: _adaptivePhysics(context),
+        padding: const EdgeInsets.all(16),
+        children: [
+          AnimatedEntrance(
+            child: PremiumCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          gradient: AppColors.heroGradient,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(
+                          Icons.view_in_ar,
+                          color: AppColors.gold300,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(message),
-                const SizedBox(height: 16),
-                if (showRetry) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _retry,
-                      icon: const Icon(Icons.refresh),
-                      label: Text(strings.get('retry')),
-                    ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          strings.get('ride_3d_web'),
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                ],
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
+                  const SizedBox(height: 10),
+                  Text(message),
+                  const SizedBox(height: 16),
+                  if (showRetry) ...[
+                    PremiumButton(
+                      label: strings.get('retry'),
+                      icon: Icons.refresh,
+                      onPressed: _retry,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  PremiumButton(
+                    label: strings.get('ride_3d_web_open_schematic'),
+                    icon: Icons.play_arrow,
                     onPressed: () => Navigator.pushNamed(
                       context,
                       '/ride-3d',
                       arguments: widget.slug,
                     ),
-                    icon: const Icon(Icons.play_arrow),
-                    label: Text(strings.get('ride_3d_web_open_schematic')),
                   ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () =>
-                        Navigator.pushNamed(context, '/live-map'),
-                    icon: const Icon(Icons.map),
-                    label: Text(strings.get('live_map')),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () =>
+                          Navigator.pushNamed(context, '/live-map'),
+                      icon: const Icon(Icons.map),
+                      label: Text(strings.get('live_map')),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
+}
+
+/// Platform-adaptive scroll physics: bounce on Apple platforms,
+/// clamping elsewhere; brand styling stays identical.
+ScrollPhysics _adaptivePhysics(BuildContext context) {
+  final platform = Theme.of(context).platform;
+  if (platform == TargetPlatform.iOS || platform == TargetPlatform.macOS) {
+    return const BouncingScrollPhysics(
+      parent: AlwaysScrollableScrollPhysics(),
+    );
+  }
+  return const ClampingScrollPhysics(
+    parent: AlwaysScrollableScrollPhysics(),
+  );
 }

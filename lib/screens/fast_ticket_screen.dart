@@ -436,6 +436,11 @@ class _FastTicketScreenState extends State<FastTicketScreen> {
                       onPressed: () => _openLaunch(preset),
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  Text(
+                    strings.get('ft_official_handoff_note'),
+                    style: theme.textTheme.bodySmall,
+                  ),
                 ],
               ),
             ),
@@ -1728,7 +1733,14 @@ class _LaunchScreenState extends State<_LaunchScreen> {
           ),
           const SizedBox(height: 16),
 
-          // Open official site
+          // Open official site — the purchase itself happens
+          // there, never inside this app.
+          Text(
+            strings.get('ft_official_handoff_note'),
+            style: theme.textTheme.bodySmall
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
