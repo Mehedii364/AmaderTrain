@@ -1,5 +1,11 @@
 # CHANGELOG — আমাদের ট্রেন (Amader Train)
 
+## 2.18.1 — 2026-12-08 (যাত্রার অনুভূতি / Journey Feel)
+
+- **যাত্রার অনুভূতি (নতুন)** — ট্রেনে বসে যাত্রা করলে যা অনুভব করা যায়: সিটের জানালা, দরজা, কোচের ভিতরে ও বাইরের দৃশ্য; জানালা খোলা/বন্ধ/এসি কোচ (বন্ধ জানালায় বাইরের দৃশ্য ঝাপসা ও শব্দ মৃদু); লাইনের জয়েন্টের ঝাঁকুনি, ট্রেনের শব্দ (ঘোষণায় এআই কণ্ঠ), লেভেল ক্রসিং, সেতু পার হওয়ার শব্দ, দিন/রাতের আলো। যাত্রা বেছে নেওয়া ট্রেনের **প্রতিটি নির্ধারিত স্টেশনে থামে** (টাইমটেবিল ৫৪), যাত্রাবিরতির সময়সহ। অবস্থান সময়সূচি অনুযায়ী **আনুমানিক** — জিপিএস নয়; যাত্রীর লাইভ রিপোর্ট থাকলে বিলম্ব অনুযায়ী ঘড়ি ও পৌঁছানোর সময় সরে। সাপ্তাহিক বন্ধের দিনে "আজ চলবে না" ও পরের চলাচলের দিন দেখিয়ে সময়সূচি প্রিভিউ চলে। স্টেশনের তালিকায় চাপ দিলে সেই স্টেশন থেকে যাত্রা শুরু হয়। শব্দ/আওয়াজ ও গতি (১×/২×/৪×) নিয়ন্ত্রণ আছে; ফোনে চালু না হলে 3D রাইড ও লাইভ ম্যাপের বোতামসহ ব্যাখ্যা দেখায় — অ্যাপ কখনো ভাঙে না।
+- **Journey Feel (new)** — the passenger-seat experience of the journey: seat-window, door, inside-coach and outside views; window open/closed/AC (closed glass blurs the view and muffles the sound); rail-joint vibration, synthesized train sounds (AI-voice announcements), level crossings, bridge rumble and day/night light. The journey stops at **every scheduled station** of the selected train (Timetable 54) with stoppage times. Position is a timetable **estimate** — not GPS; a passenger live-report delay shifts the clock and ETA. On the weekly off-day it opens with "Not running today", the next running day, and a timetable preview. Tap any station in the timeline to start from there. Sound/volume and speed (1×/2×/4×) controls included; if it cannot start on a phone, an explanation card offers the 3D ride and live map instead.
+- Credits: MD. MEHEDI HASAN · Mehedi364 · WAFA ZONE
+
 ## 2.15.1 — 2026-12-04 (ভাড়া হালনাগাদ: 807/808 চালু + বর্তমান নিয়মে ভাড়া)
 - **807 পাবনা গোধূলি / 808 পাবনা প্রভাতী এক্সপ্রেস চালু** — 20 Nov 2026 থেকে চলমান নতুন ঢাকা–পাবনা সার্ভিস এখন অ্যাপে সক্রিয়: সঠিক নাম, স্টপ (জয়দেবপুর ও ঈশ্বরদীসহ), সময় (ঢাকা 15:25 → পাবনা 21:20; পাবনা 08:00 → ঢাকা 14:10; জয়দেবপুর/ঈশ্বরদীর সময় অপ্রকাশিত — "সময় যাচাই বাকি")।
 - **807/808-এর ভাড়া যোগ** — সরকারি কিলোমিটার হারে হিসাবকৃত, বাংলাদেশ রেলওয়ের প্রকাশিত স্টপ-ভিত্তিক ভাড়া ও eticket-এর সঙ্গে মিলিয়ে যাচাইকৃত (ঢাকা–পাবনা শোভন চেয়ার 425, স্নিগ্ধা 817, এসি সিট 978; ঢাকা–চাটমোহর 360)।

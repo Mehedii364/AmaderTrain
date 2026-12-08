@@ -25,6 +25,7 @@ import '../services/crowding_service.dart';
 import '../services/favourites_service.dart';
 import '../services/live_report_store.dart';
 import '../services/passenger_gps_logic.dart';
+import '../services/journey_feel_data.dart';
 import '../services/ride_3d_web_data.dart';
 import '../services/local_data_service.dart';
 // Prefixed: punctuality + GPS position math.
@@ -1365,6 +1366,42 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                           .round()
                           .toString(),
                     }),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                const SizedBox(height: 16),
+                // v2.18.1: Journey Feel entry (passenger-seat
+                // journey experience, stops at every station).
+                Row(
+                  children: [
+                    const Icon(Icons.airline_seat_recline_normal),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        strings.get('journey_feel'),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(strings.get('journey_feel_note')),
+                const SizedBox(height: 12),
+                if (journeyFeelEligible(detail))
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => Navigator.pushNamed(
+                        context,
+                        '/journey-feel',
+                        arguments: detail.train.slug,
+                      ),
+                      icon: const Icon(Icons.airline_seat_recline_normal),
+                      label: Text(strings.get('journey_feel_view')),
+                    ),
+                  )
+                else
+                  Text(
+                    strings.get('jf_unavailable'),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 const SizedBox(height: 12),
