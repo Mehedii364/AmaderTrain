@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../theme/app_theme.dart';
 import '../widgets/error_view.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -44,15 +46,17 @@ import '../widgets/position_source_badge.dart';
 /// animate smoothly between position updates so trains visibly move
 /// along their route polyline.
 ///
-/// Two kinds of markers, never confused:
-/// - PASSENGER GPS (green): a recent GPS report from a passenger
-///   on the train. Labelled "যাত্রীর GPS" with the report's age
-///   ("২ মিনিট আগে"); the marker falls back to the estimate the
-///   moment the report expires (10 minutes).
-/// - ESTIMATED (grey, dashed ring): timetable-estimated position,
-///   computed only between stops with VERIFIED coordinates. Labelled
-///   "আনুমানিক". Shown only for trains that are running now and
-///   have no live report.
+/// Three marker tiers, never confused (v2.18.0 graphics):
+/// - PASSENGER GPS (green ring, soft pulse): a recent GPS report
+///   from a passenger on the train. Labelled "যাত্রীর GPS" with
+///   the report's age ("২ মিনিট আগে"); the marker falls back to
+///   the estimate the moment the report expires (10 minutes).
+/// - SINGLE / OLDER REPORT (amber-yellow ring): a live report
+///   more than 10 minutes old.
+/// - ESTIMATED (violet double ring): timetable-estimated
+///   position, computed only between stops with VERIFIED
+///   coordinates. Labelled "আনুমানিক". Shown only for trains
+///   that are running now and have no live report.
 ///
 /// Tiles need internet. When they fail to load, the map falls back to
 /// an offline view (markers on a plain background) with a notice.
@@ -120,6 +124,11 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   bool _showRoads = false;
   bool _layersOpen = false;
 
+  /// Marker legend (v2.18.0 graphics): expanded by default,
+  /// collapsible to a compact colour-dot strip so the map stays
+  /// readable on small screens and at large text sizes.
+  bool _legendExpanded = true;
+
   Map<String, List<TrainStop>> _liveStops = {};
   bool _loading = true;
   bool _loadInFlight = false;
@@ -142,7 +151,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   /// from the train's actual movement along the rail line. The
   /// marker arrow rotates to this bearing; the train illustration
   /// flips east/west by its eastward component.
-  Map<String, double> _bearings = {};
+  final Map<String, double> _bearings = {};
 
   /// Network refresh mode (v2.18.0), persisted in SharedPreferences.
   MapRefreshMode _refreshMode = MapRefreshMode.standard;
@@ -318,13 +327,17 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     // straight to the report (no interval to glide across).
     final elapsed = now.difference(_liveAnimStart).inMilliseconds;
     final span =
-        (_refreshMode.interval ?? AppConfig.liveRefreshInterval)
-            .inMilliseconds;
-    final t = _refreshMode == MapRefreshMode.manual
+        (_refreshMode.interval ?? AppConfig.liveRefreshInterval).inMilliseconds;
+    final rawT = _refreshMode == MapRefreshMode.manual
         ? 1.0
         : span <= 0
             ? 1.0
             : (elapsed / span).clamp(0.0, 1.0);
+    // Smoothstep easing (v2.18.0 graphics): the glide eases in
+    // and out at report boundaries so markers never visibly
+    // jump or stop dead. Display-only — report positions and
+    // refresh timing are untouched.
+    final t = rawT * rawT * (3 - 2 * rawT);
     for (final entry in _liveTo.entries) {
       final from = _liveFrom[entry.key] ?? entry.value;
       final to = entry.value;
@@ -337,8 +350,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
       if (distance.as(LengthUnit.Meter, from, to) > 30) {
         _bearings[entry.key] = punct.bearingDegrees(from, to);
       } else {
-        _bearings[entry.key] ??=
-            _bearingTowardDestination(entry.key, to);
+        _bearings[entry.key] ??= _bearingTowardDestination(entry.key, to);
       }
     }
 
@@ -366,8 +378,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         now: now.add(const Duration(seconds: 45)),
         geometry: _geometry,
       );
-      if (ahead != null &&
-          distance.as(LengthUnit.Meter, position, ahead) > 5) {
+      if (ahead != null && distance.as(LengthUnit.Meter, position, ahead) > 5) {
         _bearings[slug] = punct.bearingDegrees(position, ahead);
       }
       next[slug] = position;
@@ -406,6 +417,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   Future<void> _loadInner() async {
     final api = context.read<ApiService>();
     final local = context.read<LocalDataService>();
+    final strings = context.read<AppState>().strings;
     List<LiveReport> reports = _reports;
     String? error;
     try {
@@ -413,7 +425,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     } on ApiException catch (e) {
       // Live data is unavailable, but estimated positions from the
       // bundled timetable still work — keep those.
-      error = localizedApiError(context.read<AppState>().strings, e);
+      error = localizedApiError(strings, e);
     }
     List<RunningTrain> running = [];
     try {
@@ -464,8 +476,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     };
     _liveTo = {
       for (final report in reports)
-        report.train.slug:
-            LatLng(report.position.lat, report.position.lng),
+        report.train.slug: LatLng(report.position.lat, report.position.lng),
     };
     _liveAnimStart = DateTime.now();
     // Rail-line stops for live trains too (v2.7.0): the map
@@ -562,8 +573,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     bool hasGps,
     double? gpsRouteKm,
     int uncertainty,
-  }) _delayEvidence(List<TrainStop> stops, JourneyProgress progress,
-      DateTime journeyDate) {
+  }) _delayEvidence(
+      List<TrainStop> stops, JourneyProgress progress, DateTime journeyDate) {
     final live = _selectedLive;
     final hasGps = live != null;
     double? routeKm;
@@ -734,9 +745,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     final live = _selectedLive;
     final est = _selectedEstimated;
     if (live == null && est == null) return;
-    final stops = est?.stops ??
-        _liveStops[live!.train.slug] ??
-        const <TrainStop>[];
+    final stops =
+        est?.stops ?? _liveStops[live!.train.slug] ?? const <TrainStop>[];
     final selected = _selectedProgress(stops);
     if (selected == null) return;
     final progress = selected.progress;
@@ -941,11 +951,42 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   /// same illustrated train, drained of colour so it can never be
   /// confused with a live passenger-reported train.
   static const List<double> _greyMatrix = <double>[
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0, 0, 0, 1, 0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
   ];
+
+  /// Position-source colour tiers (v2.18.0 graphics): the ring
+  /// colour always means the same thing on every tile style —
+  /// green = verified passenger GPS, amber-yellow = a single /
+  /// older report, violet = timetable estimate.
+  static const Color _tierLive = Color(0xFF0E9F6E);
+  static const Color _tierSingle = Color(0xFFF2B705);
+  static const Color _tierEstimated = Color(0xFF7C3AED);
+
+  /// Zoom-scaled rail core width: slim at country zoom so the
+  /// network stays readable, bold when zoomed in on a route.
+  double get _railCoreWidth {
+    final t = ((_mapZoom - 6) / 6).clamp(0.0, 1.0);
+    return 2.4 + 1.8 * t;
+  }
 
   Marker _trainMarker({
     required LatLng point,
@@ -955,63 +996,116 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     required double bearingDeg,
     required VoidCallback onTap,
     bool stale = false,
+    bool animatePulse = true,
   }) {
-    // Marker clarity (v2.6.0): larger train image on a white
-    // halo with shadow so it reads on satellite + street
-    // tiles, a direction arrow, a pulsing ring for live
-    // reports, and zoom-aware scaling with a minimum size.
-    // Direction (v2.18.0): the arrow rotates to the train's true
-    // bearing along the rail line; the illustration flips by the
-    // bearing's eastward component.
-    final scale = (_mapZoom / 10).clamp(0.75, 1.35);
-    final effectiveColor = estimated
-        ? Colors.grey.shade700
+    // Premium marker (v2.18.0 graphics): a round badge holding
+    // the train illustration, ringed by its position-source
+    // tier colour, a direction arrow orbiting the badge at the
+    // train's true bearing, and a gradient name pill above.
+    // Verified GPS trains carry a soft pulse; estimates get a
+    // double violet ring so they can never read as live.
+    // Motion stays light (one short scale-in, one rotating
+    // arrow) so Android and iOS both stay smooth; the pulse is
+    // switched off when many trains share the map.
+    final scale = (_mapZoom / 10).clamp(0.8, 1.3);
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.8);
+    final tier = estimated
+        ? _tierEstimated
         : stale
-            ? const Color(0xFFD35400)
-            : const Color(0xFF1E8E3E);
+            ? _tierSingle
+            : _tierLive;
+    final onTier = stale && !estimated ? AppColors.green900 : Colors.white;
+    final tierGradient = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: estimated
+          ? const [Color(0xFFA78BFA), Color(0xFF7C3AED)]
+          : stale
+              ? const [Color(0xFFFDE68A), Color(0xFFF59E0B)]
+              : const [Color(0xFF34D399), Color(0xFF059669)],
+    );
+    final verifiedGps = !estimated && !stale;
     final bearingRad = bearingDeg * math.pi / 180;
     final facingEast = math.sin(bearingRad) >= 0;
+    final badgeSize = 46.0 * scale;
     final trainImage = Image.asset(
       facingEast
           ? 'assets/images/train_marker.png'
           : 'assets/images/train_marker_left.png',
-      width: 104 * scale,
-      height: 38 * scale,
+      width: badgeSize * 0.74,
+      height: badgeSize * 0.34,
       fit: BoxFit.contain,
       errorBuilder: (context, error, stackTrace) => Icon(
         Icons.train,
-        color: effectiveColor,
-        size: 34 * scale,
+        color: tier,
+        size: badgeSize * 0.52,
       ),
     );
+
+    Widget directionArrow(double angle) {
+      return Transform.rotate(
+        angle: angle,
+        child: Transform.translate(
+          offset: Offset(0, -(badgeSize / 2 + 6)),
+          child: Container(
+            width: 17 * scale,
+            height: 17 * scale,
+            decoration: BoxDecoration(
+              gradient: tierGradient,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 1.6),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black26,
+                  blurRadius: 3,
+                  offset: Offset(0, 1),
+                ),
+              ],
+            ),
+            child: Icon(
+              Icons.arrow_drop_up,
+              size: 14 * scale,
+              color: onTier,
+            ),
+          ),
+        ),
+      );
+    }
+
     return Marker(
       point: point,
-      width: 190 * scale,
-      height: 84 * scale,
+      width: 216 * scale,
+      // Extra height at large text sizes so the name pill never
+      // clips; the pill itself ellipsises instead of overflowing.
+      height: 126 * scale + (textScale - 1) * 22,
       alignment: Alignment.bottomCenter,
       child: GestureDetector(
         onTap: onTap,
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            if (!estimated)
-              Positioned(
-                bottom: 2,
-                child: _PulseRing(color: effectiveColor, size: 54 * scale),
-              ),
-            Column(
+        child: RepaintBoundary(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0.92, end: 1),
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            builder: (context, grow, child) =>
+                Transform.scale(scale: grow, child: child),
+            child: Column(
               mainAxisSize: MainAxisSize.min,
+              // Anchor the badge to the marker's bottom edge so
+              // the pointer tip sits on the train's position.
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 Container(
+                  constraints: BoxConstraints(maxWidth: 204 * scale),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   decoration: BoxDecoration(
-                    color: effectiveColor,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white, width: 2),
+                    gradient: tierGradient,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Colors.white, width: 1.8),
                     boxShadow: const [
                       BoxShadow(
-                        color: Colors.black38,
+                        color: Colors.black26,
                         blurRadius: 5,
                         offset: Offset(0, 2),
                       ),
@@ -1020,57 +1114,117 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Transform.rotate(
-                        angle: bearingRad,
-                        child: const Icon(
-                          Icons.navigation,
-                          color: Colors.white,
-                          size: 13,
+                      TweenAnimationBuilder<double>(
+                        tween: Tween<double>(end: bearingRad),
+                        duration: const Duration(milliseconds: 500),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, angle, _) => Transform.rotate(
+                          angle: angle,
+                          child: Icon(
+                            Icons.navigation,
+                            color: onTier,
+                            size: 13 * scale,
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 3),
+                      const SizedBox(width: 4),
                       Flexible(
                         child: Text(
                           label,
                           maxLines: 1,
+                          softWrap: false,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 12.5 * scale,
-                            fontWeight: FontWeight.bold,
+                            color: onTier,
+                            fontSize: 12 * scale,
+                            fontWeight: FontWeight.w800,
+                            height: 1.15,
                           ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 2),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.88),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: effectiveColor, width: 2),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Colors.black45,
-                        blurRadius: 6,
-                        offset: Offset(0, 3),
+                // Gap holds the orbiting direction arrow so it
+                // never covers the name pill above it.
+                SizedBox(height: 14 * scale),
+                Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    // Positioned (not in flow) so the wide pulse
+                    // ring never inflates the marker's layout.
+                    if (verifiedGps)
+                      Positioned(
+                        left: -badgeSize * 0.3,
+                        top: -badgeSize * 0.3,
+                        width: badgeSize * 1.6,
+                        height: badgeSize * 1.6,
+                        child: _PulseRing(
+                          color: tier,
+                          size: badgeSize * 1.6,
+                          animate: animatePulse,
+                        ),
                       ),
-                    ],
-                  ),
-                  child: estimated
-                      ? ColorFiltered(
-                          colorFilter:
-                              const ColorFilter.matrix(_greyMatrix),
-                          child: trainImage,
-                        )
-                      : trainImage,
+                    if (estimated)
+                      Container(
+                        width: badgeSize + 9,
+                        height: badgeSize + 9,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: tier.withValues(alpha: 0.4),
+                            width: 1.6,
+                          ),
+                        ),
+                      ),
+                    Container(
+                      width: badgeSize,
+                      height: badgeSize,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        gradient: tierGradient,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black26,
+                            blurRadius: 5,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Container(
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: estimated
+                            ? ColorFiltered(
+                                colorFilter:
+                                    const ColorFilter.matrix(_greyMatrix),
+                                child: trainImage,
+                              )
+                            : trainImage,
+                      ),
+                    ),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween<double>(end: bearingRad),
+                      duration: const Duration(milliseconds: 500),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, angle, _) => directionArrow(angle),
+                    ),
+                  ],
+                ),
+                Icon(
+                  Icons.arrow_drop_down,
+                  size: 15 * scale,
+                  color: tier,
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1114,22 +1268,26 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
       ];
       if (pts.length < 2) return;
       final key = '${pts.first.latitude}_${pts.last.latitude}_${pts.length}';
-      // Concept glow (v2.14.0): soft green halo + gold casing so
-      // routes glow on the dark basemap, deep-green core on top.
+      // Layered premium rail line (v2.18.0 graphics): a soft
+      // emerald glow under a gold casing and a deep-green core,
+      // all widening gently with zoom so the route stays the
+      // brightest thing on every tile style.
+      final core = _railCoreWidth;
+      final glowT = ((_mapZoom - 6) / 6).clamp(0.0, 1.0);
       lines.add(Polyline(
         points: pts,
-        color: const Color(0xFF2ECC71).withOpacity(0.22),
-        strokeWidth: 11,
+        color: const Color(0xFF34D399).withValues(alpha: 0.16 + 0.08 * glowT),
+        strokeWidth: core * 3.4,
       ));
       lines.add(Polyline(
         points: pts,
-        color: const Color(0xFFC9A227).withOpacity(0.85),
-        strokeWidth: 5.5,
+        color: AppColors.gold500.withValues(alpha: 0.9),
+        strokeWidth: core + 2.2,
       ));
       lines.add(Polyline(
         points: pts,
-        color: const Color(0xFF1B4332),
-        strokeWidth: 3.2,
+        color: AppColors.green700,
+        strokeWidth: core,
       ));
       // Bridge segments in gold on top.
       final coordStopIndexes = <int>[
@@ -1149,8 +1307,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         }
         lines.add(Polyline(
           points: bridgePts,
-          color: const Color(0xFFC9A227),
-          strokeWidth: 4.5,
+          color: AppColors.gold400,
+          strokeWidth: core + 1.4,
         ));
       }
       // Travelled portion dimmed: stops before the nearest
@@ -1169,8 +1327,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         if (nearest > 0) {
           lines.add(Polyline(
             points: pts.sublist(0, nearest + 1),
-            color: Colors.grey.withOpacity(0.55),
-            strokeWidth: 3.2,
+            color: Colors.grey.withValues(alpha: 0.45),
+            strokeWidth: core,
           ));
         }
       }
@@ -1195,37 +1353,45 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   /// Whole-network rail lines (v2.18.0): every operational line in
   /// Bangladesh, drawn under the running-train routes so the full
   /// network is visible even where no train runs right now.
+  /// Kept deliberately quiet (v2.18.0 graphics) so the bright
+  /// running routes always win the eye.
   List<Polyline> _networkPolylines() {
     final layers = _layers;
     if (layers == null || !_showRail) return const [];
+    final t = ((_mapZoom - 6) / 6).clamp(0.0, 1.0);
     return [
       for (final line in layers.railLines)
         Polyline(
           points: line.points,
           color: line.usage == 'main'
-              ? const Color(0xFF1B4332).withOpacity(0.75)
-              : const Color(0xFF40916C).withOpacity(0.65),
-          strokeWidth: line.usage == 'main' ? 2.2 : 1.6,
+              ? const Color(0xFF2F5D46).withValues(alpha: 0.55)
+              : const Color(0xFF6B8F71).withValues(alpha: 0.45),
+          strokeWidth: line.usage == 'main' ? 1.4 + 0.6 * t : 1.1 + 0.4 * t,
         ),
     ];
   }
 
-  /// National highways for context (v2.18.0).
+  /// National highways for context (v2.18.0): warm-grey and
+  /// thin (v2.18.0 graphics) so roads orient the eye without
+  /// competing with the rail lines above them.
   List<Polyline> _roadPolylines() {
     final layers = _layers;
     if (layers == null || !_showRoads) return const [];
+    final t = ((_mapZoom - 6) / 6).clamp(0.0, 1.0);
     return [
       for (final road in layers.roads)
         Polyline(
           points: road.points,
-          color: const Color(0xFFF4A261).withOpacity(0.55),
-          strokeWidth: road.roadClass == 'motorway' ? 2.4 : 1.6,
+          color: const Color(0xFFB8A88F).withValues(alpha: 0.38),
+          strokeWidth:
+              road.roadClass == 'motorway' ? 1.3 + 0.5 * t : 0.9 + 0.3 * t,
         ),
     ];
   }
 
-  /// Bridge markers (v2.18.0): gold pins for major river bridges,
-  /// smaller pins for other named bridges; tap opens details.
+  /// Bridge markers (v2.18.0): sky-blue deck badges for river
+  /// bridges (v2.18.0 graphics) — major bridges get a gold
+  /// outer ring; tap opens details.
   List<Marker> _bridgeMarkers(AppStrings strings, String lang) {
     final layers = _layers;
     if (layers == null || !_showBridges) return const [];
@@ -1234,20 +1400,40 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         if (b.major || _mapZoom >= 9)
           Marker(
             point: b.point,
-            width: b.major ? 30 : 20,
-            height: b.major ? 30 : 20,
+            width: b.major ? 34 : 24,
+            height: b.major ? 26 : 20,
             child: GestureDetector(
               onTap: () => _showBridgeSheet(b, strings, lang),
               child: Container(
+                padding: EdgeInsets.all(b.major ? 2 : 0),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFC9A227),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
+                  color: b.major ? AppColors.gold400 : Colors.transparent,
+                  borderRadius: BorderRadius.circular(9),
+                  boxShadow: b.major
+                      ? const [
+                          BoxShadow(
+                            color: Colors.black26,
+                            blurRadius: 4,
+                            offset: Offset(0, 2),
+                          ),
+                        ]
+                      : null,
                 ),
-                child: Icon(
-                  Icons.waves,
-                  size: b.major ? 16 : 11,
-                  color: Colors.white,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF38BDF8), Color(0xFF0284C7)],
+                    ),
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(color: Colors.white, width: 1.6),
+                  ),
+                  child: Icon(
+                    Icons.waves,
+                    size: b.major ? 15 : 11,
+                    color: Colors.white,
+                  ),
                 ),
               ),
             ),
@@ -1287,7 +1473,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   }
 
   /// Level-crossing markers (v2.18.0), shown when zoomed in so
-  /// the country view stays readable.
+  /// the country view stays readable: small amber warning
+  /// badges (v2.18.0 graphics), distinct from the blue bridges.
   List<Marker> _crossingMarkers() {
     final layers = _layers;
     if (layers == null || !_showCrossings || _mapZoom < 11) return const [];
@@ -1295,79 +1482,121 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
       for (final c in layers.crossings)
         Marker(
           point: c.point,
-          width: 16,
-          height: 16,
+          width: 19,
+          height: 19,
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: const Color(0xFFFFF7ED),
               shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFFD35400), width: 1.6),
+              border: Border.all(color: const Color(0xFFD97706), width: 2),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black26,
+                  blurRadius: 3,
+                  offset: Offset(0, 1),
+                ),
+              ],
             ),
-            child: const Icon(Icons.warning_amber,
-                size: 10, color: Color(0xFFD35400)),
+            child: const Icon(
+              Icons.warning_amber_rounded,
+              size: 11,
+              color: Color(0xFFB45309),
+            ),
           ),
         ),
     ];
   }
 
-  /// Junction stations (v2.18.0): gold-ring markers with names —
-  /// the network's interchange points, from the verified dataset.
+  /// Junction stations (v2.18.0): gold diamond markers with
+  /// names (v2.18.0 graphics) — the network's interchange
+  /// points, from the verified dataset. Names appear only
+  /// from zoom 9 so the country view stays uncluttered.
   List<Marker> _junctionMarkers(String lang) {
     final layers = _layers;
     if (layers == null || !_showJunctions || _mapZoom < 7.5) return const [];
+    final showLabel = _mapZoom >= 9;
     final out = <Marker>[];
     for (final s in _allStations) {
       if (!s.hasCoordinates) continue;
       final meta = layers.stationMeta[s.id];
       if (meta == null || !meta.junction) continue;
+      final diamond = Transform.rotate(
+        angle: math.pi / 4,
+        child: Container(
+          width: 13,
+          height: 13,
+          decoration: BoxDecoration(
+            gradient: AppColors.goldGradient,
+            borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: Colors.white, width: 1.8),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black26,
+                blurRadius: 3,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          child: Center(
+            child: Container(
+              width: 4,
+              height: 4,
+              decoration: const BoxDecoration(
+                color: AppColors.green900,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ),
+      );
       out.add(Marker(
         point: LatLng(s.lat!, s.lng!),
-        width: _mapZoom >= 9 ? 120 : 22,
-        height: _mapZoom >= 9 ? 34 : 22,
+        width: showLabel ? 124 : 22,
+        // Room for the label at large system text sizes.
+        height: showLabel ? 48 : 22,
+        alignment: Alignment.bottomCenter,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => _openStationBoard(s.slug),
-          child: _mapZoom >= 9
+          child: showLabel
               ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFC9A227),
-                      borderRadius: BorderRadius.circular(7),
-                      border: Border.all(color: Colors.white, width: 1),
-                    ),
-                    child: Text(
-                      s.nameFor(lang),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Container(
+                      constraints: const BoxConstraints(maxWidth: 118),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.green900.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.gold400, width: 1),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black26,
+                            blurRadius: 3,
+                            offset: Offset(0, 1),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        s.nameFor(lang),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.gold100,
+                          height: 1.15,
+                        ),
                       ),
                     ),
-                  ),
-                  Container(
-                    width: 11,
-                    height: 11,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFC9A227),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
-                    ),
-                  ),
-                ],
-              )
-              : Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFC9A227),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                  ),
-                ),
+                    const SizedBox(height: 2),
+                    diamond,
+                  ],
+                )
+              : Center(child: diamond),
         ),
       ));
     }
@@ -1380,66 +1609,94 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     Navigator.pushNamed(context, '/station-board', arguments: slug);
   }
 
-  /// Station dots + names along the drawn lines (v2.7.0).
+  /// Station dots + names along the drawn lines (v2.7.0):
+  /// small white dots with a green core (v2.18.0 graphics);
+  /// names appear only from zoom 10.5 so busy areas stay
+  /// readable at country and district zooms.
   List<Marker> _stationDotMarkers(String lang) {
     final out = <Marker>[];
     final seen = <String>{};
+    final showLabel = _mapZoom >= 10.5;
     void addStops(List<TrainStop> stops) {
       for (final s in stops) {
         if (!s.station.hasCoordinates) continue;
         if (!seen.add(s.station.slug)) continue;
         final point = LatLng(s.station.lat!, s.station.lng!);
+        final dot = Container(
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.green700, width: 2),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black26,
+                blurRadius: 2,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          child: Center(
+            child: Container(
+              width: 3,
+              height: 3,
+              decoration: const BoxDecoration(
+                color: AppColors.green700,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        );
         out.add(Marker(
           point: point,
-          width: _mapZoom >= 10 ? 110 : 14,
-          height: _mapZoom >= 10 ? 30 : 14,
+          width: showLabel ? 114 : 15,
+          // Room for the label at large system text sizes.
+          height: showLabel ? 40 : 15,
+          alignment: Alignment.bottomCenter,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _openStationBoard(s.station.slug),
-            child: _mapZoom >= 10
+            child: showLabel
                 ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 5, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.9),
-                        borderRadius: BorderRadius.circular(7),
-                        border: Border.all(
-                            color: const Color(0xFF1B4332), width: 1),
-                      ),
-                      child: Text(
-                        s.station.nameFor(lang),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1B4332),
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Container(
+                        constraints: const BoxConstraints(maxWidth: 108),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.95),
+                          borderRadius: BorderRadius.circular(8),
+                          border:
+                              Border.all(color: AppColors.green300, width: 1),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Colors.black26,
+                              blurRadius: 3,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          s.station.nameFor(lang),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.green900,
+                            height: 1.15,
+                          ),
                         ),
                       ),
-                    ),
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                            color: const Color(0xFF1B4332), width: 2),
-                      ),
-                    ),
-                  ],
-                )
-                : Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                          color: const Color(0xFF1B4332), width: 2),
-                    ),
-                  ),
+                      const SizedBox(height: 2),
+                      dot,
+                    ],
+                  )
+                : Center(child: dot),
           ),
         ));
       }
@@ -1454,33 +1711,271 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     return out;
   }
 
-  Widget _layerSwitch(String label, bool value, ValueChanged<bool> onChanged) {
-    return SwitchListTile(
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      title: Text(label, style: const TextStyle(fontSize: 13)),
-      value: value,
-      onChanged: onChanged,
+  /// Premium pill chip (v2.18.0 graphics) for layer toggles
+  /// and refresh modes: gold gradient when selected, quiet
+  /// surface otherwise. The label ellipsises inside a capped
+  /// width so large system text sizes wrap the row instead of
+  /// overflowing it.
+  Widget _premiumChip({
+    required IconData icon,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    bool onMap = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final fg = selected
+        ? AppColors.green900
+        : onMap
+            ? Colors.white
+            : scheme.onSurface;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: selected ? AppColors.goldGradient : null,
+            color: selected
+                ? null
+                : onMap
+                    ? AppColors.green900.withValues(alpha: 0.82)
+                    : scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected
+                  ? AppColors.gold600
+                  : onMap
+                      ? Colors.white.withValues(alpha: 0.35)
+                      : scheme.outlineVariant,
+              width: 1,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black26,
+                blurRadius: 4,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 230),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 16, color: fg),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: fg,
+                        height: 1.15,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _legendRow(Color color, String label) {
+  /// Uniform premium round map button (v2.18.0 graphics):
+  /// 46dp circle, hairline border, one soft shadow — the same
+  /// shape for layers, my-location and refresh on both
+  /// Android and iOS.
+  Widget _mapRoundButton({
+    required IconData icon,
+    required VoidCallback? onPressed,
+    String? tooltip,
+    bool active = false,
+    bool busy = false,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final button = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onPressed == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                onPressed();
+              },
+        child: Ink(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            gradient: active ? AppColors.goldGradient : null,
+            color: active ? null : scheme.surface.withValues(alpha: 0.96),
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: active ? AppColors.gold600 : scheme.outlineVariant,
+              width: 1,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black26,
+                blurRadius: 8,
+                offset: Offset(0, 3),
+              ),
+            ],
+          ),
+          child: busy
+              ? const Center(
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : Icon(
+                  icon,
+                  size: 22,
+                  color: active ? AppColors.green900 : scheme.primary,
+                ),
+        ),
+      ),
+    );
+    return tooltip == null ? button : Tooltip(message: tooltip, child: button);
+  }
+
+  /// Layer toggle chips (v2.18.0 graphics): the same premium
+  /// pills drive the overlay scroll row and the layers panel,
+  /// so both surfaces always agree.
+  List<Widget> _layerChips(AppStrings strings, {bool onMap = false}) {
+    return [
+      _premiumChip(
+        icon: Icons.train,
+        label: strings.get('layer_rail_lines'),
+        selected: _showRail,
+        onMap: onMap,
+        onTap: () => setState(() => _showRail = !_showRail),
+      ),
+      _premiumChip(
+        icon: Icons.location_on,
+        label: strings.get('layer_stations'),
+        selected: _showStations,
+        onMap: onMap,
+        onTap: () => setState(() => _showStations = !_showStations),
+      ),
+      _premiumChip(
+        icon: Icons.waves,
+        label: strings.get('layer_bridges'),
+        selected: _showBridges,
+        onMap: onMap,
+        onTap: () => setState(() => _showBridges = !_showBridges),
+      ),
+      _premiumChip(
+        icon: Icons.warning_amber_rounded,
+        label: strings.get('layer_crossings'),
+        selected: _showCrossings,
+        onMap: onMap,
+        onTap: () => setState(() => _showCrossings = !_showCrossings),
+      ),
+      _premiumChip(
+        icon: Icons.hub,
+        label: strings.get('layer_junctions'),
+        selected: _showJunctions,
+        onMap: onMap,
+        onTap: () => setState(() => _showJunctions = !_showJunctions),
+      ),
+      _premiumChip(
+        icon: Icons.alt_route,
+        label: strings.get('layer_roads'),
+        selected: _showRoads,
+        onMap: onMap,
+        onTap: () => setState(() => _showRoads = !_showRoads),
+      ),
+    ];
+  }
+
+  /// One legend row (v2.18.0 graphics): a swatch that mirrors
+  /// the real marker (dot, line, diamond or warning badge)
+  /// beside its meaning. Text wraps to two lines at large
+  /// system text sizes instead of overflowing the card.
+  Widget _legendRow(
+    Color color,
+    String label, {
+    bool line = false,
+    bool diamond = false,
+    IconData? icon,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    Widget swatch;
+    if (line) {
+      swatch = Container(
+        width: 20,
+        height: 5,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(3),
+          border: Border.all(color: AppColors.gold500, width: 1),
+        ),
+      );
+    } else if (diamond) {
+      swatch = Transform.rotate(
+        angle: math.pi / 4,
+        child: Container(
+          width: 11,
+          height: 11,
+          decoration: BoxDecoration(
+            gradient: AppColors.goldGradient,
+            borderRadius: BorderRadius.circular(2.5),
+            border: Border.all(color: Colors.white, width: 1.2),
+          ),
+        ),
+      );
+    } else {
+      swatch = Container(
+        width: 15,
+        height: 15,
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 1.5),
+          boxShadow: const [
+            BoxShadow(
+                color: Colors.black26, blurRadius: 2, offset: Offset(0, 1)),
+          ],
+        ),
+        child: icon == null ? null : Icon(icon, size: 9, color: Colors.white),
+      );
+    }
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      padding: const EdgeInsets.symmetric(vertical: 2.5),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 1.5),
+          SizedBox(width: 22, child: Center(child: swatch)),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
+                height: 1.2,
+              ),
             ),
           ),
-          const SizedBox(width: 6),
-          Text(label, style: const TextStyle(fontSize: 11.5)),
         ],
       ),
     );
@@ -1492,6 +1987,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   List<Marker> _clusteredTrainMarkers(AppStrings strings, String lang) {
     final entries = <({LatLng point, Marker marker})>[];
     final now = DateTime.now();
+    // Pulse rings are the only repeating animation on the map;
+    // past a dozen trains they pause (static ring instead) so
+    // mid-range phones keep a smooth frame rate.
+    final animatePulse = _reports.length + _estimated.length <= 14;
     for (final report in _reports) {
       final point = _displayPositions[report.train.slug] ??
           LatLng(report.position.lat, report.position.lng);
@@ -1503,9 +2002,10 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
           point: point,
           label:
               '${report.train.trainNumber} ${report.train.nameFor(lang)} • ${strings.get('passenger_gps')}',
-          color: const Color(0xFF1E8E3E),
+          color: stale ? _tierSingle : _tierLive,
           estimated: false,
           stale: stale,
+          animatePulse: animatePulse,
           bearingDeg: _bearings[report.train.slug] ?? 90,
           onTap: () => _selectLive(report),
         ),
@@ -1519,8 +2019,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
           point: point,
           label:
               '${est.train.trainNumber} ${est.train.nameFor(lang)} • ${strings.get('estimated')}',
-          color: Colors.grey.shade600,
+          color: _tierEstimated,
           estimated: true,
+          animatePulse: animatePulse,
           bearingDeg: _bearings[est.train.slug] ?? 90,
           onTap: () => _selectEstimated(est),
         ),
@@ -1552,15 +2053,19 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     return out;
   }
 
-  /// Cluster marker (v2.6.0) for low zooms: a count bubble
-  /// that zooms in when tapped.
+  /// Cluster marker (v2.6.0) for low zooms: a premium
+  /// gradient count badge (v2.18.0 graphics) — green-gold
+  /// ring, train glyph and a bold count — that zooms in when
+  /// tapped. The badge grows slightly with the count.
   Marker _clusterMarker(LatLng point, int count, List<LatLng> members) {
+    final size = 54.0 + (count.clamp(2, 24) - 2) * 0.7;
     return Marker(
       point: point,
-      width: 64,
-      height: 64,
+      width: size + 10,
+      height: size + 10,
       child: GestureDetector(
         onTap: () {
+          HapticFeedback.selectionClick();
           _mapController.fitCamera(
             CameraFit.bounds(
               bounds: LatLngBounds.fromPoints(members),
@@ -1568,26 +2073,59 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
             ),
           );
         },
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF1B4332),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 2.5),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black45,
-                blurRadius: 6,
-                offset: Offset(0, 3),
+        child: RepaintBoundary(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0.85, end: 1),
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            builder: (context, grow, child) =>
+                Transform.scale(scale: grow, child: child),
+            child: Container(
+              width: size,
+              height: size,
+              padding: const EdgeInsets.all(2.5),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black26,
+                    blurRadius: 6,
+                    offset: Offset(0, 3),
+                  ),
+                ],
               ),
-            ],
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            '$count',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 17,
-              fontWeight: FontWeight.bold,
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: AppColors.heroGradient,
+                  shape: BoxShape.circle,
+                  border: Border.fromBorderSide(
+                    BorderSide(color: AppColors.gold400, width: 1.8),
+                  ),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.train,
+                        size: 13,
+                        color: AppColors.gold300,
+                      ),
+                      Text(
+                        '$count',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -1601,10 +2139,16 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     final strings = appState.strings;
     final lang = appState.language;
     final mapType = appState.mapType;
-    final hasSelection =
-        _selectedLive != null || _selectedEstimated != null;
+    final hasSelection = _selectedLive != null || _selectedEstimated != null;
     // This device's own active share (amber "you are here" marker).
     final myReport = _store?.myActiveReport;
+    // Safe-area + dynamic-type inputs for the map overlays
+    // (v2.18.0 graphics): bottom overlays clear the iOS home
+    // indicator / Android gesture bar, and the segmented
+    // control drops its icons before labels can overflow.
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -1668,10 +2212,23 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               if (_routePoints.length > 1)
                 PolylineLayer(
                   polylines: [
+                    // Selected route (v2.18.0 graphics): soft
+                    // glow + white casing + coloured core, sized
+                    // with the same zoom curve as the rail lines.
+                    Polyline(
+                      points: _routePoints,
+                      color: appState.trainColor.withValues(alpha: 0.22),
+                      strokeWidth: _railCoreWidth * 2.8,
+                    ),
+                    Polyline(
+                      points: _routePoints,
+                      color: Colors.white.withValues(alpha: 0.85),
+                      strokeWidth: _railCoreWidth + 2,
+                    ),
                     Polyline(
                       points: _routePoints,
                       color: appState.trainColor,
-                      strokeWidth: 3,
+                      strokeWidth: _railCoreWidth,
                     ),
                   ],
                 ),
@@ -1711,6 +2268,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                       alignment: Alignment.bottomCenter,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -1718,36 +2276,59 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF1565C0),
-                              borderRadius: BorderRadius.circular(11),
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF42A5F5), Color(0xFF1565C0)],
+                              ),
+                              borderRadius: BorderRadius.circular(999),
                               border: Border.all(
                                 color: Colors.white,
                                 width: 1.5,
                               ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 4,
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
                             ),
                             child: Text(
                               strings.get('my_location'),
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 11,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w800,
+                                height: 1.15,
                               ),
                             ),
                           ),
                           const SizedBox(height: 3),
                           Container(
+                            padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF1565C0),
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF42A5F5), Color(0xFF1565C0)],
+                              ),
                               shape: BoxShape.circle,
                               border: Border.all(
                                 color: Colors.white,
                                 width: 2,
                               ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 4,
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
                             ),
                             child: const Icon(
                               Icons.my_location,
                               color: Colors.white,
-                              size: 20,
+                              size: 18,
                             ),
                           ),
                         ],
@@ -1768,6 +2349,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                       alignment: Alignment.bottomCenter,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -1775,36 +2357,55 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.amber.shade700,
-                              borderRadius: BorderRadius.circular(11),
+                              gradient: AppColors.goldGradient,
+                              borderRadius: BorderRadius.circular(999),
                               border: Border.all(
                                 color: Colors.white,
                                 width: 1.5,
                               ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 4,
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
                             ),
                             child: Text(
                               strings.get('you_are_here'),
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: AppColors.green900,
                                 fontSize: 11,
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w800,
+                                height: 1.15,
                               ),
                             ),
                           ),
                           const SizedBox(height: 3),
                           Container(
+                            padding: const EdgeInsets.all(3),
                             decoration: BoxDecoration(
-                              color: Colors.amber.shade700,
+                              gradient: AppColors.goldGradient,
                               shape: BoxShape.circle,
                               border: Border.all(
                                 color: Colors.white,
                                 width: 2,
                               ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black26,
+                                  blurRadius: 4,
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
                             ),
                             child: const Icon(
                               Icons.person_pin_circle,
-                              color: Colors.white,
-                              size: 22,
+                              color: AppColors.green900,
+                              size: 20,
                             ),
                           ),
                         ],
@@ -1821,246 +2422,399 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               ),
             ],
           ),
-          // Marker legend (v2.6.0): what each colour means.
-          Positioned(
-            left: 12,
-            bottom: 12,
-            child: Card(
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _legendRow(const Color(0xFF1E8E3E),
-                        strings.get('legend_live')),
-                    _legendRow(const Color(0xFFD35400),
-                        strings.get('legend_stale')),
-                    _legendRow(Colors.grey.shade600,
-                        strings.get('legend_estimated')),
-                    _legendRow(const Color(0xFFC9A227),
-                        strings.get('legend_bridge')),
-                    _legendRow(const Color(0xFF1B4332),
-                        strings.get('legend_rail_line')),
-                    if (_layers != null && _showJunctions)
-                      _legendRow(const Color(0xFFC9A227),
-                          strings.get('legend_junction')),
-                    if (_layers != null && _showCrossings)
-                      _legendRow(const Color(0xFFD35400),
-                          strings.get('legend_crossing')),
+          // Marker legend (v2.6.0, premium card v2.18.0
+          // graphics): what each colour means, collapsible to a
+          // compact dot strip. Sits above the home-indicator /
+          // gesture-bar safe area, and steps aside while a
+          // train detail card owns the bottom of the screen.
+          if (!hasSelection)
+            Positioned(
+              left: 12,
+              bottom: 12 + bottomInset,
+              child: Container(
+                constraints: BoxConstraints(
+                  maxWidth: 292,
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.42,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.surface.withValues(alpha: 0.96),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.gold500.withValues(alpha: 0.55),
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black26,
+                      blurRadius: 10,
+                      offset: Offset(0, 4),
+                    ),
                   ],
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () =>
+                        setState(() => _legendExpanded = !_legendExpanded),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 7),
+                      child: _legendExpanded
+                          ? SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.palette_outlined,
+                                        size: 15,
+                                        color: AppColors.gold600,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          lang == 'bn'
+                                              ? 'রঙের অর্থ'
+                                              : 'Colour key',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: scheme.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      const Icon(
+                                        Icons.expand_less,
+                                        size: 17,
+                                        color: AppColors.gold600,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  _legendRow(
+                                      _tierLive, strings.get('legend_live')),
+                                  _legendRow(
+                                      _tierSingle, strings.get('legend_stale')),
+                                  _legendRow(_tierEstimated,
+                                      strings.get('legend_estimated')),
+                                  _legendRow(AppColors.green700,
+                                      strings.get('legend_rail_line'),
+                                      line: true),
+                                  _legendRow(const Color(0xFF0284C7),
+                                      strings.get('legend_bridge'),
+                                      icon: Icons.waves),
+                                  if (_layers != null && _showJunctions)
+                                    _legendRow(AppColors.gold500,
+                                        strings.get('legend_junction'),
+                                        diamond: true),
+                                  if (_layers != null && _showCrossings)
+                                    _legendRow(const Color(0xFFD97706),
+                                        strings.get('legend_crossing'),
+                                        icon: Icons.warning_amber_rounded),
+                                ],
+                              ),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final c in const [
+                                  _tierLive,
+                                  _tierSingle,
+                                  _tierEstimated,
+                                ]) ...[
+                                  Container(
+                                    width: 12,
+                                    height: 12,
+                                    decoration: BoxDecoration(
+                                      color: c,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                          color: Colors.white, width: 1.5),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                ],
+                                const Icon(
+                                  Icons.expand_more,
+                                  size: 17,
+                                  color: AppColors.gold600,
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-          // Map-type switcher (standard / satellite / hybrid / terrain).
+          // Map-type switcher (v2.18.0 graphics): premium pill
+          // segmented control. Icons drop out at large text
+          // sizes so labels keep room and never overflow.
           Positioned(
             top: 12,
             left: 12,
             right: 12,
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Row(
-                  children: MapType.values.map((type) {
-                    final selected = type == mapType;
-                    return Expanded(
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: scheme.surface.withValues(alpha: 0.96),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: AppColors.gold500.withValues(alpha: 0.5),
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Colors.black26,
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: MapType.values.map((type) {
+                  final selected = type == mapType;
+                  final icon = switch (type) {
+                    MapType.dark => Icons.dark_mode,
+                    MapType.standard => Icons.map,
+                    MapType.satellite => Icons.satellite_alt,
+                    MapType.hybrid => Icons.layers,
+                    MapType.terrain => Icons.terrain,
+                  };
+                  return Expanded(
+                    child: Material(
+                      color: Colors.transparent,
                       child: InkWell(
-                        onTap: () =>
-                            context.read<AppState>().setMapType(type),
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding:
-                              const EdgeInsets.symmetric(vertical: 8),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          context.read<AppState>().setMapType(type);
+                        },
+                        borderRadius: BorderRadius.circular(999),
+                        child: Ink(
+                          padding: const EdgeInsets.symmetric(
+                              vertical: 8, horizontal: 4),
                           decoration: BoxDecoration(
-                            color: selected
-                                ? Theme.of(context).colorScheme.primary
+                            gradient: selected ? AppColors.heroGradient : null,
+                            borderRadius: BorderRadius.circular(999),
+                            border: selected
+                                ? Border.all(color: AppColors.gold400, width: 1)
                                 : null,
-                            borderRadius: BorderRadius.circular(8),
                           ),
-                          child: Text(
-                            strings.get(type.labelKey),
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: selected ? Colors.white : null,
-                            ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (textScale < 1.35) ...[
+                                Icon(
+                                  icon,
+                                  size: 14,
+                                  color: selected
+                                      ? AppColors.gold300
+                                      : scheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  strings.get(type.labelKey),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.15,
+                                    color: selected
+                                        ? Colors.white
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    );
-                  }).toList(),
-                ),
+                    ),
+                  );
+                }).toList(),
               ),
             ),
           ),
+          // Layer toggle chips (v2.18.0 graphics): one smooth
+          // horizontal scroll row under the map-type control,
+          // gold when a layer is on.
+          if (_layers != null)
+            Positioned(
+              top: 62,
+              left: 12,
+              right: 12,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  children: [
+                    for (final chip in _layerChips(strings, onMap: true)) ...[
+                      chip,
+                      const SizedBox(width: 7),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           // Map controls (v2.18.0): layers, my location, refresh
-          // modes and voice announcements. The card renders even
-          // without the layers asset so refresh/voice controls are
-          // always reachable.
+          // modes and voice announcements. The panel renders
+          // even without the layers asset so refresh/voice
+          // controls are always reachable.
           Positioned(
-            top: 64,
+            // Slide up when the layer-chips row is absent.
+            top: _layers != null ? 106 : 64,
             right: 12,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                FloatingActionButton.small(
-                  heroTag: 'mapLayers',
-                  onPressed: () =>
-                      setState(() => _layersOpen = !_layersOpen),
-                  child: const Icon(Icons.layers),
+                _mapRoundButton(
+                  icon: Icons.layers,
+                  tooltip: strings.get('map_layers'),
+                  active: _layersOpen,
+                  onPressed: () => setState(() => _layersOpen = !_layersOpen),
                 ),
-                const SizedBox(height: 8),
-                FloatingActionButton.small(
-                  heroTag: 'myLocation',
+                const SizedBox(height: 9),
+                _mapRoundButton(
+                  icon: _showMyLocation
+                      ? Icons.my_location
+                      : Icons.location_searching,
                   tooltip: strings.get('my_location'),
+                  active: _showMyLocation,
+                  busy: _locating,
                   onPressed: _locating ? null : _toggleMyLocation,
-                  child: _locating
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                          _showMyLocation
-                              ? Icons.my_location
-                              : Icons.location_searching,
-                        ),
                 ),
                 if (_refreshMode == MapRefreshMode.manual) ...[
-                  const SizedBox(height: 8),
-                  FloatingActionButton.small(
-                    heroTag: 'manualRefresh',
+                  const SizedBox(height: 9),
+                  _mapRoundButton(
+                    icon: Icons.refresh,
                     tooltip: strings.get('refresh'),
                     onPressed: _load,
-                    child: const Icon(Icons.refresh),
                   ),
                 ],
                 if (_layersOpen)
-                  Card(
-                    child: SizedBox(
-                      width: 250,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxHeight: 520),
-                        child: SingleChildScrollView(
-                          child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                  left: 8, top: 6, bottom: 4),
-                              child: Text(
-                                strings.get('refresh_mode_title'),
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold),
+                  Container(
+                    margin: const EdgeInsets.only(top: 10),
+                    width: 276,
+                    decoration: BoxDecoration(
+                      color: scheme.surface.withValues(alpha: 0.98),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: AppColors.gold500.withValues(alpha: 0.5),
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Colors.black26,
+                          blurRadius: 14,
+                          offset: Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+                      ),
+                      child: SingleChildScrollView(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                    left: 4, top: 2, bottom: 6),
+                                child: Text(
+                                  strings.get('refresh_mode_title'),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w800),
+                                ),
                               ),
-                            ),
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 4),
-                              child: Wrap(
+                              Wrap(
                                 spacing: 6,
                                 runSpacing: 6,
                                 children: [
                                   for (final mode in MapRefreshMode.values)
-                                    ChoiceChip(
-                                      label: Text(
-                                        strings.get(mode.labelKey),
-                                        style: const TextStyle(fontSize: 12),
-                                      ),
+                                    _premiumChip(
+                                      icon: switch (mode) {
+                                        MapRefreshMode.fast => Icons.bolt,
+                                        MapRefreshMode.standard =>
+                                          Icons.timer_outlined,
+                                        MapRefreshMode.eco =>
+                                          Icons.eco_outlined,
+                                        MapRefreshMode.manual =>
+                                          Icons.touch_app_outlined,
+                                      },
+                                      label: strings.get(mode.labelKey),
                                       selected: mode == _refreshMode,
-                                      onSelected: (_) =>
-                                          _setRefreshMode(mode),
+                                      onTap: () => _setRefreshMode(mode),
                                     ),
                                 ],
                               ),
-                            ),
-                            if (_refreshMode == MapRefreshMode.eco)
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                    8, 6, 8, 2),
-                                child: Text(
-                                  strings.get('eco_data_note'),
-                                  style: const TextStyle(fontSize: 12),
+                              if (_refreshMode == MapRefreshMode.eco)
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(4, 8, 4, 2),
+                                  child: Text(
+                                    strings.get('eco_data_note'),
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
                                 ),
-                              ),
-                            if (_refreshMode == MapRefreshMode.manual)
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                    8, 6, 8, 2),
-                                child: Text(
-                                  strings.get('manual_refresh_hint'),
-                                  style: const TextStyle(fontSize: 12),
+                              if (_refreshMode == MapRefreshMode.manual)
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(4, 8, 4, 2),
+                                  child: Text(
+                                    strings.get('manual_refresh_hint'),
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
                                 ),
-                              ),
-                            SwitchListTile(
-                              dense: true,
-                              contentPadding:
-                                  const EdgeInsets.symmetric(horizontal: 8),
-                              title: Text(
-                                strings.get('voice_announce'),
-                                style: const TextStyle(fontSize: 13),
-                              ),
-                              subtitle: Text(
-                                '${strings.get('ai_voice_label')} · '
-                                '${strings.get('voice_announce_note')}',
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                              value: _voiceOn,
-                              onChanged: _setVoiceOn,
-                            ),
-                            if (_layers != null) ...[
-                              const Divider(height: 8),
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                    left: 8, top: 2, bottom: 2),
-                                child: Text(
-                                  strings.get('map_layers'),
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.bold),
+                              SwitchListTile(
+                                dense: true,
+                                contentPadding:
+                                    const EdgeInsets.symmetric(horizontal: 4),
+                                secondary: const Icon(Icons.volume_up_outlined,
+                                    color: AppColors.gold600),
+                                title: Text(
+                                  strings.get('voice_announce'),
+                                  style: const TextStyle(fontSize: 13),
                                 ),
+                                subtitle: Text(
+                                  '${strings.get('ai_voice_label')} · '
+                                  '${strings.get('voice_announce_note')}',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                value: _voiceOn,
+                                onChanged: _setVoiceOn,
                               ),
-                              _layerSwitch(
-                                strings.get('layer_rail_lines'),
-                                _showRail,
-                                (v) => setState(() => _showRail = v),
-                              ),
-                              _layerSwitch(
-                                strings.get('layer_stations'),
-                                _showStations,
-                                (v) => setState(() => _showStations = v),
-                              ),
-                              _layerSwitch(
-                                strings.get('layer_junctions'),
-                                _showJunctions,
-                                (v) => setState(() => _showJunctions = v),
-                              ),
-                              _layerSwitch(
-                                strings.get('layer_bridges'),
-                                _showBridges,
-                                (v) => setState(() => _showBridges = v),
-                              ),
-                              _layerSwitch(
-                                strings.get('layer_crossings'),
-                                _showCrossings,
-                                (v) => setState(() => _showCrossings = v),
-                              ),
-                              _layerSwitch(
-                                strings.get('layer_roads'),
-                                _showRoads,
-                                (v) => setState(() => _showRoads = v),
-                              ),
+                              if (_layers != null) ...[
+                                const Divider(height: 10),
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                      left: 4, top: 2, bottom: 6),
+                                  child: Text(
+                                    strings.get('map_layers'),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w800),
+                                  ),
+                                ),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: _layerChips(strings),
+                                ),
+                                const SizedBox(height: 4),
+                              ],
                             ],
-                          ],
-                        ),
                           ),
                         ),
                       ),
@@ -2069,21 +2823,25 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               ],
             ),
           ),
-          // Live-count glass chip (v2.13.1): live passenger reports
-          // vs timetable estimates, always labelled separately.
+          // Live-count glass chip (v2.13.1): live passenger
+          // reports vs timetable estimates, always labelled
+          // separately. Width-capped so long labels ellipsise
+          // at large text sizes instead of pushing off-screen.
           Positioned(
-            top: 64,
+            top: _layers != null ? 106 : 64,
             left: 12,
             child: Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width - 96,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
-                color: const Color(0xFF0B3D26).withValues(alpha: 0.88),
+                gradient: AppColors.heroGradient,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: const Color(0xFFC9A227)),
+                border: Border.all(color: AppColors.gold400),
                 boxShadow: const [
                   BoxShadow(
-                    color: Colors.black38,
+                    color: Colors.black26,
                     blurRadius: 10,
                     offset: Offset(0, 4),
                   ),
@@ -2092,19 +2850,24 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (_reports
-                      .any((r) => r.isActiveAt(DateTime.now())))
+                  if (_reports.any((r) => r.isActiveAt(DateTime.now())))
                     const LivePulseDot(size: 8)
                   else
                     const Icon(Icons.schedule,
-                        size: 16, color: Color(0xFFE3B341)),
+                        size: 16, color: AppColors.gold300),
                   const SizedBox(width: 6),
-                  Text(
-                    '${context.read<AppState>().formatNumber(_reports.where((r) => r.isActiveAt(DateTime.now())).length)} ${strings.get('live_reports_now')} · ${context.read<AppState>().formatNumber(_estimated.length)} ${strings.get('legend_estimated')}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
+                  Flexible(
+                    child: Text(
+                      '${context.read<AppState>().formatNumber(_reports.where((r) => r.isActiveAt(DateTime.now())).length)} ${strings.get('live_reports_now')} · ${context.read<AppState>().formatNumber(_estimated.length)} ${strings.get('legend_estimated')}',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.15,
+                      ),
                     ),
                   ),
                 ],
@@ -2112,11 +2875,13 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
             ),
           ),
           // Offline notice + retry, when tiles fail to load.
+          // Below the chips/live-count rows and clear of the
+          // round control buttons on the right.
           if (_tilesFailed)
             Positioned(
-              top: 64,
+              top: 150,
               left: 12,
-              right: 12,
+              right: 76,
               child: Card(
                 color: Colors.amber.shade100,
                 child: Padding(
@@ -2146,9 +2911,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
             ),
           if (_loading)
             const Center(child: CircularProgressIndicator())
-          else if (_error != null &&
-              _reports.isEmpty &&
-              _estimated.isEmpty)
+          else if (_error != null && _reports.isEmpty && _estimated.isEmpty)
             Center(
               child: Card(
                 margin: const EdgeInsets.all(32),
@@ -2173,7 +2936,8 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
             Positioned(
               left: 16,
               right: 16,
-              bottom: 24,
+              // Clear of the legend card and the bottom safe area.
+              bottom: (_legendExpanded ? 204 : 64) + bottomInset,
               child: Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -2192,8 +2956,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
                       ),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
-                        onPressed: () =>
-                            Navigator.pushNamed(context, '/share'),
+                        onPressed: () => Navigator.pushNamed(context, '/share'),
                         icon: const Icon(Icons.share_location),
                         label: Text(strings.get('share_location')),
                       ),
@@ -2205,32 +2968,42 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
           // Sharing session banner with the big stop button,
           // shown only while this device is sharing (Phase গ).
           const Positioned(
-            top: 76,
+            top: 206,
             left: 12,
-            right: 12,
+            right: 76,
             child: StopSharingBanner(),
           ),
           // Disclaimer footer, when markers are shown but nothing is
           // selected: live positions are user-reported, not official.
-          if (!hasSelection &&
-              (_reports.isNotEmpty || _estimated.isNotEmpty))
+          if (!hasSelection && (_reports.isNotEmpty || _estimated.isNotEmpty))
             Positioned(
-              left: 0,
-              right: 0,
-              bottom: 8,
-              child: Center(
+              left: 12,
+              right: 12,
+              bottom: 8 + bottomInset,
+              child: Align(
+                alignment: Alignment.centerRight,
                 child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.52,
+                  ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.85),
-                    borderRadius: BorderRadius.circular(10),
+                    color: scheme.surface.withValues(alpha: 0.88),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: scheme.outlineVariant),
                   ),
                   child: Text(
                     strings.userReportedBadge,
-                    style: const TextStyle(fontSize: 11),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ),
@@ -2273,12 +3046,24 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
       pos,
     );
     const dirsEn = [
-      'north', 'north-east', 'east', 'south-east',
-      'south', 'south-west', 'west', 'north-west',
+      'north',
+      'north-east',
+      'east',
+      'south-east',
+      'south',
+      'south-west',
+      'west',
+      'north-west',
     ];
     const dirsBn = [
-      'উত্তরে', 'উত্তর-পূর্বে', 'পূর্বে', 'দক্ষিণ-পূর্বে',
-      'দক্ষিণে', 'দক্ষিণ-পশ্চিমে', 'পশ্চিমে', 'উত্তর-পশ্চিমে',
+      'উত্তরে',
+      'উত্তর-পূর্বে',
+      'পূর্বে',
+      'দক্ষিণ-পূর্বে',
+      'দক্ষিণে',
+      'দক্ষিণ-পশ্চিমে',
+      'পশ্চিমে',
+      'উত্তর-পশ্চিমে',
     ];
     final idx = (((bearing + 360) % 360) / 45).round() % 8;
     return (
@@ -2310,9 +3095,11 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     }
     if (nextName == null) return const SizedBox.shrink();
     return Positioned(
-      top: 112,
+      // Below the chips + live-count rows, clear of the round
+      // control buttons on the right (v2.18.0 graphics).
+      top: 150,
       left: 16,
-      right: 16,
+      right: 76,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
@@ -2418,8 +3205,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
     final basis = progressBasis(progress);
     final basisText = basis == ProgressBasis.distance
         ? strings.get('progress_basis_distance', {
-            'covered':
-                fmtNum((progress.distanceCoveredKm ?? 0).round()),
+            'covered': fmtNum((progress.distanceCoveredKm ?? 0).round()),
             'total': fmtNum((progress.totalDistanceKm ?? 0).round()),
           })
         : strings.get('progress_basis_stops', {
@@ -2561,8 +3347,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
           final eta = scheduled.add(
             Duration(minutes: evidence.delay ?? 0),
           );
-          reachText =
-              '${strings.get('train_reaches_station', {'station': nearest.stop.station.nameFor(lang)})}: '
+          reachText = '${strings.get('train_reaches_station', {
+                'station': nearest.stop.station.nameFor(lang)
+              })}: '
               '${_etaText(strings, eta, evidence.uncertainty, evidence.gpsValidated)}';
         }
       }
@@ -2599,14 +3386,14 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
         (live != null
             ? LatLng(live.position.lat, live.position.lng)
             : est?.position);
-    final nearest =
-        pos != null ? _nearestStop(stops, pos, lang) : null;
+    final nearest = pos != null ? _nearestStop(stops, pos, lang) : null;
     final fmtNum = context.read<AppState>().formatNumber;
 
     return Positioned(
       left: 12,
       right: 12,
-      bottom: 12,
+      // Above the home-indicator / gesture-bar safe area.
+      bottom: 12 + MediaQuery.paddingOf(context).bottom,
       child: Container(
         decoration: BoxDecoration(
           color: const Color(0xF20B3D26),
@@ -2626,150 +3413,153 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
           ),
           child: SingleChildScrollView(
             child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: DefaultTextStyle(
-            style: const TextStyle(color: Colors.white),
-            child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.train, color: Color(0xFFE3B341)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${train.nameFor(lang)} ${train.trainNumber}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
+              padding: const EdgeInsets.all(16),
+              child: DefaultTextStyle(
+                style: const TextStyle(color: Colors.white),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.train, color: Color(0xFFE3B341)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${train.nameFor(lang)} ${train.trainNumber}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: Colors.white70),
+                          tooltip: strings.get('close'),
+                          onPressed: _clearSelection,
+                        ),
+                      ],
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white70),
-                    tooltip: strings.get('close'),
-                    onPressed: _clearSelection,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              // Source tier + age + sharer count (v2.18.0): every
-              // position says where it came from. Estimates show
-              // the timetable basis instead of an age.
-              Builder(
-                builder: (context) {
-                  final selected = _selectedProgress(stops);
-                  final evidence = selected == null
-                      ? null
-                      : _delayEvidence(
-                          stops,
-                          selected.progress,
-                          selected.journeyDate,
+                    const SizedBox(height: 8),
+                    // Source tier + age + sharer count (v2.18.0): every
+                    // position says where it came from. Estimates show
+                    // the timetable basis instead of an age.
+                    Builder(
+                      builder: (context) {
+                        final selected = _selectedProgress(stops);
+                        final evidence = selected == null
+                            ? null
+                            : _delayEvidence(
+                                stops,
+                                selected.progress,
+                                selected.journeyDate,
+                              );
+                        return SourceTierBadge(
+                          slug: train.slug,
+                          hasGps: live != null,
+                          routeValidated: evidence?.gpsValidated ?? false,
+                          reportedAt: live?.position.reportedAt,
+                          onDark: true,
                         );
-                  return SourceTierBadge(
-                    slug: train.slug,
-                    hasGps: live != null,
-                    routeValidated: evidence?.gpsValidated ?? false,
-                    reportedAt: live?.position.reportedAt,
-                    onDark: true,
-                  );
-                },
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    if (nearest != null)
+                      Text(
+                        '${strings.get('position')}: '
+                        '${nearest.stop.station.nameFor(lang)} '
+                        '${strings.get('from_here')} '
+                        '${fmtNum(nearest.km.round())} ${strings.get('km')} '
+                        '${nearest.direction}',
+                      ),
+                    _journeyProgressBlock(strings, lang, stops),
+                    if (pos != null)
+                      _myPositionBlock(strings, lang, stops, pos),
+                    if (live != null) ...[
+                      if (reported != null)
+                        Text('${strings.get('reported_at')}: $reported'),
+                    ] else if (est != null) ...[
+                      Text(
+                        strings.get('estimated_marker_note'),
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 12),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () => Navigator.pushNamed(
+                              context,
+                              '/share',
+                              arguments: train.slug,
+                            ),
+                            child: Text(strings.get('im_inside_train')),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Color(0xFFC9A227)),
+                            ),
+                            onPressed: () => Navigator.pushNamed(
+                              context,
+                              '/train',
+                              arguments: train.slug,
+                            ),
+                            child: Text(strings.get('view_train')),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Color(0xFFC9A227)),
+                        ),
+                        onPressed: () => Navigator.pushNamed(
+                          context,
+                          '/journey',
+                          arguments: train.slug,
+                        ),
+                        icon: const Icon(Icons.timeline),
+                        label: Text(strings.get('journey_progress')),
+                      ),
+                    ),
+                    if (_routePoints.length > 1) ...[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Color(0xFFC9A227)),
+                          ),
+                          onPressed:
+                              _fullRouteMode ? _exitFullRoute : _showFullRoute,
+                          icon: Icon(
+                            _fullRouteMode ? Icons.close : Icons.route,
+                          ),
+                          label: Text(
+                            strings.get(
+                              _fullRouteMode
+                                  ? 'exit_full_route'
+                                  : 'show_full_route',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-              if (nearest != null)
-                Text(
-                  '${strings.get('position')}: '
-                  '${nearest.stop.station.nameFor(lang)} '
-                  '${strings.get('from_here')} '
-                  '${fmtNum(nearest.km.round())} ${strings.get('km')} '
-                  '${nearest.direction}',
-                ),
-              _journeyProgressBlock(strings, lang, stops),
-              if (pos != null) _myPositionBlock(strings, lang, stops, pos),
-              if (live != null) ...[
-                if (reported != null)
-                  Text('${strings.get('reported_at')}: $reported'),
-              ] else if (est != null) ...[
-                Text(
-                  strings.get('estimated_marker_note'),
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-              ],
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.pushNamed(
-                        context,
-                        '/share',
-                        arguments: train.slug,
-                      ),
-                      child: Text(strings.get('im_inside_train')),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Color(0xFFC9A227)),
-                      ),
-                      onPressed: () => Navigator.pushNamed(
-                        context,
-                        '/train',
-                        arguments: train.slug,
-                      ),
-                      child: Text(strings.get('view_train')),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: Color(0xFFC9A227)),
-                  ),
-                  onPressed: () => Navigator.pushNamed(
-                    context,
-                    '/journey',
-                    arguments: train.slug,
-                  ),
-                  icon: const Icon(Icons.timeline),
-                  label: Text(strings.get('journey_progress')),
-                ),
-              ),
-              if (_routePoints.length > 1) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: const BorderSide(color: Color(0xFFC9A227)),
-                    ),
-                    onPressed: _fullRouteMode ? _exitFullRoute : _showFullRoute,
-                    icon: Icon(
-                      _fullRouteMode ? Icons.close : Icons.route,
-                    ),
-                    label: Text(
-                      strings.get(
-                        _fullRouteMode
-                            ? 'exit_full_route'
-                            : 'show_full_route',
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-            ),
-          ),
             ),
           ),
         ),
@@ -2778,13 +3568,23 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
   }
 }
 
-/// Pulsing ring behind a live train marker (v2.6.0) so live
-/// trains stand out at a glance on any tile style.
+/// Pulsing ring behind a verified-GPS train marker (v2.6.0,
+/// softened v2.18.0 graphics): two faint expanding rings so
+/// live trains stand out at a glance on any tile style. The
+/// animation is a single repeating controller driving plain
+/// bordered circles — no blur or backdrop effects — so it
+/// stays smooth on Android and iOS alike, and it freezes to
+/// a static ring when [animate] is off (crowded maps).
 class _PulseRing extends StatefulWidget {
-  const _PulseRing({required this.color, required this.size});
+  const _PulseRing({
+    required this.color,
+    required this.size,
+    this.animate = true,
+  });
 
   final Color color;
   final double size;
+  final bool animate;
 
   @override
   State<_PulseRing> createState() => _PulseRingState();
@@ -2794,8 +3594,24 @@ class _PulseRingState extends State<_PulseRing>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  )..repeat();
+    duration: const Duration(milliseconds: 1800),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) _controller.repeat();
+  }
+
+  @override
+  void didUpdateWidget(_PulseRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animate && !_controller.isAnimating) {
+      _controller.repeat();
+    } else if (!widget.animate && _controller.isAnimating) {
+      _controller.stop();
+    }
+  }
 
   @override
   void dispose() {
@@ -2803,22 +3619,51 @@ class _PulseRingState extends State<_PulseRing>
     super.dispose();
   }
 
+  Widget _ring(double phase, double maxAlpha) {
+    final s = widget.size * (0.55 + 0.45 * phase);
+    return Container(
+      width: s,
+      height: s,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: widget.color.withValues(alpha: 0.05 * (1 - phase)),
+        border: Border.all(
+          color: widget.color.withValues(alpha: maxAlpha * (1 - phase)),
+          width: 2.5,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (!widget.animate) {
+      return Container(
+        width: widget.size * 0.8,
+        height: widget.size * 0.8,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: widget.color.withValues(alpha: 0.06),
+          border: Border.all(
+            color: widget.color.withValues(alpha: 0.45),
+            width: 2,
+          ),
+        ),
+      );
+    }
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
         final t = _controller.value;
-        final s = widget.size * (0.55 + 0.45 * t);
-        return Container(
-          width: s,
-          height: s,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: widget.color.withOpacity(0.75 * (1 - t)),
-              width: 3,
-            ),
+        return SizedBox(
+          width: widget.size,
+          height: widget.size,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              _ring((t + 0.5) % 1.0, 0.35),
+              _ring(t, 0.6),
+            ],
           ),
         );
       },

@@ -68,6 +68,7 @@ class TrainTrackerApp extends StatelessWidget {
       theme: AppTheme.lightWith(appState.accentName),
       darkTheme: AppTheme.darkWith(appState.accentName),
       themeMode: appState.themeMode,
+      scrollBehavior: const PremiumScrollBehavior(),
       locale: appState.locale,
       supportedLocales: const [Locale('en'), Locale('bn')],
       localizationsDelegates: const [

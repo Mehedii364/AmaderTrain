@@ -300,8 +300,10 @@ void main() {
 
     testWidgets('estimate shows timetable basis, no age', (tester) async {
       await pumpBadge(tester, hasGps: false, routeValidated: false);
-      expect(find.text('Estimated'), findsOneWidget);
+      // v2.18.0 graphics: the basis IS the label for estimates —
+      // one pill reading "Timetable estimate", no age text.
       expect(find.text('Timetable estimate'), findsOneWidget);
+      expect(find.textContaining('min ago'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 

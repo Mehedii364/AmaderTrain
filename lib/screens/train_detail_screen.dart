@@ -31,7 +31,6 @@ import '../services/local_data_service.dart';
 import '../services/punctuality_service.dart' as punct;
 import '../services/smart_alert_service.dart';
 import '../services/vote_service.dart';
-import '../widgets/coach_strip.dart';
 import '../widgets/crowd_card.dart';
 import '../widgets/delay_prediction_card.dart';
 import '../widgets/empty_state.dart';
@@ -43,7 +42,6 @@ import '../widgets/photo_report_card.dart';
 import '../widgets/position_source_badge.dart';
 import '../widgets/position_vote_row.dart';
 import '../widgets/coach_position_guide.dart';
-import '../widgets/platform_diagram.dart';
 import '../widgets/rating_card.dart';
 import '../widgets/scenic_spots_card.dart';
 import '../widgets/seat_map_card.dart';
@@ -51,6 +49,7 @@ import '../widgets/train_history_card.dart';
 import '../widgets/trip_budget_card.dart';
 import '../widgets/vote_card.dart';
 import '../widgets/live_widgets.dart';
+import '../widgets/premium.dart';
 import '../widgets/weather_card.dart';
 import 'diary_screen.dart';
 
@@ -188,8 +187,8 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
     final report = _store?.reportFor(widget.slug);
     final currentAt = _liveStatus?.live?.reportedAt;
     final reportAt = report?.position.reportedAt;
-    final gained = reportAt != null &&
-        (currentAt == null || reportAt.isAfter(currentAt));
+    final gained =
+        reportAt != null && (currentAt == null || reportAt.isAfter(currentAt));
     final lost = report == null && _liveStatus?.live != null;
     if (gained || lost) _loadLive();
   }
@@ -340,8 +339,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
     final parsed = DateTime.tryParse(raw);
     if (parsed == null) return raw;
     final language = context.read<AppState>().language;
-    return DateFormat.yMMMMd(language == 'bn' ? 'bn' : 'en_US')
-        .format(parsed);
+    return DateFormat.yMMMMd(language == 'bn' ? 'bn' : 'en_US').format(parsed);
   }
 
   @override
@@ -356,7 +354,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const _TrainDetailSkeleton();
           }
           if (snapshot.hasError) {
             return ErrorView(
@@ -446,8 +444,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                     ),
                   ],
                 ),
-                if (train.trainType != null &&
-                    train.trainType!.isNotEmpty) ...[
+                if (train.trainType != null && train.trainType!.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(train.trainType!),
                 ],
@@ -473,8 +470,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                           Text(
                             train.offDay != null && train.offDay!.isNotEmpty
                                 ? strings.get('off_day_badge', {
-                                    'day':
-                                        strings.weekdayLabel(train.offDay),
+                                    'day': strings.weekdayLabel(train.offDay),
                                   })
                                 : strings.get('no_off_day'),
                             style: const TextStyle(
@@ -579,13 +575,11 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                 const SizedBox(height: 16),
                 Builder(
                   builder: (context) {
-                    final formation =
-                        formationForTrainType(train.trainType);
+                    final formation = formationForTrainType(train.trainType);
                     final crowdHint = context
                         .watch<CrowdingService>()
                         .zoneHint(train.slug, formation);
-                    final smartAlerts =
-                        context.watch<SmartAlertService>();
+                    final smartAlerts = context.watch<SmartAlertService>();
                     final history = historyForTrain(
                       nameEn: train.nameEn,
                       nameBn: train.nameBn,
@@ -602,8 +596,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                         CoachPositionGuide(
                           trainType: train.trainType,
                           strings: strings,
-                          trainColor:
-                              context.read<AppState>().trainColor,
+                          trainColor: context.read<AppState>().trainColor,
                           selectedLetter: _selectedCoach == null ||
                                   _selectedCoach! < 0 ||
                                   _selectedCoach! >= formation.length
@@ -632,8 +625,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                                                 crowdHint.reportCount),
                                       })
                                     : strings.get(crowdHint.hintKey),
-                                style:
-                                    Theme.of(context).textTheme.bodySmall,
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ),
                           ],
@@ -663,8 +655,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                             secondary:
                                 const Icon(Icons.notifications_active_outlined),
                             title: Text(strings.get('smart_alert_title')),
-                            subtitle:
-                                Text(strings.get('smart_alert_note')),
+                            subtitle: Text(strings.get('smart_alert_note')),
                             value: smartAlerts.isEnabled(train.slug),
                             onChanged: (enabled) async {
                               if (enabled &&
@@ -689,8 +680,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                               MaterialPageRoute(
                                 builder: (_) => DiaryEditScreen(
                                   prefillTrainSlug: train.slug,
-                                  prefillTrainLabel:
-                                      '${train.nameFor(lang)} '
+                                  prefillTrainLabel: '${train.nameFor(lang)} '
                                       '(${train.trainNumber})',
                                   prefillFrom: origin,
                                   prefillTo: destination,
@@ -817,8 +807,9 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                             'date': _formatDate(train.scheduleUpdatedAt),
                             'name': train.sourceName ?? strings.get('unknown'),
                           })
-                        : strings.get('timetable_last_checked_no_date',
-                            {'name': train.sourceName ?? strings.get('unknown')}),
+                        : strings.get('timetable_last_checked_no_date', {
+                            'name': train.sourceName ?? strings.get('unknown')
+                          }),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Colors.grey.shade700,
                         ),
@@ -985,7 +976,9 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      '${strings.get('eta_next_stop', {'station': nextStop.station.nameFor(lang)})}: '
+                      '${strings.get('eta_next_stop', {
+                            'station': nextStop.station.nameFor(lang)
+                          })}: '
                       '${_etaText(strings, nextEta, hasLive)}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
@@ -1128,9 +1121,11 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                         confirmed == StationEventKind.arrived
                             ? 'station_confirmed_arrived'
                             : 'station_confirmed_departed',
-                        {'station': station.nameFor(
-                          context.read<AppState>().language,
-                        )},
+                        {
+                          'station': station.nameFor(
+                            context.read<AppState>().language,
+                          )
+                        },
                       ),
                       style: TextStyle(
                         color: Colors.green.shade700,
@@ -1202,29 +1197,38 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
   ) {
     final train = detail.train;
     return ListView(
+      physics: _adaptivePhysics(context),
       padding: const EdgeInsets.all(16),
       children: [
-        Text(strings.get('stops'), style: Theme.of(context).textTheme.titleMedium),
+        Text(strings.get('stops'),
+            style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         for (var i = 0; i < detail.stops.length; i++)
           _stopTile(detail, i, strings, lang),
         const SizedBox(height: 16),
-        Text(strings.get('fares'),
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
+        SectionHeader(title: strings.get('fares')),
         if (detail.fares.isEmpty)
           Text(
             strings.get('fare_unverified'),
             style: Theme.of(context).textTheme.bodyMedium,
           )
         else ...[
-          ...detail.fares.map((fare) => _fareTile(fare, strings)),
+          for (var i = 0; i < detail.fares.length; i++)
+            AnimatedEntrance(
+              index: i,
+              child: _fareTile(detail.fares[i], strings),
+            ),
           const SizedBox(height: 8),
           Text(
             strings.get('fare_note'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
+        const SizedBox(height: 12),
+        AnimatedEntrance(
+          index: 2,
+          child: _drutoTicketCard(context, strings, lang),
+        ),
         const SizedBox(height: 12),
         Align(
           alignment: Alignment.centerLeft,
@@ -1365,14 +1369,11 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                   ),
                 const SizedBox(height: 12),
                 // v2.16.0: Fast Ticket entry from this train.
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () =>
-                        Navigator.pushNamed(context, '/fast-ticket'),
-                    icon: const Icon(Icons.bolt),
-                    label: Text(strings.get('fast_ticket')),
-                  ),
+                PremiumButton(
+                  label: strings.get('fast_ticket'),
+                  icon: Icons.bolt,
+                  gold: true,
+                  onPressed: () => Navigator.pushNamed(context, '/fast-ticket'),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -1460,9 +1461,8 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
       track: _track,
       cumulative: _trackCumulative,
     );
-    final dwellText = dwell == null
-        ? '—'
-        : strings.get('stop_dwell', {'n': fmtNum(dwell)});
+    final dwellText =
+        dwell == null ? '—' : strings.get('stop_dwell', {'n': fmtNum(dwell)});
     final segmentText = segment == null
         ? '—'
         : strings.get(
@@ -1700,30 +1700,275 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
     return label.startsWith('fare_class_') ? travelClass : label;
   }
 
+  /// Premium fare card: class + route + headline amount, then
+  /// fare / VAT / online charge / online total as separate
+  /// lines. All amounts and honesty labels come from
+  /// fare_label.dart (computed fares keep "~", AC VAT is
+  /// labelled included — never added twice, and the official
+  /// site's total stays final).
   Widget _fareTile(Fare fare, AppStrings strings) {
+    final appState = context.read<AppState>();
+    final scheme = Theme.of(context).colorScheme;
+    final lang = strings.language;
     final route = (fare.fromStation != null && fare.toStation != null)
-        ? '${fare.fromStationFor(strings.language)} → '
-            '${fare.toStationFor(strings.language)}'
+        ? '${fare.fromStationFor(lang)} → ${fare.toStationFor(lang)}'
         : null;
-    return Card(
-      child: ListTile(
-        leading: const Icon(Icons.confirmation_number),
-        title: Text(
-          '${_classLabel(fare.travelClass, strings)} — ${fareAmountText(fare, strings, context.read<AppState>())}',
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (route != null) Text(route),
-            FareChargeLines(fare: fare),
-            if (fare.fareDistanceKm != null)
-              Text(strings.get('fare_distance',
-                  {'km': fare.fareDistanceKm!.toStringAsFixed(0)})),
-            if (fare.fareUpdatedAt != null && fare.fareUpdatedAt!.isNotEmpty)
-              Text(strings.get('fare_updated',
-                  {'date': _formatDate(fare.fareUpdatedAt)})),
+
+    return PremiumCard(
+      padding: EdgeInsets.zero,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.goldGradient,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(
+                    Icons.confirmation_number_outlined,
+                    size: 23,
+                    color: AppColors.green900,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _classLabel(fare.travelClass, strings),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (route != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          route,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      if (fare.isComputed) ...[
+                        const SizedBox(height: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.gold500.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: AppColors.gold500.withValues(alpha: 0.6),
+                            ),
+                          ),
+                          child: Text(
+                            '~ ${strings.get('estimated')}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.gold700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  fareAmountText(fare, strings, appState),
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                    color: scheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _fareLine(
+                    context,
+                    _classLabel(fare.travelClass, strings),
+                    fareAmountText(fare, strings, appState),
+                  ),
+                  const Divider(height: 16),
+                  // Source / VAT / online charge / online total
+                  // lines from fare_label.dart (single honesty
+                  // source; AC VAT labelled included, computed
+                  // fares keep "~").
+                  FareChargeLines(fare: fare),
+                  if (fare.fareDistanceKm != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      strings.get('fare_distance',
+                          {'km': fare.fareDistanceKm!.toStringAsFixed(0)}),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                  if (fare.fareUpdatedAt != null &&
+                      fare.fareUpdatedAt!.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      strings.get('fare_updated',
+                          {'date': _formatDate(fare.fareUpdatedAt)}),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fareLine(
+    BuildContext context,
+    String label,
+    String? value, {
+    IconData? icon,
+    bool bold = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 16, color: AppColors.green700),
+            const SizedBox(width: 6),
           ],
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ),
+          if (value != null) ...[
+            const SizedBox(width: 10),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: bold ? FontWeight.w800 : FontWeight.w700,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Druto (Fast) Ticket card: premium gradient entry to the
+  /// official purchase flow. Buying always finishes on the
+  /// official site — login, OTP and payment stay with the
+  /// user there (existing wording kept).
+  Widget _drutoTicketCard(
+    BuildContext context,
+    AppStrings strings,
+    String lang,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: AppColors.heroGradient,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppColors.gold500.withValues(alpha: 0.55),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.green900.withValues(alpha: 0.22),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  gradient: AppColors.goldGradient,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.bolt,
+                  size: 26,
+                  color: AppColors.green900,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.get('fast_ticket'),
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      strings.get('ft_subtitle'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white.withValues(alpha: 0.88),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          PremiumButton(
+            label: lang == 'bn'
+                ? 'অফিসিয়াল সাইটে যান'
+                : 'Go to the official site',
+            icon: Icons.open_in_new,
+            gold: true,
+            onPressed: () => Navigator.pushNamed(context, '/fast-ticket'),
+          ),
+        ],
       ),
     );
   }
@@ -1756,8 +2001,9 @@ class _CrowdingForecastCardState extends State<_CrowdingForecastCard> {
 
   Future<void> _load() async {
     try {
-      final f =
-          await context.read<ApiService>().getCrowdingForecast(widget.trainNumber);
+      final f = await context
+          .read<ApiService>()
+          .getCrowdingForecast(widget.trainNumber);
       if (mounted) {
         setState(() {
           _forecast = f;
@@ -1816,6 +2062,50 @@ class _CrowdingForecastCardState extends State<_CrowdingForecastCard> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Platform-adaptive scroll physics: bounce on Apple platforms,
+/// clamping elsewhere; brand styling stays identical.
+ScrollPhysics _adaptivePhysics(BuildContext context) {
+  final platform = Theme.of(context).platform;
+  if (platform == TargetPlatform.iOS || platform == TargetPlatform.macOS) {
+    return const BouncingScrollPhysics(
+      parent: AlwaysScrollableScrollPhysics(),
+    );
+  }
+  return const ClampingScrollPhysics(
+    parent: AlwaysScrollableScrollPhysics(),
+  );
+}
+
+/// Shimmer skeleton while the train detail loads.
+class _TrainDetailSkeleton extends StatelessWidget {
+  const _TrainDetailSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      physics: _adaptivePhysics(context),
+      padding: const EdgeInsets.all(16),
+      children: const [
+        ShimmerBox(height: 200, radius: 24),
+        SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(child: ShimmerBox(height: 52, radius: 16)),
+            SizedBox(width: 12),
+            Expanded(child: ShimmerBox(height: 52, radius: 16)),
+          ],
+        ),
+        SizedBox(height: 16),
+        ShimmerBox(height: 16, width: 160),
+        SizedBox(height: 10),
+        ShimmerBox(height: 120, radius: 20),
+        SizedBox(height: 10),
+        ShimmerBox(height: 120, radius: 20),
+      ],
     );
   }
 }

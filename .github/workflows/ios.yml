@@ -1,0 +1,47 @@
+name: iOS Build (compile check)
+
+# Compile verification only — no code signing, no App Store submission.
+# Signing/distribution needs an Apple Developer account and certificates,
+# which are intentionally out of scope here.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build iOS (no codesign)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.4"
+          channel: "stable"
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build iOS (no codesign)
+        run: flutter build ios --no-codesign --dart-define=API_BASE_URL=https://amadertrain.site.je
+
+      # Package the unsigned .app as an .ipa so the iOS build is
+      # downloadable from GitHub. Unsigned IPAs cannot be installed
+      # directly on an iPhone — signing/TestFlight/App Store needs
+      # an Apple Developer account (out of scope here).
+      - name: Package unsigned IPA
+        run: |
+          VER="$(grep '^version:' pubspec.yaml | sed 's/version:[[:space:]]*//;s/+.*//')"
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry "Amader-Train-v${VER}-ios-unsigned.ipa" Payload
+          ls -lh "Amader-Train-v${VER}-ios-unsigned.ipa"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Amader-Train-ios-unsigned-ipa
+          path: Amader-Train-*-ios-unsigned.ipa

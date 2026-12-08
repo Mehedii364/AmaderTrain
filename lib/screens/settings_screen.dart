@@ -87,16 +87,37 @@ class SettingsScreen extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
+          // Premium theme (v2.18.0): deep navy-teal + warm gold.
+          // Picking it selects the premium accent and dark mode
+          // together so the deep showcase variant shows at once;
+          // the light variant stays premium-styled if the user
+          // later switches back to Light above.
+          _PremiumThemeCard(
+            selected: AppTheme.isPremiumAccent(appState.accentName),
+            isBangla: appState.language == 'bn',
+            onTap: () async {
+              final state = context.read<AppState>();
+              await state.setAccentName(AppTheme.premiumAccentName);
+              await state.setThemeMode(ThemeMode.dark);
+            },
+          ),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 8,
+            runSpacing: 8,
             children: [
               for (final entry in AppTheme.accents.entries)
                 ChoiceChip(
                   avatar: CircleAvatar(backgroundColor: entry.value, radius: 8),
-                  label: Text(strings.get('accent_${entry.key}')),
+                  label: Text(_accentLabel(strings, entry.key)),
                   selected: appState.accentName == entry.key,
-                  onSelected: (_) =>
-                      context.read<AppState>().setAccentName(entry.key),
+                  onSelected: (_) async {
+                    final state = context.read<AppState>();
+                    await state.setAccentName(entry.key);
+                    if (AppTheme.isPremiumAccent(entry.key)) {
+                      await state.setThemeMode(ThemeMode.dark);
+                    }
+                  },
                 ),
             ],
           ),
@@ -169,11 +190,9 @@ class SettingsScreen extends StatelessWidget {
             spacing: 12,
             runSpacing: 12,
             children: AppState.trainColorOptions.map((color) {
-              final selected =
-                  appState.trainColor.value == color.value;
+              final selected = appState.trainColor.value == color.value;
               return GestureDetector(
-                onTap: () =>
-                    context.read<AppState>().setTrainColor(color),
+                onTap: () => context.read<AppState>().setTrainColor(color),
                 child: Container(
                   width: 44,
                   height: 44,
@@ -261,8 +280,7 @@ class SettingsScreen extends StatelessWidget {
           // alarm destination from the full station list.
           PushSettingsCard(
             trains: [
-              for (final slug
-                  in context.watch<FavouritesService>().trainSlugs)
+              for (final slug in context.watch<FavouritesService>().trainSlugs)
                 if (context.read<LocalDataService>().trainBySlug(slug)
                     case final train?)
                   train,
@@ -335,7 +353,7 @@ class SettingsScreen extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
-          Text('${AppConfig.appName} ${AppConfig.appVersion}'),
+          const Text('${AppConfig.appName} ${AppConfig.appVersion}'),
           const SizedBox(height: 8),
           Text(strings.disclaimer),
           const SizedBox(height: 8),
@@ -361,6 +379,18 @@ class SettingsScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Accent chip label. The premium accent has no string-table
+  /// entry yet, so its label is spelled out here (both
+  /// languages) instead of leaking the raw key.
+  String _accentLabel(AppStrings strings, String key) {
+    if (AppTheme.isPremiumAccent(key)) {
+      return strings.language == 'bn'
+          ? 'প্রিমিয়াম · নীল-সবুজ ও সোনালি'
+          : 'Premium · Navy-teal & Gold';
+    }
+    return strings.get('accent_$key');
   }
 
   Widget _notificationToggles(BuildContext context) {
@@ -584,6 +614,151 @@ class SettingsScreen extends StatelessWidget {
         ),
       );
     }
+  }
+}
+
+/// Premium theme preview card (v2.18.0): a navy-teal gradient
+/// miniature with gold accents. Tapping it selects the premium
+/// theme (accent + dark mode, handled by the caller). Pure
+/// gradient/shadow rendering — smooth on Android and iOS — and
+/// every text slot flexes so large font sizes cannot overflow.
+class _PremiumThemeCard extends StatelessWidget {
+  const _PremiumThemeCard({
+    required this.selected,
+    required this.isBangla,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final bool isBangla;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = isBangla ? 'প্রিমিয়াম থিম' : 'Premium theme';
+    final subtitle = isBangla
+        ? 'গভীর নীল-সবুজ ভিত্তি, উষ্ণ সোনালি অ্যাকসেন্ট, গভীর ছায়া'
+        : 'Deep navy-teal base, warm gold accents, deeper shadows';
+    final sample = isBangla ? '752 লালমনি এক্সপ্রেস' : '752 Lalmoni Express';
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: title,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: AppColors.premiumHeroGradient,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: selected
+                    ? AppColors.premiumGold
+                    : AppColors.premiumGold.withValues(alpha: 0.35),
+                width: selected ? 2 : 1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.navy900.withValues(alpha: 0.35),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.workspace_premium,
+                            size: 20,
+                            color: AppColors.premiumGold,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              title,
+                              softWrap: true,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          if (selected) ...[
+                            const SizedBox(width: 8),
+                            const Icon(
+                              Icons.check_circle,
+                              size: 20,
+                              color: AppColors.premiumGold,
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        subtitle,
+                        softWrap: true,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color:
+                                AppColors.premiumGold.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.train,
+                              size: 15,
+                              color: AppColors.premiumGold,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                sample,
+                                softWrap: true,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFFFEF3C7),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
