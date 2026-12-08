@@ -338,6 +338,12 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.pushNamed(context, '/about'),
           ),
+          ListTile(
+            leading: const Icon(Icons.verified_user_outlined),
+            title: Text(strings.get('trust_link_tile')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.pushNamed(context, '/trust'),
+          ),
           const SizedBox(height: 8),
           Text(
             strings.get('developed_by'),

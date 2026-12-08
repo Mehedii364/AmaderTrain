@@ -14,17 +14,37 @@ class AppConfig {
   /// How often the live map refreshes markers from the API.
   static const Duration liveRefreshInterval = Duration(seconds: 60);
 
-  /// How often an active share refreshes while the share screen is open.
-  /// Never more often than this; sharing stops when the user leaves the
-  /// screen. No background location tracking in Phase 1.
+  /// Legacy share-screen refresh interval (pre-session builds). The
+  /// passenger GPS session uses [passengerGpsInterval]; this constant
+  /// is kept so older call sites keep compiling.
   static const Duration shareRefreshInterval = Duration(seconds: 30);
+
+  /// How often an active passenger GPS session publishes a fresh
+  /// position while sharing is on (foreground only — no background
+  /// location tracking). Each report still expires after
+  /// [liveReportTtl], so a missed publish never leaves a stale dot.
+  static const Duration passengerGpsInterval = Duration(seconds: 45);
+
+  /// Realtime Database URL override (`--dart-define=FIREBASE_DATABASE_URL=...`).
+  /// Empty (the default) uses the URL from google-services.json once
+  /// RTDB is enabled in the Firebase Console and the file is
+  /// re-downloaded; until then the RTDB path stays off and the PHP
+  /// API alone carries live reports (the app never breaks on it).
+  static const String firebaseDatabaseUrl = String.fromEnvironment(
+    'FIREBASE_DATABASE_URL',
+    defaultValue: '',
+  );
+
+  /// Timeout for one RTDB write. The PHP path is independent: an
+  /// RTDB timeout never blocks or fails a share.
+  static const Duration rtdbWriteTimeout = Duration(seconds: 8);
 
   /// Server-side live report lifetime (reports expire 10 minutes after
   /// they are reported). The client also filters expired reports.
   static const Duration liveReportTtl = Duration(minutes: 10);
 
   static const String appName = 'আমাদের ট্রেন 🚆';
-  static const String appVersion = '2.17.1';
+  static const String appVersion = '2.18.0';
 
   /// Default map centre (Dhaka, Bangladesh) shown before any live data.
   static const double defaultMapLat = 23.8103;

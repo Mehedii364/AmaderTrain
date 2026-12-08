@@ -271,6 +271,92 @@ double? remainingDistanceKm(JourneyProgress progress) {
   return remaining < 0 ? 0 : remaining;
 }
 
+/// Which basis a progress percentage rests on. The UI must label
+/// the basis honestly: distance only when the timetable carries
+/// verified stop distances, stop count otherwise.
+enum ProgressBasis { distance, stops }
+
+/// Basis of [progress]'s fraction: distance when both the covered
+/// and total distances are known, stop count otherwise.
+ProgressBasis progressBasis(JourneyProgress progress) =>
+    progress.distanceCoveredKm != null && progress.totalDistanceKm != null
+        ? ProgressBasis.distance
+        : ProgressBasis.stops;
+
+/// Whole-percent journey progress (0..100) for display.
+int progressPercent(JourneyProgress progress) =>
+    (progress.progressFraction * 100).round().clamp(0, 100);
+
+/// Stops completed so far and total stops, for the stop-count
+/// basis label ("3 of 12 stops done").
+({int done, int total}) stopsCompleted(JourneyProgress progress) => (
+      done: progress.lastPassedIndex == null
+          ? 0
+          : progress.lastPassedIndex! + 1,
+      total: progress.stops.length,
+    );
+
+/// Timetable segment speed (km/h) between the last passed stop and
+/// the next stop: verified segment distance divided by the
+/// scheduled running time. This is an estimate from the timetable,
+/// never a measured speed — callers label it as such.
+///
+/// Returns 0 while the train is dwelling at the next stop
+/// (scheduled arrival passed, departure not yet), and null when the
+/// speed cannot be computed: journey not started or finished, or
+/// the segment has no verified distance or no scheduled times.
+/// Never invents a number.
+double? segmentSpeedKmh({
+  required List<TrainStop> stops,
+  required DateTime journeyDate,
+  required JourneyProgress progress,
+  required DateTime now,
+}) {
+  final lastIdx = progress.lastPassedIndex;
+  final nextIdx = progress.nextStopIndex;
+  if (lastIdx == null || nextIdx == null || nextIdx <= lastIdx) return null;
+  final fromKm = stops[lastIdx].distanceKm;
+  final toKm = stops[nextIdx].distanceKm;
+  final depAt = stopDateTime(stops[lastIdx], journeyDate, useArrival: false);
+  final arrAt = stopDateTime(stops[nextIdx], journeyDate, useArrival: true);
+  if (fromKm == null || toKm == null || depAt == null || arrAt == null) {
+    return null;
+  }
+  if (toKm <= fromKm) return null;
+  // Dwelling at the next stop: arrived per timetable, not yet departed.
+  final nextDepAt =
+      stopDateTime(stops[nextIdx], journeyDate, useArrival: false);
+  if (nextDepAt != null && !now.isBefore(arrAt) && now.isBefore(nextDepAt)) {
+    return 0;
+  }
+  final hours = arrAt.difference(depAt).inSeconds / 3600;
+  if (hours <= 0) return null;
+  return (toKm - fromKm) / hours;
+}
+
+/// Estimated arrival at the next stop.
+///
+/// When a live report produced [JourneyProgress.expectedArrivalNextStop]
+/// that live-corrected time wins; otherwise the scheduled timetable
+/// arrival is returned and the caller must label it an estimate.
+/// Null when there is no next stop or it has no scheduled time.
+DateTime? nextStopEta({
+  required List<TrainStop> stops,
+  required DateTime journeyDate,
+  required JourneyProgress progress,
+}) {
+  final nextIdx = progress.nextStopIndex;
+  if (nextIdx == null) return null;
+  final liveEta = progress.expectedArrivalNextStop;
+  if (liveEta != null) return liveEta;
+  return stopDateTime(stops[nextIdx], journeyDate, useArrival: true);
+}
+
+/// True when [nextStopEta] would return a live-corrected time
+/// (from a passenger GPS report) rather than the timetable time.
+bool etaIsLiveCorrected(JourneyProgress progress) =>
+    progress.expectedArrivalNextStop != null;
+
 /// Haversine distance between two points, in kilometres. Used for
 /// distance-based station alerts once verified station coordinates exist.
 double haversineKm(double lat1, double lng1, double lat2, double lng2) {

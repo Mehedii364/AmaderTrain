@@ -315,7 +315,50 @@ class _JourneyScreenState extends State<JourneyScreen> {
       progress.nextStopIndex,
     );
     final remaining = remainingDistanceKm(progress);
-    final percent = (progress.progressFraction * 100).round();
+    final percent = progressPercent(progress);
+    final fmtNum = context.read<AppState>().formatNumber;
+    final basisText = progressBasis(progress) == ProgressBasis.distance
+        ? strings.get('progress_basis_distance', {
+            'covered': fmtNum((progress.distanceCoveredKm ?? 0).round()),
+            'total': fmtNum((progress.totalDistanceKm ?? 0).round()),
+          })
+        : strings.get('progress_basis_stops', {
+            'done': fmtNum(stopsCompleted(progress).done),
+            'total': fmtNum(stopsCompleted(progress).total),
+          });
+    // Speed: passenger GPS when a live report carries it, else the
+    // timetable segment estimate; unknown stays "জানা যায়নি".
+    final segmentSpeed = _speedKmh == null
+        ? segmentSpeedKmh(
+            stops: detail.stops,
+            journeyDate: _journeyDate,
+            progress: progress,
+            now: DateTime.now(),
+          )
+        : null;
+    final speedValue = _speedKmh != null
+        ? '${_speedKmh!.toStringAsFixed(0)} ${strings.get('kmh')}'
+        : segmentSpeed == null
+            ? strings.get('unknown_data')
+            : '${segmentSpeed.toStringAsFixed(0)} ${strings.get('kmh')}';
+    final speedBasis = _speedKmh != null
+        ? strings.get('speed_passenger_gps')
+        : segmentSpeed == null
+            ? null
+            : segmentSpeed == 0
+                ? strings.get('speed_at_station')
+                : strings.get('speed_timetable_estimate');
+    final eta = nextStopEta(
+      stops: detail.stops,
+      journeyDate: _journeyDate,
+      progress: progress,
+    );
+    final etaText = progress.nextStop == null
+        ? null
+        : eta == null
+            ? strings.get('unknown_data')
+            : '${context.read<AppState>().formatTimeOfDay(eta)} · '
+                '${strings.get(etaIsLiveCorrected(progress) ? 'eta_live_basis' : 'eta_timetable_basis')}';
 
     return Card(
       child: Padding(
@@ -344,6 +387,11 @@ class _JourneyScreenState extends State<JourneyScreen> {
               fraction: progress.progressFraction,
               color: context.watch<AppState>().trainColor,
               live: hasLive,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              basisText,
+              style: Theme.of(context).textTheme.bodySmall,
             ),
             if (progress.lastPassedIndex == null &&
                 detail.stops.isNotEmpty) ...[
@@ -381,11 +429,8 @@ class _JourneyScreenState extends State<JourneyScreen> {
                   child: _statTile(
                     context,
                     strings.get('current_speed'),
-                    _speedKmh == null
-                        ? '—'
-                        : '${_speedKmh!.toStringAsFixed(0)} '
-                            '${strings.get('kmh')}',
-                    null,
+                    speedValue,
+                    speedBasis,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -402,6 +447,17 @@ class _JourneyScreenState extends State<JourneyScreen> {
                 ),
               ],
             ),
+            if (etaText != null) ...[
+              const SizedBox(height: 12),
+              _statTile(
+                context,
+                strings.get('eta_next_stop', {
+                  'station': progress.nextStop!.station.nameFor(lang),
+                }),
+                etaText,
+                null,
+              ),
+            ],
           ],
         ),
       ),
@@ -412,6 +468,7 @@ class _JourneyScreenState extends State<JourneyScreen> {
     final delay = progress.delayMinutes;
     if (delay == null) return strings.get('not_available');
     if (delay == 0) return strings.get('on_time');
+    if (delay < 0) return strings.get('minutes_early', {'n': '${-delay}'});
     return strings.get('minutes_late', {'n': '$delay'});
   }
 

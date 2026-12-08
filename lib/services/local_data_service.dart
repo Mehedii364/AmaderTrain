@@ -4,8 +4,10 @@ import 'dart:io' show gzip;
 import 'package:flutter/services.dart';
 
 import '../map/estimated_position.dart';
+import '../map/map_layers.dart';
 import '../map/track_geometry.dart';
 import '../models/station.dart';
+import '../models/station_day.dart';
 import '../models/train.dart';
 import 'api_service.dart';
 
@@ -41,6 +43,7 @@ class LocalDataService {
   final Map<int, List<Fare>> _faresByTrain = {};
   String _source = '';
   TrackGeometry? _trackGeometry;
+  MapLayers? _mapLayers;
 
   bool get isLoaded => _loaded;
 
@@ -49,6 +52,13 @@ class LocalDataService {
   /// map estimate and the 3D ride then fall back to straight
   /// station-to-station segments.
   TrackGeometry? get trackGeometry => _trackGeometry;
+
+  /// Full-Bangladesh map layers (v2.18.0,
+  /// assets/data/map_layers.json): whole rail network, bridges,
+  /// level crossings, highways, station district/junction metadata.
+  /// Null when the asset is missing/broken — the live map then
+  /// shows only the train routes, exactly as before.
+  MapLayers? get mapLayers => _mapLayers;
 
   String get source => _source;
 
@@ -131,6 +141,20 @@ class LocalDataService {
       _trackGeometry = TrackGeometry.fromJson(geometryJson);
     } catch (_) {
       _trackGeometry = null;
+    }
+
+    // Full-Bangladesh map layers (v2.18.0). A missing or broken
+    // asset is not fatal: layer toggles simply stay hidden.
+    try {
+      final layersJson = jsonDecode(
+        await _loadDataString('assets/data/map_layers.json'),
+      ) as Map<String, dynamic>;
+      final parsed = MapLayers.fromJson(layersJson);
+      // An empty/placeholder dataset must not surface layer toggles
+      // with nothing behind them.
+      _mapLayers = parsed.railLines.isEmpty ? null : parsed;
+    } catch (_) {
+      _mapLayers = null;
     }
 
     for (final row in (stationsJson['stations'] as List<dynamic>)) {
@@ -469,6 +493,30 @@ class LocalDataService {
       generatedAt: current.toIso8601String(),
       trainsDue: entries,
       note: null,
+    );
+  }
+
+  /// Full-day station board (v2.18.0): every TT-54 train stopping
+  /// at [slug] on [date] (default today), sorted by scheduled
+  /// time, with weekly off-day trains flagged instead of hidden.
+  /// Works fully offline from the bundled dataset.
+  Future<StationDayBoard> stationDayBoard(
+    String slug, {
+    DateTime? date,
+  }) async {
+    await ensureLoaded();
+    final station = _stationsBySlug[slug];
+    if (station == null) {
+      throw const ApiException(
+        code: 'NOT_FOUND',
+        message: 'Station not found.',
+      );
+    }
+    return buildStationDayBoard(
+      trains: _trains,
+      stopsByTrain: _stopsByTrain,
+      stationId: station.id,
+      date: date ?? DateTime.now(),
     );
   }
 

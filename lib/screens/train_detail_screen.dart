@@ -31,7 +31,7 @@ import '../widgets/delay_prediction_card.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
 import '../widgets/food_menu_card.dart';
-import '../widgets/live_badge.dart';
+import '../widgets/passenger_gps_badge.dart';
 import '../widgets/photo_report_card.dart';
 import '../widgets/coach_position_guide.dart';
 import '../widgets/platform_diagram.dart';
@@ -41,7 +41,6 @@ import '../widgets/seat_map_card.dart';
 import '../widgets/train_history_card.dart';
 import '../widgets/trip_budget_card.dart';
 import '../widgets/vote_card.dart';
-import '../widgets/live_badge.dart';
 import '../widgets/live_widgets.dart';
 import '../widgets/weather_card.dart';
 import 'diary_screen.dart';
@@ -52,8 +51,9 @@ import 'diary_screen.dart';
 /// yet" and no times or fares. When a schedule exists, shows the
 /// "Timetable last checked" line with its source.
 ///
-/// v2.0.4 live header: delay, speed, km to go, live badge ("লাইভ ·
-/// এইমাত্র" only when a live GPS report exists, otherwise "অনুমান"),
+/// v2.0.4 live header: delay, speed, km to go, source badge
+/// ("যাত্রীর GPS" + report age only when a live GPS report exists,
+/// otherwise "আনুমানিক"),
 /// progress bar with origin/destination + times, and the current
 /// location as the nearest verified station to the live GPS point
 /// (approximate, labelled — never invented). Three tabs below:
@@ -74,6 +74,8 @@ class TrainDetailScreen extends StatefulWidget {
 class _TrainDetailScreenState extends State<TrainDetailScreen> {
   late Future<TrainDetail> _future;
   TrainLiveStatus? _liveStatus;
+  LiveReportStore? _store;
+  bool _liveLoadInFlight = false;
   Station? _nearestStation;
   double? _nearestStationKm;
   int? _selectedCoach;
@@ -113,10 +115,45 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
   void initState() {
     super.initState();
     _future = context.read<ApiService>().getTrainDetail(widget.slug);
+    // RTDB passenger-GPS merges land in the store; refresh the
+    // live header when this train gains a newer GPS report.
+    try {
+      _store = context.read<LiveReportStore>();
+    } on ProviderNotFoundException {
+      _store = null;
+    }
+    _store?.addListener(_onStoreChanged);
     _loadLive();
   }
 
+  @override
+  void dispose() {
+    _store?.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!mounted || _liveLoadInFlight) return;
+    final report = _store?.reportFor(widget.slug);
+    final currentAt = _liveStatus?.live?.reportedAt;
+    final reportAt = report?.position.reportedAt;
+    final gained = reportAt != null &&
+        (currentAt == null || reportAt.isAfter(currentAt));
+    final lost = report == null && _liveStatus?.live != null;
+    if (gained || lost) _loadLive();
+  }
+
   Future<void> _loadLive() async {
+    if (_liveLoadInFlight) return;
+    _liveLoadInFlight = true;
+    try {
+      await _loadLiveInner();
+    } finally {
+      _liveLoadInFlight = false;
+    }
+  }
+
+  Future<void> _loadLiveInner() async {
     try {
       final liveStatus =
           await context.read<ApiService>().getTrainLive(widget.slug);
@@ -239,7 +276,7 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
                       : null,
                   caption: strings.get('photo_symbolic_caption'),
                   height: 200,
-                  trailing: hasLive ? const LiveBadge() : null,
+                  trailing: hasLive ? const PassengerGpsBadge() : null,
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -670,28 +707,15 @@ class _TrainDetailScreenState extends State<TrainDetailScreen> {
           children: [
             Row(
               children: [
-                if (hasLive)
-                  const LiveBadge()
-                else
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.grey.shade400),
-                    ),
-                    child: Text(
-                      strings.get('estimated'),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.grey.shade800,
-                      ),
-                    ),
+                if (hasLive) ...[
+                  const PassengerGpsBadge(),
+                  const SizedBox(width: 8),
+                  GpsAgeText(
+                    reportedAt: live?.reportedAt,
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
+                ] else
+                  const EstimatedBadge(),
                 const Spacer(),
                 Text(
                   '${context.read<AppState>().formatNumber(percent)}%',

@@ -45,6 +45,7 @@ import 'screens/share_location_screen.dart';
 import 'screens/shop_screen.dart';
 import 'screens/station_board_screen.dart';
 import 'screens/stations_screen.dart';
+import 'screens/trust_screen.dart';
 import 'screens/train_detail_screen.dart';
 import 'theme/app_theme.dart';
 
@@ -198,6 +199,11 @@ class TrainTrackerApp extends StatelessWidget {
           case '/about':
             return MaterialPageRoute(
               builder: (_) => const AboutScreen(),
+              settings: settings,
+            );
+          case '/trust':
+            return MaterialPageRoute(
+              builder: (_) => const TrustScreen(),
               settings: settings,
             );
           case '/chat':

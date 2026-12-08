@@ -7,6 +7,7 @@ import '../models/journey.dart';
 import '../models/live_report.dart';
 import '../models/train.dart';
 import 'local_data_service.dart';
+import 'passenger_gps_logic.dart';
 
 /// In-memory store of live reports on this device (own shares + reports
 /// fetched from the server), plus locally recorded delay observations.
@@ -30,6 +31,10 @@ class LiveReportStore extends ChangeNotifier {
   final Map<String, LiveReport> _myReports = {};
 
   /// This device's share history (newest first, max 50).
+  ///
+  /// Privacy rule (Phase গ): an event records only WHICH train was
+  /// shared and WHEN the session started — never coordinates. No
+  /// location history is kept anywhere in the app.
   final List<_MyShareEvent> _myShareEvents = [];
 
   /// This device's currently active share, if any (for the live map
@@ -86,6 +91,7 @@ class LiveReportStore extends ChangeNotifier {
     double? speedKmh,
     DateTime? reportedAt,
     bool mine = false,
+    bool recordShareEvent = true,
   }) {
     final now = reportedAt ?? DateTime.now();
     final train = _local.trainBySlug(trainSlug) ??
@@ -113,12 +119,17 @@ class LiveReportStore extends ChangeNotifier {
     _reports.add(report);
     if (mine) {
       _myReports[trainSlug] = report;
-      _myShareEvents.insert(
-        0,
-        _MyShareEvent(trainSlug: trainSlug, at: now, lat: lat, lng: lng),
-      );
-      if (_myShareEvents.length > 50) {
-        _myShareEvents.removeRange(50, _myShareEvents.length);
+      // One history event per sharing SESSION, not per GPS update:
+      // the session service passes recordShareEvent only for its
+      // first publish. The event holds no coordinates (see above).
+      if (recordShareEvent) {
+        _myShareEvents.insert(
+          0,
+          _MyShareEvent(trainSlug: trainSlug, at: now),
+        );
+        if (_myShareEvents.length > 50) {
+          _myShareEvents.removeRange(50, _myShareEvents.length);
+        }
       }
     }
     notifyListeners();
@@ -139,6 +150,64 @@ class LiveReportStore extends ChangeNotifier {
       if (report.train.slug == trainSlug) return report;
     }
     return null;
+  }
+
+  /// Merges passenger GPS entries received from Firebase RTDB.
+  ///
+  /// Newest timestamp wins per train; expired entries and entries
+  /// older than (or equal to) the stored report are dropped, so an
+  /// RTDB echo of this device's own share never regresses the map.
+  /// Returns how many trains changed.
+  int mergeGpsEntries(List<ParsedGpsEntry> entries, {DateTime? now}) {
+    final at = now ?? DateTime.now();
+    var changed = 0;
+    for (final entry in entries) {
+      if (!entry.expiresAt.isAfter(at)) continue;
+      final existing = reportFor(entry.trainSlug, now: at);
+      if (!shouldReplaceReport(
+        existing?.position.reportedAt,
+        entry.reportedAt,
+      )) {
+        continue;
+      }
+      final train = _local.trainBySlug(entry.trainSlug) ??
+          TrainSummary(
+            id: 0,
+            slug: entry.trainSlug,
+            trainNumber: entry.trainSlug,
+            nameEn: entry.trainSlug,
+            nameBn: '',
+            scheduleAvailable: false,
+          );
+      _reports.removeWhere((r) => r.train.slug == entry.trainSlug);
+      _reports.add(
+        LiveReport(
+          train: train,
+          position: LivePosition(
+            lat: entry.lat,
+            lng: entry.lng,
+            speedKmh: entry.speedKmh,
+            reportedAt: entry.reportedAt,
+            expiresAt: entry.expiresAt,
+            isUserReported: true,
+          ),
+        ),
+      );
+      changed++;
+    }
+    if (changed > 0) notifyListeners();
+    return changed;
+  }
+
+  /// Removes this device's active share for [trainSlug] (the user
+  /// stopped sharing, or the train reached its destination). The
+  /// map dot disappears immediately; a peer report for the same
+  /// train, if any, returns on the next server fetch.
+  void clearMyReport(String trainSlug) {
+    final hadMine = _myReports.remove(trainSlug) != null;
+    if (!hadMine) return;
+    _reports.removeWhere((r) => r.train.slug == trainSlug);
+    notifyListeners();
   }
 
   void pruneExpired({DateTime? now}) {
@@ -170,17 +239,16 @@ class LiveReportStore extends ChangeNotifier {
       _delays.where((d) => d.trainSlug == trainSlug).toList();
 }
 
-/// One GPS share made by this device.
+/// One GPS sharing session started by this device.
+///
+/// Holds the train and the session start time only — coordinates
+/// are deliberately NOT stored (no location history, Phase গ).
 class _MyShareEvent {
   const _MyShareEvent({
     required this.trainSlug,
     required this.at,
-    required this.lat,
-    required this.lng,
   });
 
   final String trainSlug;
   final DateTime at;
-  final double lat;
-  final double lng;
 }

@@ -4,11 +4,14 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/coach_formation.dart';
+import '../models/station.dart';
+import '../models/station_day.dart';
 import '../models/station_guide.dart';
 import '../models/train.dart';
 import '../providers/app_state.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
+import '../services/local_data_service.dart';
 import '../widgets/coach_strip.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
@@ -17,10 +20,15 @@ import '../widgets/station_facilities_card.dart';
 import '../widgets/live_widgets.dart';
 import '../widgets/station_guide_card.dart';
 
-/// Station board: trains due at a station in the next hour.
+/// Station view (v2.18.0): every TT-54 train stopping at this
+/// station today, sorted by scheduled time.
 ///
-/// Platform is shown as "Platform unknown" unless the official source
-/// gives it — never a guessed number.
+/// Running trains come first in time order; trains whose weekly
+/// off-day is today are still listed, clearly marked "not running
+/// today". Trains with a fresh passenger GPS report carry the
+/// "Passenger GPS" badge. Junction stations are badged from the
+/// verified map dataset. Platform stays "Platform unknown" unless
+/// an official source gives it — never a guessed number.
 class StationBoardScreen extends StatefulWidget {
   const StationBoardScreen({super.key, required this.slug});
 
@@ -30,18 +38,72 @@ class StationBoardScreen extends StatefulWidget {
   State<StationBoardScreen> createState() => _StationBoardScreenState();
 }
 
+/// Everything the station view needs, loaded together.
+class _BoardData {
+  const _BoardData({
+    required this.station,
+    required this.day,
+    required this.liveSlugs,
+    required this.isJunction,
+    required this.district,
+  });
+
+  final Station station;
+  final StationDayBoard day;
+
+  /// Train slugs with a fresh passenger GPS report right now.
+  final Set<String> liveSlugs;
+  final bool isJunction;
+  final String? district;
+}
+
 class _StationBoardScreenState extends State<StationBoardScreen> {
-  late Future<StationBoard> _future;
+  late Future<_BoardData> _future;
 
   @override
   void initState() {
     super.initState();
-    _future = context.read<ApiService>().getStationBoard(widget.slug);
+    _future = _load();
+  }
+
+  Future<_BoardData> _load() async {
+    final local = context.read<LocalDataService>();
+    final api = context.read<ApiService>();
+    final language = context.read<AppState>().language;
+    final day = await local.stationDayBoard(widget.slug);
+    final station = local.stationBySlug(widget.slug);
+    if (station == null) {
+      throw const ApiException(
+        code: 'NOT_FOUND',
+        message: 'Station not found.',
+      );
+    }
+    // Passenger GPS badges are best-effort: offline, the board
+    // still shows the full timetable day.
+    var liveSlugs = <String>{};
+    try {
+      final now = DateTime.now();
+      final reports = await api.getAllLive();
+      liveSlugs = {
+        for (final report in reports)
+          if (report.isActiveAt(now)) report.train.slug,
+      };
+    } catch (_) {
+      liveSlugs = <String>{};
+    }
+    final meta = local.mapLayers?.stationMeta[station.id];
+    return _BoardData(
+      station: station,
+      day: day,
+      liveSlugs: liveSlugs,
+      isJunction: meta?.junction ?? false,
+      district: meta?.districtFor(language),
+    );
   }
 
   void _reload() {
     setState(() {
-      _future = context.read<ApiService>().getStationBoard(widget.slug);
+      _future = _load();
     });
   }
 
@@ -52,8 +114,17 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
     final lang = appState.language;
 
     return Scaffold(
-      appBar: AppBar(title: Text(strings.get('station_board'))),
-      body: FutureBuilder<StationBoard>(
+      appBar: AppBar(
+        title: Text(strings.get('station_board')),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: strings.get('refresh'),
+            onPressed: _reload,
+          ),
+        ],
+      ),
+      body: FutureBuilder<_BoardData>(
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -65,15 +136,15 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
               onRetry: _reload,
             );
           }
-          final board = snapshot.data;
-          if (board == null) {
+          final data = snapshot.data;
+          if (data == null) {
             return EmptyState(
               icon: Icons.location_off,
               title: strings.get('no_results'),
               message: strings.get('no_results_detail'),
             );
           }
-          return _buildBoard(context, board, strings, lang);
+          return _buildBoard(context, data, strings, lang);
         },
       ),
     );
@@ -81,124 +152,212 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
 
   Widget _buildBoard(
     BuildContext context,
-    StationBoard board,
+    _BoardData data,
     AppStrings strings,
     String lang,
   ) {
-    final generated = board.generatedAt != null
-        ? DateTime.tryParse(board.generatedAt!)
-        : null;
+    final station = data.station;
+    final day = data.day;
+    final now = DateTime.now();
+    final next = day.nextEntry(now);
+    final runningCount = day.runningEntries.length;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         PhotoHeader(
-          imageAsset: BrPhotos.forStation(board.station.slug),
-          title: board.station.nameFor(lang),
+          imageAsset: BrPhotos.forStation(station.slug),
+          title: station.nameFor(lang),
           caption: strings.get('photo_symbolic_caption'),
           height: 170,
         ),
         const SizedBox(height: 12),
-        if (board.station.statusStringKey != null) ...[
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (data.isJunction)
+              _badge(
+                icon: Icons.hub,
+                label: strings.get('legend_junction'),
+                color: const Color(0xFFC9A227),
+              ),
+            if (data.district != null && data.district!.isNotEmpty)
+              _badge(
+                icon: Icons.map_outlined,
+                label:
+                    '${strings.get('district')}: ${data.district}',
+                color: AppColors.green700,
+              ),
+          ],
+        ),
+        if (station.statusStringKey != null) ...[
           const SizedBox(height: 4),
           Text(
-            strings.get(board.station.statusStringKey!),
+            strings.get(station.statusStringKey!),
             style: Theme.of(context)
                 .textTheme
                 .bodyMedium
                 ?.copyWith(color: Colors.orange.shade800),
           ),
         ],
-        if (generated != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            strings.get('last_updated',
-                {'date': DateFormat.yMd(context.read<AppState>().language == 'bn' ? 'bn' : 'en_US').add_Hm().format(generated)}),
-            style: Theme.of(context)
-                .textTheme
-                .bodySmall
-                ?.copyWith(color: Colors.grey.shade700),
-          ),
-        ],
-        if (board.note != null && board.note!.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(board.note!),
-        ],
         const SizedBox(height: 16),
         // Station guide: onward travel with estimated fares
         // (curated for major stations; generic elsewhere).
         StationGuideCard(
           guide: guideForStation(
-            slug: board.station.slug,
-            nameEn: board.station.nameEn,
+            slug: station.slug,
+            nameEn: station.nameEn,
           ),
         ),
         const SizedBox(height: 16),
         // Verified station facilities (sources cited in-card;
         // unknown categories stay "verification pending").
-        StationFacilitiesCard(slug: board.station.slug),
+        StationFacilitiesCard(slug: station.slug),
         const SizedBox(height: 16),
-        if (board.trainsDue.isNotEmpty) ...[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  const Icon(Icons.schedule_rounded,
-                      color: AppColors.green700),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      strings.get('station_today_summary', {
-                        'count': context
-                            .read<AppState>()
-                            .formatNumber(board.trainsDue.length),
-                        'first': board.trainsDue.first.departureTime ??
-                            board.trainsDue.first.arrivalTime ??
-                            '—',
-                        'last': board.trainsDue.last.departureTime ??
-                            board.trainsDue.last.arrivalTime ??
-                            '—',
-                      }),
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.schedule_rounded,
+                        color: AppColors.green700),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        strings.get('today_trains_summary', {
+                          'count': context
+                              .read<AppState>()
+                              .formatNumber(runningCount),
+                        }),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  strings.get('station_day_note'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
-        ],
+        ),
+        const SizedBox(height: 16),
         Text(
-          strings.get('trains_due'),
+          strings.get('today_trains'),
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
-        if (board.trainsDue.isEmpty)
+        if (day.entries.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 32),
             child: EmptyState(
               icon: Icons.train,
-              title: strings.get('no_trains_due'),
-              message: strings.get('no_trains_due_detail'),
+              title: strings.get('no_trains_today'),
+              message: strings.get('no_trains_today_detail'),
             ),
           )
         else
-          ...board.trainsDue.map((entry) => _entryTile(entry, strings, lang)),
+          ...day.entries.map(
+            (entry) => _entryTile(
+              entry,
+              strings,
+              lang,
+              isNext: next != null &&
+                  entry.train.slug == next.train.slug &&
+                  entry.sortTime == next.sortTime,
+              isPast: entry.runsOnDay &&
+                  entry.sortTime != null &&
+                  entry.sortTime!.isBefore(now),
+              hasGps: data.liveSlugs.contains(entry.train.slug),
+            ),
+          ),
       ],
     );
   }
 
-  Widget _entryTile(BoardEntry entry, AppStrings strings, String lang) {
+  Widget _badge({
+    required IconData icon,
+    required String label,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _gpsBadge(AppStrings strings) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF3D6),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0xFFB98A1C)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const LivePulseDot(size: 7),
+          const SizedBox(width: 4),
+          Text(
+            strings.get('passenger_gps_badge'),
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF7A5A00),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _entryTile(
+    StationDayEntry entry,
+    AppStrings strings,
+    String lang, {
+    required bool isNext,
+    required bool isPast,
+    required bool hasGps,
+  }) {
     final train = entry.train;
+    final timeFormat = DateFormat.Hm();
     final times = [
-      if (entry.arrivalTime != null)
-        '${strings.get('arrival')}: ${entry.arrivalTime}',
-      if (entry.departureTime != null)
-        '${strings.get('departure')}: ${entry.departureTime}',
+      if (entry.arrivalAt != null)
+        '${strings.get('arrival')}: ${timeFormat.format(entry.arrivalAt!)}',
+      if (entry.departureAt != null)
+        '${strings.get('departure')}: ${timeFormat.format(entry.departureAt!)}',
     ].join('  ·  ');
 
-    return Card(
+    final content = Card(
+      color: isNext
+          ? Theme.of(context).colorScheme.primaryContainer
+          : null,
       child: Column(
         children: [
           ListTile(
@@ -213,7 +372,39 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
                   Text(strings.get('stop_time_unverified')),
                 Text(
                   '${strings.get('platform')}: '
-                  '${entry.platform ?? strings.platformUnknown}',
+                  '${strings.platformUnknown}',
+                ),
+                if (train.offDay != null)
+                  Text(
+                    strings.get('weekly_off_day', {
+                      'day': strings.weekdayLabel(train.offDay),
+                    }),
+                  ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (isNext)
+                      _badge(
+                        icon: Icons.navigation,
+                        label: strings.get('next_train_badge'),
+                        color: AppColors.green700,
+                      ),
+                    if (hasGps) _gpsBadge(strings),
+                    if (!entry.runsOnDay)
+                      _badge(
+                        icon: Icons.event_busy,
+                        label: strings.get('not_running_today'),
+                        color: Theme.of(context).colorScheme.error,
+                      )
+                    else if (isPast)
+                      _badge(
+                        icon: Icons.check_circle_outline,
+                        label: strings.get('passed_badge'),
+                        color: Colors.grey.shade600,
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -231,19 +422,25 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.view_week_outlined, size: 18),
                 label: Text(strings.get('platform_where_coach')),
-                onPressed: () => _showCoachSheet(entry, strings, lang),
+                onPressed: () => _showCoachSheet(train, strings, lang),
               ),
             ),
           ),
         ],
       ),
     );
+    // Trains already gone today stay readable but visually quiet.
+    return isPast ? Opacity(opacity: 0.65, child: content) : content;
   }
 
   /// "বগি কোথায় দাঁড়াবে" — coach strip + platform diagram sheet
   /// for one train at this station (typical formation, labelled).
-  void _showCoachSheet(BoardEntry entry, AppStrings strings, String lang) {
-    final formation = formationForTrainType(entry.train.trainType);
+  void _showCoachSheet(
+    TrainSummary train,
+    AppStrings strings,
+    String lang,
+  ) {
+    final formation = formationForTrainType(train.trainType);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -259,8 +456,8 @@ class _StationBoardScreenState extends State<StationBoardScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${entry.train.nameFor(lang)} '
-                      '(${entry.train.trainNumber})',
+                      '${train.nameFor(lang)} '
+                      '(${train.trainNumber})',
                       style: Theme.of(sheetContext).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 12),
