@@ -175,8 +175,23 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
         }
       } else if (type == 'bridgeState') {
         if (decoded['on'] == true) {
-          _rideSound.setAmbience('river');
+          _rideSound.setAmbience('bridgeecho');
         }
+      } else if (type == 'weather') {
+        final mode = decoded['mode'] as String? ?? 'clear';
+        // Weather-driven ambience: rain on the coach roof while
+        // moving, dawn birds in foggy mornings, crickets at night.
+        if (mode == 'rain') {
+          _rideSound.setAmbience('rainroof');
+        } else if (mode == 'fog') {
+          _rideSound.setAmbience('dawn');
+        } else if (mode == 'night') {
+          _rideSound.setAmbience('crickets');
+        } else if (mode == 'golden') {
+          _rideSound.setAmbience('evening');
+        }
+      } else if (type == 'passing') {
+        _rideSound.passingWhoosh();
       } else if (type == 'crossing') {
         if (decoded['bell'] == true) {
           _rideSound.crossingBell();
