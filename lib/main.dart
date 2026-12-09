@@ -130,6 +130,17 @@ Future<void> main() async {
   // push activates after FIREBASE-SETUP-BANGLA.md + rebuild).
   final localNotifications = LocalNotificationService();
   await localNotifications.init(strings: appState.strings);
+  // GPS auto-stop notice (v2.18.6): when sharing stops itself
+  // at the destination, tell the passenger with a local
+  // notification (the share screen / live map banner is the
+  // in-app half of the same signal).
+  passengerGps.onAutoStopped = (slug) {
+    unawaited(localNotifications.showGpsAutoStopped(
+      title: appState.strings.get('gps_auto_stopped_title'),
+      body: appState.strings.get('gps_auto_stopped_body'),
+      trainSlug: slug,
+    ));
+  };
   appState.addListener(
     () => localNotifications.ensureChannels(appState.strings),
   );
