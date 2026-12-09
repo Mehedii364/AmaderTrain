@@ -73,7 +73,7 @@ ApiEnvelope<T> parseEnvelope<T>(
   if (json is! Map<String, dynamic>) {
     throw const ApiException(
       code: 'INVALID_RESPONSE',
-      message: 'Unexpected response from server.',
+      message: 'সার্ভার থেকে সঠিক উত্তর পাওয়া যায়নি — কিছুক্ষণ পর আবার চেষ্টা করুন।',
     );
   }
   final ok = json['ok'] as bool? ?? false;
@@ -103,14 +103,15 @@ ApiEnvelope<T> parseEnvelope<T>(
       ok: false,
       error: ApiException(
         code: error['code']?.toString() ?? 'UNKNOWN_ERROR',
-        message: error['message']?.toString() ?? 'Something went wrong.',
+        message: error['message']?.toString() ?? 'কিছু একটা ভুল হয়েছে — আবার চেষ্টা করুন।',
         fields: error['fields'] as Map<String, dynamic>?,
       ),
     );
   }
   return ApiEnvelope<T>(
     ok: false,
-    error: ApiException(code: 'UNKNOWN_ERROR', message: 'Something went wrong.'),
+    error: ApiException(
+        code: 'UNKNOWN_ERROR', message: 'কিছু একটা ভুল হয়েছে — আবার চেষ্টা করুন।'),
   );
 }
 
@@ -260,7 +261,7 @@ class ApiService {
       throw const ApiException(
         code: 'NETWORK_ERROR',
         message:
-            'Could not reach the server. Check your connection and try again.',
+            'সার্ভারের সঙ্গে যোগাযোগ করা যায়নি — ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
       );
     }
   }
@@ -305,7 +306,9 @@ class ApiService {
   // the hex of the AES-128-CBC decryption (no padding removal, the
   // same result the page's slowAES produces).
 
-  static bool _looksLikeChallenge(dynamic data) =>
+  /// Whether [data] is the host's browser-check page rather than
+  /// JSON. Public for unit tests.
+  static bool looksLikeChallenge(dynamic data) =>
       data is String &&
       (data.contains('toNumbers') || data.contains('slowAES'));
 
@@ -324,8 +327,9 @@ class ApiService {
       bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
   /// Cookie name the challenge page sets (parsed from its JS when
-  /// present; iFastNet's standard name is `__test`).
-  static String _challengeCookieName(String html) {
+  /// present; iFastNet's standard name is `__test`). Public for
+  /// unit tests.
+  static String challengeCookieName(String html) {
     final m = RegExp(r'document\.cookie\s*=\s*"([A-Za-z0-9_]+)=').firstMatch(html);
     return m?.group(1) ?? '__test';
   }
@@ -333,8 +337,9 @@ class ApiService {
   /// Candidate cookie values for the challenge in [html]: the full
   /// decrypted block as hex (what the page's slowAES produces), plus
   /// the PKCS#7-unpadded variant when it differs — the retry loop
-  /// tries each until the host answers with JSON.
-  static List<String> _challengeCookieValues(String html) {
+  /// tries each until the host answers with JSON. Public for unit
+  /// tests.
+  static List<String> challengeCookieValues(String html) {
     try {
       final matches = RegExp(r'toNumbers\(\s*"([0-9a-fA-F]+)"\s*\)')
           .allMatches(html)
@@ -379,19 +384,22 @@ class ApiService {
 
   /// Runs [request]; when the host answers with its browser-check
   /// page instead of JSON, solves it and retries with each candidate
-  /// cookie until the host answers JSON. Throws a clear Bangla
-  /// CHALLENGE_FAILED error when no candidate works.
+  /// cookie until the host answers JSON. Retries pass
+  /// `challengeRetry: true` so callers append `?i=1` exactly like
+  /// the challenge page's own redirect does. Throws a clear Bangla
+  /// CHALLENGE_FAILED error when no candidate works — a transport
+  /// failure must never surface as a credentials error.
   Future<Response<dynamic>> _withChallengeRetry(
-    Future<Response<dynamic>> Function() request,
+    Future<Response<dynamic>> Function(bool challengeRetry) request,
   ) async {
-    final first = await request();
-    if (!_looksLikeChallenge(first.data)) return first;
+    final first = await request(false);
+    if (!looksLikeChallenge(first.data)) return first;
     final html = first.data as String;
-    final name = _challengeCookieName(html);
-    for (final value in _challengeCookieValues(html)) {
+    final name = challengeCookieName(html);
+    for (final value in challengeCookieValues(html)) {
       if (!await _storeChallengeCookie(name, value)) break;
-      final retry = await request();
-      if (!_looksLikeChallenge(retry.data)) return retry;
+      final retry = await request(true);
+      if (!looksLikeChallenge(retry.data)) return retry;
     }
     throw const ApiException(
       code: 'CHALLENGE_FAILED',
@@ -437,7 +445,8 @@ class ApiService {
       }
       return ApiException(
         code: 'HTTP_${response.statusCode ?? 0}',
-        message: 'Server error (${response.statusCode ?? 'unknown'}).',
+        message:
+            'সার্ভারে সমস্যা হয়েছে (${response.statusCode ?? 'অজানা'}) — কিছুক্ষণ পর আবার চেষ্টা করুন।',
         statusCode: response.statusCode,
       );
     }
@@ -448,12 +457,13 @@ class ApiService {
       return const ApiException(
         code: 'NETWORK_ERROR',
         message:
-            'Could not reach the server. Check your connection and try again.',
+            'সার্ভারের সঙ্গে যোগাযোগ করা যায়নি — ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
       );
     }
     return const ApiException(
       code: 'NETWORK_ERROR',
-      message: 'Could not reach the server. Check your connection and try again.',
+      message:
+          'সার্ভারের সঙ্গে যোগাযোগ করা যায়নি — ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
     );
   }
 
@@ -461,15 +471,18 @@ class ApiService {
       {Map<String, dynamic>? queryParameters}) async {
     try {
       final dio = await _resolveDio();
-      final response = await _withChallengeRetry(
-          () => dio.get<dynamic>(path, queryParameters: queryParameters));
+      final response = await _withChallengeRetry((retry) => dio.get<dynamic>(
+            path,
+            queryParameters:
+                retry ? {...?queryParameters, 'i': '1'} : queryParameters,
+          ));
       final envelope = parseEnvelope<T>(response.data, parse);
       if (envelope.ok) {
         return envelope.data as T;
       }
       throw envelope.error ??
           const ApiException(
-              code: 'UNKNOWN_ERROR', message: 'Something went wrong.');
+              code: 'UNKNOWN_ERROR', message: 'কিছু একটা ভুল হয়েছে — আবার চেষ্টা করুন.');
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -482,8 +495,11 @@ class ApiService {
   }) async {
     try {
       final dio = await _resolveDio();
-      final response = await _withChallengeRetry(
-          () => dio.get<dynamic>(path, queryParameters: queryParameters));
+      final response = await _withChallengeRetry((retry) => dio.get<dynamic>(
+            path,
+            queryParameters:
+                retry ? {...?queryParameters, 'i': '1'} : queryParameters,
+          ));
       final envelope = parseEnvelope<PagedResult<T>>(response.data, (data) {
         // Envelope data is the list itself; the bare PHP payload
         // wraps it under a key ({users: [...]}, {trains: [...]}).
@@ -516,7 +532,7 @@ class ApiService {
       }
       throw envelope.error ??
           const ApiException(
-              code: 'UNKNOWN_ERROR', message: 'Something went wrong.');
+              code: 'UNKNOWN_ERROR', message: 'কিছু একটা ভুল হয়েছে — আবার চেষ্টা করুন.');
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -543,15 +559,18 @@ class ApiService {
       {Map<String, dynamic>? body}) async {
     try {
       final dio = await _resolveDio();
-      final response = await _withChallengeRetry(
-          () => dio.post<dynamic>(path, data: body ?? {}));
+      final response = await _withChallengeRetry((retry) => dio.post<dynamic>(
+            path,
+            data: body ?? {},
+            queryParameters: retry ? {'i': '1'} : null,
+          ));
       final envelope = parseEnvelope<T>(response.data, parse);
       if (envelope.ok) {
         return envelope.data as T;
       }
       throw envelope.error ??
           const ApiException(
-              code: 'UNKNOWN_ERROR', message: 'Something went wrong.');
+              code: 'UNKNOWN_ERROR', message: 'কিছু একটা ভুল হয়েছে — আবার চেষ্টা করুন.');
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -587,12 +606,13 @@ class ApiService {
   }) async {
     try {
       final dio = await _resolveDio();
-      final response = await _withChallengeRetry(() async {
+      final response = await _withChallengeRetry((retry) async {
         // Rebuild per attempt — a consumed multipart body cannot resend.
         final formData = await buildFormData();
         return dio.post<dynamic>(
           path,
           data: formData,
+          queryParameters: retry ? {'i': '1'} : null,
           options: Options(
             contentType: Headers.multipartFormDataContentType,
             sendTimeout: const Duration(seconds: 60),
@@ -606,7 +626,7 @@ class ApiService {
       }
       throw envelope.error ??
           const ApiException(
-              code: 'UNKNOWN_ERROR', message: 'Something went wrong.');
+              code: 'UNKNOWN_ERROR', message: 'কিছু একটা ভুল হয়েছে — আবার চেষ্টা করুন.');
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -624,7 +644,7 @@ class ApiService {
     if (token.isEmpty) {
       throw const ApiException(
         code: 'CSRF_FAILED',
-        message: 'Could not start a secure session. Please try again.',
+        message: 'নিরাপদ সেশন শুরু করা যায়নি — আবার চেষ্টা করুন।',
       );
     }
     _csrfToken = token;

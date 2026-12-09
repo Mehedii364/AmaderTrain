@@ -53,16 +53,21 @@ class AppStrings {
       'gps_consent_what':
           'Only the train position and speed are shared. Your name, phone and account are never shown.',
       'gps_consent_duration':
-          'Sharing continues until you stop it or the train reaches its destination. Each report disappears after 10 minutes.',
+          'Sharing continues until you stop it or the train reaches its destination — then it stops by itself and you get a notification. Each report disappears after 10 minutes. GPS sharing uses extra battery while it runs.',
       'gps_consent_no_history':
           'No location history is kept. Your past positions are never stored or shown to anyone.',
       'gps_consent_stop':
           'Stop any time with the big Stop sharing button — on the share screen and on the live map.',
       'sharing_session_active': 'You are sharing this train live',
       'sharing_auto_stop_note':
-          'Updates every {n} seconds, in the background too (see the notification). Sharing stops by itself at the destination.',
+          'Updates every {n} seconds, in the background too (see the notification). Sharing stops by itself at the destination — you will get a notification. GPS sharing uses extra battery while it runs.',
       'sharing_stopped_destination':
           'Sharing stopped — the train reached its destination.',
+      'gps_auto_stopped_title': 'GPS sharing stopped',
+      'gps_auto_stopped_body':
+          'Your train reached its destination, so live GPS sharing stopped by itself.',
+      'gps_auto_stopped_banner':
+          'GPS sharing stopped — your train reached its destination, so live sharing stopped by itself.',
       'sharing_stopped_manual': 'Sharing stopped.',
       'sharing_other_train':
           'You are already sharing {train}. Stop that share first.',
@@ -1701,16 +1706,21 @@ class AppStrings {
       'gps_consent_what':
           'শুধু ট্রেনের অবস্থান ও গতি শেয়ার হয়। আপনার নাম, ফোন বা অ্যাকাউন্ট কখনো দেখানো হয় না।',
       'gps_consent_duration':
-          'আপনি বন্ধ না করা পর্যন্ত বা ট্রেন গন্তব্যে না পৌঁছানো পর্যন্ত শেয়ার চলবে। প্রতিটি রিপোর্ট ১০ মিনিট পর মুছে যায়।',
+          'আপনি বন্ধ না করা পর্যন্ত বা ট্রেন গন্তব্যে না পৌঁছানো পর্যন্ত শেয়ার চলবে — গন্তব্যে পৌঁছালে নিজে থেকে বন্ধ হবে এবং একটি নোটিফিকেশন পাবেন। প্রতিটি রিপোর্ট ১০ মিনিট পর মুছে যায়। শেয়ার চলাকালে GPS ব্যাটারি বেশি খরচ করে।',
       'gps_consent_no_history':
           'অবস্থানের কোনো ইতিহাস রাখা হয় না। আপনার আগের অবস্থান কখনো সংরক্ষণ করা হয় না, কাউকে দেখানোও হয় না।',
       'gps_consent_stop':
           'বড় শেয়ার বন্ধ করুন বাটনে যেকোনো সময় বন্ধ করতে পারবেন — শেয়ার স্ক্রিনে ও লাইভ ম্যাপে।',
       'sharing_session_active': 'আপনি এই ট্রেনের লাইভ অবস্থান শেয়ার করছেন',
       'sharing_auto_stop_note':
-          'প্রতি {n} সেকেন্ডে আপডেট হয়, ব্যাকগ্রাউন্ডেও (নোটিফিকেশন দেখুন)। গন্তব্যে পৌঁছালে শেয়ার নিজে থেকে বন্ধ হবে।',
+          'প্রতি {n} সেকেন্ডে আপডেট হয়, ব্যাকগ্রাউন্ডেও (নোটিফিকেশন দেখুন)। গন্তব্যে পৌঁছালে শেয়ার নিজে থেকে বন্ধ হবে — একটি নোটিফিকেশন পাবেন। শেয়ার চলাকালে GPS ব্যাটারি বেশি খরচ করে।',
       'sharing_stopped_destination':
           'শেয়ার বন্ধ হয়েছে — ট্রেন গন্তব্যে পৌঁছেছে।',
+      'gps_auto_stopped_title': 'GPS শেয়ার বন্ধ হয়েছে',
+      'gps_auto_stopped_body':
+          'আপনার ট্রেন গন্তব্যে পৌঁছেছে, তাই লাইভ GPS শেয়ার নিজে থেকে বন্ধ হয়েছে।',
+      'gps_auto_stopped_banner':
+          'GPS বন্ধ হয়েছে — ট্রেন গন্তব্যে পৌঁছেছে, তাই লাইভ শেয়ার নিজে থেকে বন্ধ হয়েছে।',
       'sharing_stopped_manual': 'শেয়ার বন্ধ হয়েছে।',
       'sharing_other_train':
           'আপনি ইতিমধ্যে {train} শেয়ার করছেন। আগে সেই শেয়ার বন্ধ করুন।',

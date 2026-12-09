@@ -229,6 +229,55 @@ void main() {
       );
     });
 
+    test('background tick without a fix still auto-stops', () {
+      // Screen off inside a station: the tick has no fresh fix,
+      // so the speed is null and the arrival + 15 rule decides.
+      final arrival = now.subtract(const Duration(minutes: 20));
+      expect(autoStopSpeedKmh(null), isNull);
+      expect(
+        destinationAutoStopTriggered(
+          progress: progress(finished: true),
+          speedKmh: autoStopSpeedKmh(null),
+          now: now,
+          scheduledArrival: arrival,
+          ownAtDestination: false,
+        ),
+        isTrue,
+      );
+    });
+
+    test('background tick without a fix does not stop early', () {
+      final arrival = now.subtract(const Duration(minutes: 5));
+      expect(
+        destinationAutoStopTriggered(
+          progress: progress(finished: true),
+          speedKmh: autoStopSpeedKmh(null),
+          now: now,
+          scheduledArrival: arrival,
+          ownAtDestination: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('route-end rule triggers auto-stop on its own', () {
+      expect(
+        destinationAutoStopTriggered(
+          progress: progress(finished: false),
+          speedKmh: 60,
+          now: now,
+          ownAtDestination: true,
+        ),
+        isTrue,
+      );
+    });
+
+    test('autoStopSpeedKmh converts m/s and rejects negatives', () {
+      expect(autoStopSpeedKmh(10), 36);
+      expect(autoStopSpeedKmh(0), 0);
+      expect(autoStopSpeedKmh(-1), isNull);
+    });
+
     test('without speed, waits 15 minutes past scheduled arrival', () {
       final arrival = now.subtract(const Duration(minutes: 5));
       expect(
