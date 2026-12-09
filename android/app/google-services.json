@@ -1,6 +1,7 @@
 {
   "project_info": {
     "project_number": "569279299146",
+    "firebase_url": "https://amader-train-default-rtdb.asia-southeast1.firebasedatabase.app",
     "project_id": "amader-train",
     "storage_bucket": "amader-train.firebasestorage.app"
   },
