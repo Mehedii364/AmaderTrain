@@ -183,6 +183,36 @@ bool shouldAutoStopAtDestination({
   return now.isAfter(scheduledArrival.add(const Duration(minutes: 15)));
 }
 
+/// Speed (km/h) used for the destination auto-stop check on a
+/// session tick: the fresh fix's speed, or null when the tick
+/// has no fix (GPS silent in the background, e.g. inside a
+/// station). Null makes [shouldAutoStopAtDestination] fall
+/// back to the scheduled-arrival + 15 minutes rule, so the
+/// auto-stop still fires on background ticks without a fix.
+double? autoStopSpeedKmh(double? positionSpeedMs) =>
+    (positionSpeedMs != null && positionSpeedMs >= 0)
+        ? positionSpeedMs * 3.6
+        : null;
+
+/// Whether either destination rule ends the session on this
+/// tick: the timetable rule ([shouldAutoStopAtDestination]) or
+/// the route-end rule (the passenger's own GPS reached the
+/// route end and stopped, [ownAtDestination]).
+bool destinationAutoStopTriggered({
+  required JourneyProgress progress,
+  double? speedKmh,
+  required DateTime now,
+  DateTime? scheduledArrival,
+  required bool ownAtDestination,
+}) =>
+    ownAtDestination ||
+    shouldAutoStopAtDestination(
+      progress: progress,
+      speedKmh: speedKmh,
+      now: now,
+      scheduledArrival: scheduledArrival,
+    );
+
 // ---- Route validation, reliability tiers, merging, votes,
 // ---- train detection and the offline queue (hardening) ----
 //
