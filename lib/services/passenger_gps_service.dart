@@ -115,6 +115,12 @@ class PassengerGpsService extends ChangeNotifier {
   double? _lastSpeedKmh;
   PassengerGpsStopReason? _lastStopReason;
 
+  /// Called once when a session auto-stops at the destination
+  /// (never for a manual stop), with the train slug. The app
+  /// wires this to a local "GPS বন্ধ হয়েছে" notification so
+  /// the passenger knows sharing stopped itself.
+  void Function(String trainSlug)? onAutoStopped;
+
   // Route-validation state of the current session.
   GpsFix? _lastAcceptedFix;
   RouteProjection? _lastProjection;
@@ -151,6 +157,12 @@ class PassengerGpsService extends ChangeNotifier {
   double? get lastAccuracyM => _lastAccuracyM;
   double? get lastSpeedKmh => _lastSpeedKmh;
   PassengerGpsStopReason? get lastStopReason => _lastStopReason;
+
+  /// True after the session auto-stopped at the destination
+  /// (until a new session starts). The share screen and live
+  /// map show a "GPS বন্ধ হয়েছে" banner while this is true.
+  bool get autoStoppedAtDestination =>
+      !isSharing && _lastStopReason == PassengerGpsStopReason.destination;
 
   /// True when the RTDB path is usable. False until RTDB is
   /// enabled in the Firebase Console (see
@@ -554,6 +566,9 @@ class PassengerGpsService extends ChangeNotifier {
       await _rtdbTombstone(slug);
     }
     _notify();
+    if (reason == PassengerGpsStopReason.destination && slug != null) {
+      onAutoStopped?.call(slug);
+    }
   }
 
   Future<void> _resolveJourney(TrainSummary train) async {
@@ -743,11 +758,16 @@ class PassengerGpsService extends ChangeNotifier {
     } else {
       position = await _location.currentPosition();
     }
-    if (position == null || !isSharing) return;
-    final speedKmh = position.speed >= 0 ? position.speed * 3.6 : null;
+    if (!isSharing) return;
     // Destination auto-stop (timetable): timetable finished AND
     // train stopped — a delayed, still-moving train keeps
-    // sharing.
+    // sharing. Evaluated on EVERY tick, including background
+    // ticks where the foreground-service stream is silent and
+    // no fresh fix exists (position == null): then the speed
+    // is null and the scheduled-arrival + 15 minutes rule
+    // decides, so the session still stops itself at the
+    // destination with the screen off.
+    final speedKmh = autoStopSpeedKmh(position?.speed);
     if (_stops.isNotEmpty && _journeyDate != null) {
       final progress = JourneyProgress.compute(
         stops: _stops,
@@ -764,6 +784,7 @@ class PassengerGpsService extends ChangeNotifier {
         return;
       }
     }
+    if (position == null) return;
     final train = _train;
     if (train == null) return;
     await _publish(train, position, first: false);
