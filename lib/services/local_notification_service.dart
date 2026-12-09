@@ -266,6 +266,26 @@ class LocalNotificationService {
     );
   }
 
+  /// Shows the GPS auto-stopped notification (v2.18.6): the
+  /// train reached its destination and live sharing stopped
+  /// itself. Tapping opens the train.
+  Future<void> showGpsAutoStopped({
+    required String title,
+    required String body,
+    required String trainSlug,
+  }) async {
+    await _show(
+      id: 5002,
+      title: title,
+      body: body,
+      channelId: delayAlertsChannelId,
+      channelNameKey: 'notif_channel_delay_alerts',
+      importance: Importance.high,
+      priority: Priority.high,
+      payload: trainPayload(trainSlug),
+    );
+  }
+
   /// Cancels the station-alarm notification, if shown.
   Future<void> cancelStationAlarm() async {
     if (!_ready) return;
