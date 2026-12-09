@@ -50,6 +50,7 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
   bool _starting = false;
   String? _error;
   bool _wasSharing = false;
+  bool _autoStopBannerDismissed = false;
   PassengerGpsService? _session;
 
   @override
@@ -93,6 +94,7 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
         ),
       );
     }
+    if (sharing) _autoStopBannerDismissed = false;
     _wasSharing = sharing;
   }
 
@@ -594,6 +596,40 @@ class _ShareLocationScreenState extends State<ShareLocationScreen> {
           if (session != null && session.isSharing) ...[
             const SizedBox(height: 16),
             _sessionCard(session, strings, lang),
+          ],
+          if (session != null &&
+              session.autoStoppedAtDestination &&
+              !_autoStopBannerDismissed) ...[
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE8F5E9),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF2E7D32)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.check_circle,
+                      size: 20, color: Color(0xFF2E7D32)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      strings.get('gps_auto_stopped_banner'),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    tooltip: strings.get('close'),
+                    onPressed: () =>
+                        setState(() => _autoStopBannerDismissed = true),
+                  ),
+                ],
+              ),
+            ),
           ],
           const SizedBox(height: 16),
           if (!(session?.isSharing ?? false))
