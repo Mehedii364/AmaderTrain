@@ -176,6 +176,7 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
 
   /// Sharing session (for the ongoing journey notification).
   PassengerGpsService? _gpsSession;
+  bool _autoStopBannerDismissed = false;
   String? _lastJourneyNotifBody;
 
   LiveReport? _selectedLive;
@@ -286,7 +287,9 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
 
   void _onGpsSessionChanged() {
     if (!mounted) return;
+    setState(() {});
     if (_gpsSession?.isSharing ?? false) {
+      _autoStopBannerDismissed = false;
       _updateJourneyNotification();
     } else {
       _cancelJourneyNotification();
@@ -2422,6 +2425,51 @@ class _LiveMapScreenState extends State<LiveMapScreen> {
               ),
             ],
           ),
+          // GPS auto-stopped banner (v2.18.6): sharing stopped
+          // itself at the destination — say so on the map until
+          // the passenger dismisses it or starts sharing again.
+          if ((_gpsSession?.autoStoppedAtDestination ?? false) &&
+              !_autoStopBannerDismissed)
+            Positioned(
+              left: 12,
+              right: 12,
+              top: 12,
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8F5E9),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF2E7D32)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black26,
+                      blurRadius: 10,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.check_circle,
+                        size: 20, color: Color(0xFF2E7D32)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        strings.get('gps_auto_stopped_banner'),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      tooltip: strings.get('close'),
+                      onPressed: () =>
+                          setState(() => _autoStopBannerDismissed = true),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           // Marker legend (v2.6.0, premium card v2.18.0
           // graphics): what each colour means, collapsible to a
           // compact dot strip. Sits above the home-indicator /
