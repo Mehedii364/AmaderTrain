@@ -75,7 +75,7 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
   final RideSoundService _rideSound = RideSoundService();
   bool _soundOn = false;
   String _areaBanner = '';
-  bool _playing = true;
+  bool _playing = false;
   bool _liveMode = true;
   int? _rate;
   double _scrubValue = 0;
@@ -170,7 +170,7 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
       _sentJourneyMs = null;
       _camMode = 'demo';
       _satOn = false;
-      _playing = true;
+      _playing = false;
       _liveMode = true;
       _rate = null;
       _scrubbing = false;
@@ -471,17 +471,15 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
   }
 
   void _togglePlay() {
-    // Mirrors the page handler: in live mode play switches to
-    // preview playback; otherwise it toggles pause.
-    setState(() {
-      if (_liveMode) {
-        _liveMode = false;
-        _rate = 1; // realtime preview, never 30x by default
-        _playing = true;
-      } else {
-        _playing = !_playing;
-      }
-    });
+    // Play/Pause NEVER enters preview (reported bug: schedule
+    // ran ahead of real time). In live mode it stays live
+    // realtime; in preview (explicit rate chip / scrub only)
+    // it toggles pause.
+    if (_liveMode) {
+      _goLive();
+      return;
+    }
+    setState(() => _playing = !_playing);
     _js("document.getElementById('playBtn')?.click();");
   }
 
@@ -508,6 +506,7 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
       _scrubValue = value;
       _scrubbing = true;
       _liveMode = false;
+      _playing = false;
       _rate = null;
     });
     _js(
