@@ -1770,7 +1770,11 @@ function updatePill(){
   if(el.pillText.textContent!==text) el.pillText.textContent=text;
 }
 el.playBtn.addEventListener('click',function(){
-  if(liveMode){ rate=1; setLive(false); playing=true; }
+  // Play/Pause NEVER enters preview: in live mode it stays live
+  // (realtime); in preview (only via 10/30/60 chip or scrub) it
+  // toggles pause. Preview advancing ahead of real time was the
+  // reported bug (schedule 18:37 at phone time 18:06).
+  if(liveMode){ setLive(true); playing=false; }
   else playing=!playing;
   this.textContent=playing?'⏸':'▶';
 });
@@ -1797,7 +1801,7 @@ el.satBtn.addEventListener('click',function(){
   else if(groundMat){ groundMat.map=satOn?satTex:fieldsTex; groundMat.needsUpdate=true; }
 });
 el.scrub.addEventListener('input',function(){
-  scrubbing=true;
+  scrubbing=true; playing=false; el.playBtn.textContent='▶';
   if(liveMode) setLive(false);
   simMin=(T_START-10)+(el.scrub.value/1000)*((T_END+10)-(T_START-10));
 });
@@ -1922,16 +1926,11 @@ function applyData(d){
   buildWorld();
   worldReady=true;
   camSnapped=false; lastNext=-1;
-  if(isApp){
-    setLive(true);
-  } else {
-    // standalone preview: play from ~60% through the journey
-    setLive(false);
-    simMin=T_START+(T_END-T_START)*0.6;
-    playing=true; el.playBtn.textContent='⏸';
-    document.querySelectorAll('.spdchip[data-r]').forEach(function(x){ x.classList.toggle('on', x.dataset.r==='30'); });
-    rate=30;
-  }
+  // ALWAYS open live realtime at current time (app, website
+  // wrapper and standalone alike). Preview only on explicit
+  // 10/30/60 chip tap or scrub drag; এখন returns here.
+  setLive(true);
+  simMin=nowAbsMin()-(delayMinutes||0);
   updatePill();
   bridge({type:'ready', trainNo:DATA.trainNo||''});
 }
@@ -1995,7 +1994,7 @@ setTimeout(function(){ el.hint.style.display='none'; },9000);
 var DEMO_DATA=/*__DEMO_DATA__*/null;
 if(DEMO_DATA){
   setTimeout(function(){
-    if(!worldReady){
+    if(!worldReady && !window.RideBridge){
       var today=new Date(); today.setHours(0,0,0,0);
       DEMO_DATA.journeyDateMs=today.getTime();
       DEMO_DATA.nowMs=Date.now();
