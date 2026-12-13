@@ -11,12 +11,18 @@ import '../models/journey.dart';
 import '../models/live_report.dart';
 import '../models/train.dart';
 import '../theme/app_theme.dart';
+import '../map/track_geometry.dart';
 import '../providers/app_state.dart';
 import '../services/api_service.dart';
+import '../services/live_report_store.dart';
 import '../services/local_data_service.dart';
+// Prefixed: GPS route-km projection / route validation.
+import '../services/punctuality_service.dart' as punct;
 import '../services/ride_3d_web_data.dart';
 import '../services/ride_sound_service.dart';
 import '../widgets/error_view.dart';
+import '../widgets/passenger_gps_badge.dart';
+import '../widgets/position_source_badge.dart';
 import '../widgets/premium.dart';
 
 /// Real 3D ride (v2.17.0): a true Three.js 3D scene in a WebView.
@@ -26,7 +32,11 @@ import '../widgets/premium.dart';
 /// along it and positions it by timetable interpolation — the same
 /// honesty rules as the schematic ride: the position is an estimate
 /// labelled "আনুমানিক অবস্থান (সময়সূচি অনুযায়ী)", shifted by a
-/// passenger live-report delay only when one exists. Satellite
+/// passenger live-report delay only when one exists. The one
+/// exception (Phase গ): a FRESH passenger GPS report (≤10 min,
+/// unexpired, route-validated) places the train at the reported
+/// route-km, labelled "যাত্রী GPS · X মিনিট আগে" in the HUD and the
+/// page pill; on expiry both fall back to the estimate. Satellite
 /// ground tiles load online when available; offline the stylized
 /// fields keep the ride working.
 ///
@@ -71,6 +81,16 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
   double _scrubValue = 0;
   bool _scrubbing = false;
   LivePosition? _livePosition;
+
+  // Fresh passenger GPS (Phase গ): the newest report from the PHP
+  // live status or the merged store (RTDB + own share), kept only
+  // while fresh AND route-validated ([_gpsRouteKm] non-null).
+  // Anything else displays as the timetable estimate.
+  LivePosition? _phpLive;
+  LivePosition? _gpsFix;
+  double? _gpsRouteKm;
+  TrackGeometry? _geometry;
+  LiveReportStore? _store;
   int? _delayMinutes;
   int _manualDelay = 0; // user correction, per train/day
   JourneyProgress? _hudProgress;
@@ -111,6 +131,14 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
       const Duration(seconds: 1),
       (_) => _tickHud(),
     );
+    // RTDB passenger-GPS merges land in the store; refresh the GPS
+    // fix promptly instead of waiting for the 60 s PHP refresh.
+    try {
+      _store = context.read<LiveReportStore>();
+      _store!.addListener(_onStoreChanged);
+    } on ProviderNotFoundException {
+      _store = null;
+    }
   }
 
   @override
@@ -118,8 +146,15 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
     _readyTimeout?.cancel();
     _refreshTimer?.cancel();
     _hudTimer?.cancel();
+    _store?.removeListener(_onStoreChanged);
     _rideSound.dispose();
     super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!mounted || !_ready || _failed) return;
+    final gpsJs = _applyGps(DateTime.now());
+    _js('window.setGps($gpsJs);');
   }
 
   void _fail() {
@@ -218,6 +253,7 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
       final local = context.read<LocalDataService>();
       await local.ensureLoaded();
       if (!mounted) return;
+      _geometry = local.trackGeometry;
       final now = DateTime.now();
       final payload = buildRide3dWebPayload(
         detail: detail,
@@ -235,8 +271,59 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
     }
   }
 
-  /// Refreshes the live-report delay shift and the page clock.
-  /// Offline or missing live data keeps the pure timetable estimate.
+  /// Recomputes the fresh passenger GPS fix from the last PHP live
+  /// status and the merged store report, route-validates it, updates
+  /// HUD state and returns the `window.setGps(...)` argument JSON
+  /// ('null' when no fresh, on-route fix exists — the page then
+  /// shows the timetable estimate). A manual delay correction
+  /// overrides GPS: the user moved the train themselves, so no GPS
+  /// claim is made.
+  String _applyGps(DateTime now) {
+    final detail = _detail;
+    var fix = _manualDelay != 0
+        ? null
+        : freshRide3dGps(
+            phpLive: _phpLive,
+            storeLive: _store?.reportFor(widget.slug, now: now)?.position,
+            now: now,
+          );
+    double? routeKm;
+    if (fix != null && detail != null && detail.stops.isNotEmpty) {
+      routeKm = punct.routeKmForPosition(
+        stops: detail.stops,
+        lat: fix.lat,
+        lng: fix.lng,
+        geometry: _geometry,
+      );
+      // Off-route (or unplaceable) fix: never claim GPS in 3D.
+      if (routeKm == null) fix = null;
+    } else {
+      fix = null;
+    }
+    if (mounted) {
+      setState(() {
+        _gpsFix = fix;
+        _gpsRouteKm = routeKm;
+      });
+    }
+    if (fix == null || routeKm == null) return 'null';
+    return jsonEncode(buildRide3dGpsPayload(routeKm: routeKm, gps: fix));
+  }
+
+  /// True while the HUD may label the position passenger GPS:
+  /// a route-validated fix that is still fresh at [_hudNow]
+  /// (the 1 s HUD tick flips this off the moment it expires).
+  bool get _gpsFreshNow {
+    final fix = _gpsFix;
+    if (fix == null || _gpsRouteKm == null || _manualDelay != 0) {
+      return false;
+    }
+    return freshRide3dGps(phpLive: fix, now: _hudNow) != null;
+  }
+
+  /// Refreshes the live-report delay shift, the fresh passenger GPS
+  /// fix and the page clock. Offline or missing live data keeps the
+  /// pure timetable estimate.
   Future<void> _refreshLive() async {
     final detail = _detail;
     if (!mounted || detail == null || !_ready || _failed) return;
@@ -262,14 +349,17 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
       if (mounted) {
         setState(() {
           _livePosition = liveStatus.live;
+          _phpLive = liveStatus.live;
           _delayMinutes = delay;
           _hudProgress = progress;
           _hudNow = now;
         });
       }
+      final gpsJs = _applyGps(now);
       await _controller.runJavaScript(
         'window.setDelay(${delay == null ? 'null' : delay});'
-        'window.setNow(${now.millisecondsSinceEpoch});',
+        'window.setNow(${now.millisecondsSinceEpoch});'
+        'window.setGps($gpsJs);',
       );
     } catch (_) {
       // Keep the timetable estimate.
@@ -741,9 +831,17 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
                             spacing: 6,
                             runSpacing: 4,
                             children: [
-                              _hudPill(
-                                icon: Icons.schedule_rounded,
-                                label: strings.get('estimated'),
+                              // Source + age (Phase গ): fresh
+                              // passenger GPS reads "যাত্রীর GPS ·
+                              // X মিনিট আগে"; otherwise the
+                              // timetable-estimate tier. Never a
+                              // GPS claim without fresh data.
+                              SourceTierBadge(
+                                slug: widget.slug,
+                                hasGps: _gpsFreshNow,
+                                routeValidated: _gpsRouteKm != null,
+                                reportedAt: _gpsFix?.reportedAt,
+                                onDark: true,
                               ),
                               if (delayText != null)
                                 _hudPill(
@@ -776,6 +874,9 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
                 ),
               ),
             ),
+            // Big stop control while THIS device is sharing
+            // (renders nothing otherwise).
+            const StopSharingBanner(),
             const SizedBox(height: 8),
             // Speed / next-stop / ETA glass card.
             AnimatedEntrance(
@@ -1016,6 +1117,21 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
                               padding: const EdgeInsets.only(right: 8),
                               child: _rateChip(rate, appState),
                             ),
+                          // Sharing is reachable from the 3D ride
+                          // too, prefilled with this train.
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ActionChip(
+                              avatar: const Icon(Icons.share_location,
+                                  size: 16),
+                              label: Text(strings.get('im_inside_train')),
+                              onPressed: () => Navigator.pushNamed(
+                                context,
+                                '/share',
+                                arguments: widget.slug,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -1340,6 +1456,19 @@ class _Ride3DWebScreenState extends State<Ride3DWebScreen> {
                           Navigator.pushNamed(context, '/live-map'),
                       icon: const Icon(Icons.map),
                       label: Text(strings.get('live_map')),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.pushNamed(
+                        context,
+                        '/share',
+                        arguments: widget.slug,
+                      ),
+                      icon: const Icon(Icons.share_location),
+                      label: Text(strings.get('im_inside_train')),
                     ),
                   ),
                 ],
