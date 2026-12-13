@@ -167,6 +167,14 @@ var COORD_STOPS=[];     // stops with verified coords (curve anchors)
 var TRACK_POINTS=null;  // rail-following polyline [lat,lng] pairs (v2.17.1)
 var TOTAL_KM=0, T_START=0, T_END=0;
 var delayMinutes=null;
+// Fresh passenger GPS fix (Phase গ): {routeKm, reportedAtMs,
+// expiresAtMs, speedKmh} pushed by the app via window.setGps only
+// after route validation. While fresh (age <= 10 min, not expired)
+// and in live mode the train sits at the reported route-km and the
+// pill reads "যাত্রী GPS · X মিনিট আগে"; the moment it expires the
+// ride falls back to the timetable estimate — a stale GPS position
+// is never left on screen.
+var gpsFix=null;
 var journeyDateMs=0;    // epoch ms of journey date 00:00 (device local = Asia/Dhaka on user phones)
 var clockSkewMs=0;      // nowMs(from app) - Date.now() at injection
 var offDayToday=false, offDayBn='';
@@ -183,6 +191,7 @@ function normalizeData(d){
   offDayToday=!!d.offDayToday;
   offDayBn=d.offDayBn||'';
   delayMinutes=(d.delayMinutes===null||d.delayMinutes===undefined)?null:+d.delayMinutes;
+  gpsFix=null; // new train data: never carry a previous GPS fix over
   journeyDateMs=+d.journeyDateMs||0;
   if(d.nowMs) clockSkewMs=(+d.nowMs)-Date.now();
   STOPS=(d.stations||[]).map(function(s,i){
@@ -963,7 +972,9 @@ function placeTrain(headU){
 // District character, railway bridge scenes, richer station scenes,
 // ambience selection. Data-honest: landmarks only where tied to
 // verified station/bridge records; scenery is labelled illustration
-// in the UI. Position stays timetable-estimate ("আনুমানিক").
+// in the UI. Position is timetable-estimate ("আনুমানিক") unless a
+// fresh passenger GPS fix is pushed via window.setGps, labelled
+// "যাত্রী GPS · X মিনিট আগে" with automatic expiry fallback.
 // Credits: MD. MEHEDI HASAN · Mehedi364 · WAFA ZONE
 // ============================================================
 
@@ -1719,11 +1730,44 @@ function setLive(on){
   if(on){ playing=false; rate=1; el.playBtn.textContent='▶'; }
   updatePill();
 }
+// Age of the GPS fix in whole minutes, or null when there is no
+// fresh fix to claim: missing, expired, older than 10 minutes, or
+// timestamped implausibly in the future. Expiry is checked here on
+// every frame, so the fallback to estimate needs no app refresh.
+function gpsAgeMin(){
+  if(!gpsFix) return null;
+  var nowMs=Date.now()+clockSkewMs;
+  if(nowMs>=gpsFix.expiresAtMs) return null;
+  var ageMin=(nowMs-gpsFix.reportedAtMs)/60000;
+  if(ageMin>10||ageMin<-2) return null;
+  return Math.max(0,Math.floor(ageMin));
+}
+// Train state at the reported GPS route-km (live mode only). The
+// position is exactly where the passenger reported it — no
+// dead-reckoning — and the label carries its age.
+function gpsState(){
+  var km=Math.max(0,Math.min(TOTAL_KM,gpsFix.routeKm));
+  var at=-1,next=STOPS.length-1;
+  for(var i=0;i<STOPS.length;i++){
+    if(Math.abs(STOPS[i].effKm-km)<0.2){ at=i; next=Math.min(i+1,STOPS.length-1); break; }
+    if(STOPS[i].effKm>km){ next=i; break; }
+  }
+  var speed=(gpsFix.speedKmh===null||gpsFix.speedKmh===undefined)
+    ? timetableState(simMin).speed : gpsFix.speedKmh;
+  return {km:km,speed:speed,phase:(at>=0?'dwell':'running'),at:at,next:next};
+}
 function updatePill(){
-  var base = delayMinutes!==null
-    ? 'আনুমানিক অবস্থান (যাত্রীর লাইভ রিপোর্টসহ)'
-    : 'আনুমানিক অবস্থান (সময়সূচি অনুযায়ী)';
-  el.pillText.textContent = liveMode ? base : base+' · প্রিভিউ '+bn(rate)+'× (আসল অবস্থান নয়)';
+  var ageMin=liveMode?gpsAgeMin():null;
+  var base;
+  if(ageMin!==null){
+    base='যাত্রী GPS · '+(ageMin<1?'এইমাত্র':bn(ageMin)+' মিনিট আগে');
+  } else {
+    base = delayMinutes!==null
+      ? 'আনুমানিক অবস্থান (যাত্রীর লাইভ রিপোর্টসহ)'
+      : 'আনুমানিক অবস্থান (সময়সূচি অনুযায়ী)';
+  }
+  var text = liveMode ? base : base+' · প্রিভিউ '+bn(rate)+'× (আসল অবস্থান নয়)';
+  if(el.pillText.textContent!==text) el.pillText.textContent=text;
 }
 el.playBtn.addEventListener('click',function(){
   if(liveMode){ rate=1; setLive(false); playing=true; }
@@ -1774,7 +1818,10 @@ function frame(now){
     if(simMin>=T_END+10) simMin=T_START-10;
   }
   demoT+=dt;
-  var state=timetableState(simMin);
+  // Fresh passenger GPS wins over the timetable estimate in live
+  // mode; preview/scrub always shows the timetable (labelled).
+  var state=(liveMode&&gpsAgeMin()!==null)?gpsState():timetableState(simMin);
+  updatePill(); // age label + expiry fallback stay true per frame
   var headU=kmToU(state.km);
   var placed=placeTrain(headU);
   var head=placed.head, tan=placed.tan;
@@ -1894,6 +1941,24 @@ window.setTrainData=function(d){
 };
 window.setDelay=function(mins){
   delayMinutes=(mins===null||mins===undefined)?null:+mins;
+  updatePill();
+};
+// Fresh passenger GPS from the app (route-validated route-km), or
+// null to clear. Malformed payloads are dropped, never shown.
+window.setGps=function(g){
+  if(g&&isFinite(+g.routeKm)&&+g.routeKm>=0&&
+     isFinite(+g.reportedAtMs)&&isFinite(+g.expiresAtMs)&&
+     +g.expiresAtMs>+g.reportedAtMs){
+    gpsFix={
+      routeKm:+g.routeKm,
+      reportedAtMs:+g.reportedAtMs,
+      expiresAtMs:+g.expiresAtMs,
+      speedKmh:(g.speedKmh===null||g.speedKmh===undefined||!isFinite(+g.speedKmh))
+        ?null:+g.speedKmh
+    };
+  } else {
+    gpsFix=null;
+  }
   updatePill();
 };
 window.setNow=function(ms){
